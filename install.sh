@@ -8,7 +8,7 @@ set -e
 self=${0:A}
 cd "${self:h}"
 PROJECT=Harbor; SCHEME=Harbor; PLATFORM=iOS; KIND="iPhone or iPad"; SUFFIX=ios
-say() { print -P "%F{215}==>%f $1" }
+say() { print -P "%F{yellow}==>%f $1" }
 stop() { print -P "\n%F{red}$1%f" >&2; shift; for l in "$@"; do print -r -- "  $l" >&2; done; exit 1 }
 
 want=""; build_only=0
