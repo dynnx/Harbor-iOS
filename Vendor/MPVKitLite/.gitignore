@@ -1,0 +1,6 @@
+Frameworks/
+zips/
+seg/
+*.log
+.swiftpm/
+.build/

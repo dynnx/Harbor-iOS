@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" data-sl-page>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Library · Subling</title>
+<link rel="icon" href="../icons/icon-32.png">
+<link rel="stylesheet" href="../ui/base.css">
+<link rel="stylesheet" href="../ui/langsheet.css">
+<link rel="stylesheet" href="../ui/nav.css">
+<link rel="stylesheet" href="library.css">
+<script src="../shared/langs.js"></script>
+<script src="../shared/settings.js"></script>
+<script src="../shared/flags.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 8v8M8 12h8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M18 21l-6-4-6 4V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="14" height="13" rx="2"/><path d="m16.5 10 5-3v10l-5-3"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-words" viewBox="0 0 24 24"><path d="M2 4.5h6a4 4 0 0 1 4 4V20a3 3 0 0 0-3-3H2z"/><path d="M22 4.5h-6a4 4 0 0 0-4 4V20a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16.2 9.5"/></symbol>
+  <symbol id="i-learn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-ignore" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="head">
+    <h1 class="grow" id="libTitle">Library</h1>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="Library" hidden>
+    <a role="tab" href="#bookmarks" data-tab="bookmarks">Bookmarks <span class="tn num" id="tnBookmarks"></span></a>
+    <a role="tab" href="#words" data-tab="words">Saved words <span class="tn num" id="tnWords"></span></a>
+    <a role="tab" href="#history" data-tab="history">History <span class="tn num" id="tnHistory"></span></a>
+  </nav>
+
+  <!-- ============================== BOOKMARKS ============================== -->
+  <section class="tab" id="t-bookmarks" role="tabpanel">
+    <div class="bar" id="bmBar">
+      <label class="search grow"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="q" placeholder="Search lines, translations, videos" autocomplete="off" spellcheck="false"></label>
+      <select id="lang" aria-label="Language"><option value="">All languages</option></select>
+      <button class="btn" id="csv" title="Save every bookmark shown as a CSV file"><svg class="icon"><use href="#i-download"/></svg>Export CSV</button>
+    </div>
+    <div class="small muted num" id="summary"></div>
+    <div id="list" class="list"></div>
+    <div class="more" id="bmMore"></div>
+    <div class="empty card" id="empty" hidden>
+      <div class="emi"><svg class="icon"><use href="#i-bookmark"/></svg></div>
+      <h2>No bookmarks yet</h2>
+      <p class="muted">While a video plays, press <kbd id="bkKey">B</kbd> or the bookmark button on the lookup card to save the line on screen. It shows up here with its time, so you can jump straight back to it, copy it or send it to Anki.</p>
+    </div>
+    <div class="empty small muted" id="nomatch" hidden>No bookmarks match.</div>
+  </section>
+
+  <!-- ============================== SAVED WORDS ============================== -->
+  <section class="tab" id="t-words" role="tabpanel" hidden>
+    <div class="card whero">
+      <label class="wflag" title="Choose a language">
+        <span id="wLangFlag"></span>
+        <span class="chev"><svg class="icon"><use href="#i-chev"/></svg></span>
+        <select id="wLang" aria-label="Language"></select>
+      </label>
+      <div class="wlname" id="wLangName"></div>
+      <button class="wknown" data-f="2" title="Show the known words"><b class="num" id="wKnownN">0</b> <span id="wKnownL">known words</span></button>
+      <div class="wstats" role="group" aria-label="Filter by status">
+        <button data-f="1" title="Show the words you are learning"><b class="num c-learning" id="wLearnN">0</b> learning</button>
+        <button data-f="all" title="Show every saved word"><b class="num c-saved" id="wSavedN">0</b> saved</button>
+        <button data-f="3" title="Show the ignored words"><b class="num c-ignored" id="wIgnN">0</b> ignored</button>
+        <button data-f="seen" title="The words you meet most often in your videos and don’t know yet"><b class="num c-next" id="wSeenN">0</b> to learn next</button>
+      </div>
+    </div>
+    <div class="card wlevel" id="wLevel" hidden></div>
+    <div class="wtools">
+      <label class="search grow"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="wq" placeholder="Search words" autocomplete="off" spellcheck="false"></label>
+      <label class="wsel"><span>Sort by</span><select id="wSort" aria-label="Sort by"><option value="recent">Recently changed</option><option value="oldest">Oldest first</option><option value="az">A to Z</option><option value="za">Z to A</option><option value="status">Status</option></select><svg class="icon"><use href="#i-chev"/></svg></label>
+      <label class="wsel"><span>Filter</span><select id="wFilter" aria-label="Filter"></select><svg class="icon"><use href="#i-chev"/></svg></label>
+    </div>
+    <div class="wsug" id="wSug" hidden><span class="grow" id="wSugT"></span><button class="btn sm" id="wSugSel">Select them</button></div>
+    <div class="wselbar" id="wSelBar">
+      <label class="wall"><input type="checkbox" id="wAll" aria-label="Select every word shown"></label>
+      <span class="num" id="wSelN">0 selected</span>
+      <span class="wbulk" id="wBulk" hidden>
+        <button class="btn sm" data-bulk="1"><i class="s-learning"></i>Learning</button>
+        <button class="btn sm" data-bulk="2"><i class="s-known"></i>Known</button>
+        <button class="btn sm" data-bulk="3"><i class="s-ignored"></i>Ignored</button>
+        <button class="btn sm danger" data-bulk="0">Remove</button>
+        <button class="btn sm" data-bulk="cards" id="wBulkCards" hidden title="A card for each, with the line you met it in and its translation">Make cards</button>
+      </span>
+      <span class="grow"></span>
+      <button class="btn sm primary" id="wLearnTop" hidden title="Practise the words you meet most often and don’t know yet">Practise the top 10</button>
+      <button class="btn sm" id="wCsv" title="Save the words shown as a CSV file"><svg class="icon"><use href="#i-download"/></svg>CSV</button>
+      <button class="btn sm" id="wTsv" title="Tab-separated: word, status, tags — for Anki's File → Import"><svg class="icon"><use href="#i-download"/></svg>Anki file</button>
+    </div>
+    <div class="card wcard">
+      <div class="wtable" id="wTable" role="list"></div>
+      <div class="more" id="wMore"></div>
+    </div>
+    <div class="empty card" id="wEmpty" hidden>
+      <div class="emi"><svg class="icon"><use href="#i-words"/></svg></div>
+      <h2>No saved words in <span id="wEmptyLang"></span></h2>
+      <p class="muted">Words get a status when you click them in subtitles or press <kbd>1</kbd>–<kbd>4</kbd>. You can also <a href="../options/options.html#words">import a word list</a>.</p>
+    </div>
+  </section>
+
+  <!-- ============================== HISTORY ============================== -->
+  <section class="tab" id="t-history" role="tabpanel" hidden>
+    <div class="bar">
+      <label class="search grow"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="hq" placeholder="Search looked-up words and sentences" autocomplete="off" spellcheck="false"></label>
+      <select id="hLang" aria-label="Language"><option value="">All languages</option></select>
+      <button class="btn danger" id="hClear">Clear history</button>
+    </div>
+    <div id="hList" class="hlist"></div>
+    <div class="empty card" id="hEmpty" hidden>
+      <div class="emi"><svg class="icon"><use href="#i-clock"/></svg></div>
+      <h2>No lookups yet</h2>
+      <p class="muted">Every word you look up in a video, a web page or the Reader is listed here with its sentence.</p>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="../ui/langsheet.js"></script>
+<script src="../ui/nav.js"></script>
+<script src="library.js"></script>
+</body>
+</html>

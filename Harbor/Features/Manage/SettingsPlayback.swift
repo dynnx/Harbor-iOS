@@ -1,0 +1,462 @@
+import SwiftUI
+
+// Streams & ranking and Player sections of Settings.
+
+struct SettingsStreamsSection: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Section {
+            Picker(selection: $settings.qualityCap) {
+                ForEach(QualityCap.allCases) { Text($0.title).tag($0) }
+            } label: {
+                SettingLabel(title: "Quality cap", detail: "Hides streams above this resolution.")
+            }
+
+            Picker(selection: $settings.minQuality) {
+                Text("No minimum").tag("any")
+                Text("720p").tag("p720")
+                Text("1080p").tag("p1080")
+            } label: {
+                SettingLabel(title: "Minimum quality", detail: "Hides lower resolutions.")
+            }
+
+            sizeRow
+
+            SettingToggle(title: "Hide CAM and TS rips",
+                          detail: "Drops cinema recordings and telesyncs.", isOn: $settings.hideCamRips)
+            SettingToggle(title: "Strict filtering",
+                          detail: "Removes likely fakes and streams whose title, year or episode doesn't match.",
+                          isOn: $settings.strictTrust)
+            SettingToggle(title: "Prefer HDR and Dolby Vision",
+                          detail: "Ranks HDR sources above SDR at the same resolution.", isOn: $settings.preferHDR)
+            SettingToggle(title: "Respect addon order",
+                          detail: "Keeps results grouped by addon, in your Addons order, instead of one ranked list.",
+                          isOn: $settings.respectAddonOrder)
+
+            languagesRow
+
+            SettingToggle(title: "Only my languages",
+                          detail: "Hides streams that are labelled with other languages only.",
+                          isOn: $settings.requirePreferredLanguage)
+        } header: {
+            Text("Streams & ranking")
+        }
+        .listRowBackground(Color.surface)
+
+        Section {
+            SettingToggle(title: "Cached and direct only",
+                          detail: "Hides torrents that no debrid service reports as cached.",
+                          isOn: $settings.cachedOnly)
+            SettingToggle(title: "Allow season packs",
+                          detail: "Keeps whole-season torrents in the list for single episodes.",
+                          isOn: $settings.allowSeasonPacks)
+            Picker(selection: $settings.addonTimeout) {
+                ForEach([10, 15, 25, 40, 60], id: \.self) { Text("\($0) seconds").tag($0) }
+            } label: {
+                SettingLabel(title: "Addon timeout", detail: "Wait for slow addons.")
+            }
+        } header: {
+            Text("Results")
+        }
+        .listRowBackground(Color.surface)
+
+        StreamingServerSection(settings: settings)
+    }
+
+    private var sizeRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Max file size").foregroundStyle(Color.ink)
+                Spacer()
+                Text(settings.maxSizeGB < 1 ? "No limit" : "\(Int(settings.maxSizeGB)) GB")
+                    .foregroundStyle(Color.inkMuted).monospacedDigit()
+            }
+            Slider(value: $settings.maxSizeGB, in: 0...100, step: 1) {
+                Text("Max file size")
+            } minimumValueLabel: {
+                Text(Image(systemName: "infinity")).font(.footnote).foregroundStyle(Color.inkSubtle).accessibilityHidden(true)
+            } maximumValueLabel: {
+                Text("100").font(.footnote).foregroundStyle(Color.inkSubtle).accessibilityHidden(true)
+            }
+            .accessibilityValue(settings.maxSizeGB < 1 ? "No limit" : "\(Int(settings.maxSizeGB)) gigabytes")
+            Text("Hides larger files. Slide fully left for no limit.")
+                .font(.footnote).foregroundStyle(Color.inkMuted)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var languagesRow: some View {
+        NavigationLink {
+            LanguageMultiPicker(selection: $settings.preferredLanguages)
+        } label: {
+            HStack {
+                SettingLabel(title: "Preferred languages", detail: "Streams in these languages rank first.")
+                Spacer(minLength: 8)
+                Text(languageSummary).foregroundStyle(Color.inkMuted).lineLimit(1)
+            }
+        }
+    }
+
+    private var languageSummary: String {
+        let langs = settings.preferredLanguages
+        switch langs.count {
+        case 0: return "Any"
+        case 1: return LanguageCatalog.name(langs[0])
+        default: return "\(LanguageCatalog.name(langs[0])) +\(langs.count - 1)"
+        }
+    }
+}
+
+/// Multi-select language list. Order of selection is order of preference.
+struct LanguageMultiPicker: View {
+    @Binding var selection: [String]
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(LanguageCatalog.options(including: selection), id: \.self) { code in
+                    let index = selection.firstIndex(of: code)
+                    Button {
+                        Haptics.select()
+                        if let index { selection.remove(at: index) } else { selection.append(code) }
+                    } label: {
+                        HStack {
+                            Text(LanguageCatalog.name(code)).foregroundStyle(Color.ink)
+                            Spacer()
+                            if let index {
+                                if selection.count > 1 {
+                                    Text("\(index + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Color.inkMuted)
+                                        .monospacedDigit()
+                                }
+                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.accent)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(index != nil ? .isSelected : [])
+                }
+            } footer: {
+                Text("Pick one or more. The first you choose is preferred most. With none selected, language doesn't affect ranking.")
+            }
+            .listRowBackground(Color.surface)
+        }
+        .listStyle(.insetGrouped)
+        .harborList()
+        .navigationTitle("Preferred languages")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !selection.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { Button("Clear") { selection = [] } }
+            }
+        }
+    }
+}
+
+struct StreamingServerSection: View {
+    enum Probe: Equatable { case idle, testing, reachable, unreachable }
+    @Bindable var settings: AppSettings
+    @State private var probe: Probe = .idle
+
+    var body: some View {
+        Section {
+            TextField("http://192.168.1.20:11470", text: $settings.streamingServerURL)
+                .font(.callout.monospaced())
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .onChange(of: settings.streamingServerURL) { _, _ in probe = .idle }
+                .accessibilityLabel("Streaming server address")
+
+            HStack {
+                Button("Test connection") { test() }
+                    .disabled(settings.streamingServerBase == nil || probe == .testing)
+                Spacer()
+                switch probe {
+                case .idle: EmptyView()
+                case .testing: ProgressView()
+                case .reachable:
+                    Label("Reachable", systemImage: "checkmark.circle.fill").foregroundStyle(Color.success)
+                case .unreachable:
+                    Label("Unreachable", systemImage: "xmark.circle.fill").foregroundStyle(Color.danger)
+                }
+            }
+            .font(.callout)
+
+            if probe == .unreachable {
+                StatusLine(kind: .failure, text: "No Stremio server answered there. Check that the server is running, that this device is on the same network, and that the address includes the port (usually 11470).")
+            }
+        } header: {
+            Text("Streaming server")
+        } footer: {
+            Text("Debrid and direct HTTP streams play on their own. Without a debrid service, torrent-only streams need a Stremio streaming server running on your network, for example http://192.168.1.20:11470. Leave this empty if you don't use one.")
+        }
+        .listRowBackground(Color.surface)
+    }
+
+    private func test() {
+        guard let base = settings.streamingServerBase else { return }
+        probe = .testing
+        Task {
+            let ok = await Self.reach(base)
+            guard base == settings.streamingServerBase else { return }
+            withAnimation(.harbor()) { probe = ok ? .reachable : .unreachable }
+            if ok { Haptics.success() } else { Haptics.warn() }
+        }
+    }
+
+    /// A Stremio server answers `/settings`; older builds answer `/stats.json`.
+    static func reach(_ base: String) async -> Bool {
+        for path in ["/settings", "/stats.json"] {
+            guard let url = URL(string: base + path) else { continue }
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 6
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            if let (_, response) = try? await URLSession.shared.data(for: request),
+               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+// MARK: - Player
+
+struct SettingsPlayerSection: View {
+    @Bindable var settings: AppSettings
+    private static let speeds: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+
+    var body: some View {
+        Section {
+            SettingToggle(title: "Auto-select best source",
+                          detail: "Pressing Play starts the top-ranked source without showing the list.",
+                          isOn: $settings.autoPlayBestStream)
+            SettingToggle(title: "Try the next source if one fails",
+                          detail: "When an automatically chosen source can't start, Harbor moves on to the next best.",
+                          isOn: $settings.tryNextSourceOnFail)
+            SettingToggle(title: "Switch source when a stream stalls",
+                          detail: "If playback freezes while buffering, Harbor moves to the next source at the same spot.",
+                          isOn: $settings.autoNextOnStall)
+            Picker(selection: $settings.stallSeconds) {
+                ForEach([10, 15, 20, 30, 45], id: \.self) { Text("\($0) seconds").tag($0) }
+            } label: {
+                SettingLabel(title: "Stall wait", detail: "Before switching.")
+            }
+            .disabled(!settings.autoNextOnStall)
+            SettingToggle(title: "Resume where you left off",
+                          detail: "Off always starts from the beginning.", isOn: $settings.resumePlayback)
+            SettingToggle(title: "Open in landscape",
+                          detail: "Turns the player sideways as soon as it opens.", isOn: $settings.startInLandscape)
+            Picker(selection: $settings.defaultAspect) {
+                Text("Fit").tag("fit")
+                Text("Fill").tag("fill")
+                Text("Stretch").tag("stretch")
+            } label: {
+                SettingLabel(title: "Picture", detail: "Fill crops to cover the screen.")
+            }
+        } header: {
+            Text("Starting playback")
+        }
+        .listRowBackground(Color.surface)
+
+        Section {
+            SettingToggle(title: "Auto-play next episode",
+                          detail: "Starts the next episode when one ends.", isOn: $settings.autoPlayNext)
+            Picker(selection: $settings.nextEpisodeCountdown) {
+                ForEach([5, 10, 15, 20], id: \.self) { Text("\($0) seconds").tag($0) }
+            } label: {
+                SettingLabel(title: "Next episode countdown", detail: "How long the Up Next card waits.")
+            }
+            .disabled(!settings.autoPlayNext)
+            SettingToggle(title: "Keep the same source",
+                          detail: "The next episode uses the same release or addon when it can.",
+                          isOn: $settings.keepSameSource)
+            SettingToggle(title: "Show Skip Intro button",
+                          detail: "Offers a button when an intro or recap is detected.",
+                          isOn: $settings.showSkipButton)
+            SettingToggle(title: "Skip intros automatically",
+                          detail: "Jumps past detected intros without asking.", isOn: $settings.autoSkipIntro)
+        } header: {
+            Text("Episodes")
+        }
+        .listRowBackground(Color.surface)
+
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingLabel(title: "Seek step", detail: "Seconds jumped by the skip buttons and double-tap.")
+                Picker("Seek step", selection: $settings.seekStep) {
+                    ForEach([5, 10, 15, 30], id: \.self) { Text("\($0)s").tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            .padding(.vertical, 2)
+
+            Picker(selection: $settings.defaultSpeed) {
+                ForEach(Self.speeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+            } label: {
+                SettingLabel(title: "Default speed")
+            }
+            Picker(selection: $settings.holdSpeed) {
+                ForEach([1.5, 2.0, 2.5, 3.0], id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+            } label: {
+                SettingLabel(title: "Hold to speed up", detail: "While pressing the video.")
+            }
+            SettingToggle(title: "Gesture controls",
+                          detail: "Touch gestures on the video, such as double-tap to seek.",
+                          isOn: $settings.gestureControls)
+        } header: {
+            Text("Controls")
+        }
+        .listRowBackground(Color.surface)
+
+        Section {
+            SettingToggle(title: "Keep playing in the background",
+                          detail: "Audio continues when you leave Harbor or lock the screen.",
+                          isOn: $settings.backgroundAudio)
+            SettingToggle(title: "Hardware decoding",
+                          detail: "Uses the video chip. Turn off only if a file shows glitches.",
+                          isOn: $settings.hardwareDecoding)
+            SettingToggle(title: "HDR passthrough",
+                          detail: "Sends HDR to the display untouched. Off converts HDR to SDR.",
+                          isOn: $settings.hdrPassthrough)
+            Picker(selection: $settings.bufferSize) {
+                Text("Small").tag("small")
+                Text("Normal").tag("normal")
+                Text("Large").tag("large")
+            } label: {
+                SettingLabel(title: "Buffer", detail: "Large reads further ahead.")
+            }
+        } header: {
+            Text("Advanced")
+        }
+        .listRowBackground(Color.surface)
+    }
+
+    private static func speedLabel(_ speed: Double) -> String {
+        speed == 1 ? "Normal" : String(format: "%g×", speed)
+    }
+}
+
+/// Live sample of subtitle size and background over a stand-in frame.
+struct SubtitlePreview: View {
+    var scale: Double
+    var background: Bool
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: [Color.raised, Color.canvasBase], startPoint: .top, endPoint: .bottom)
+            Text("The tide waits for no one.")
+                .font(.system(size: 15 * scale, weight: .semibold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(background ? 0 : 0.9), radius: 1.5, y: 1)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .padding(.horizontal, background ? 8 : 0)
+                .padding(.vertical, background ? 3 : 0)
+                .background(background ? Color.black.opacity(0.7) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
+                .animation(.harbor(0.2), value: background)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 104)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Subtitle preview")
+    }
+}
+
+/// Audio and subtitle defaults.
+struct SettingsSubtitlesSection: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Section {
+            Picker(selection: $settings.audioLanguage) {
+                ForEach(LanguageCatalog.options(including: [settings.audioLanguage]), id: \.self) {
+                    Text(LanguageCatalog.name($0)).tag($0)
+                }
+            } label: {
+                SettingLabel(title: "Audio language", detail: "Chosen automatically when a file has it.")
+            }
+
+            Picker(selection: $settings.subtitleLanguage) {
+                Text("Off").tag("")
+                ForEach(LanguageCatalog.options(including: [settings.subtitleLanguage]), id: \.self) {
+                    Text(LanguageCatalog.name($0)).tag($0)
+                }
+            } label: {
+                SettingLabel(title: "Subtitle language", detail: "Off starts playback without subtitles.")
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Subtitle size").foregroundStyle(Color.ink)
+                    Spacer()
+                    Text("\(Int((settings.subtitleScale * 100).rounded()))%").foregroundStyle(Color.inkMuted).monospacedDigit()
+                }
+                Slider(value: $settings.subtitleScale, in: 0.6...2.0, step: 0.05) {
+                    Text("Subtitle size")
+                } minimumValueLabel: {
+                    Image(systemName: "textformat.size.smaller").foregroundStyle(Color.inkSubtle).accessibilityHidden(true)
+                } maximumValueLabel: {
+                    Image(systemName: "textformat.size.larger").foregroundStyle(Color.inkSubtle).accessibilityHidden(true)
+                }
+                .accessibilityValue("\(Int((settings.subtitleScale * 100).rounded())) percent")
+                SubtitlePreview(scale: settings.subtitleScale, background: settings.subtitleBackground)
+            }
+            .padding(.vertical, 4)
+
+            SettingToggle(title: "Subtitle background",
+                          detail: "Puts a dark box behind subtitle text.", isOn: $settings.subtitleBackground)
+            Picker(selection: $settings.subtitleColor) {
+                Text("White").tag("white")
+                Text("Yellow").tag("yellow")
+            } label: {
+                SettingLabel(title: "Subtitle colour")
+            }
+            SettingToggle(title: "Bold subtitles", isOn: $settings.subtitleBold)
+            Picker(selection: $settings.subtitleOutline) {
+                Text("None").tag(0.0)
+                Text("Thin").tag(1.5)
+                Text("Normal").tag(3.0)
+                Text("Thick").tag(5.0)
+            } label: {
+                SettingLabel(title: "Subtitle outline")
+            }
+            SettingToggle(title: "Subtitles off by default",
+                          detail: "Only forced subtitles show until you pick a track.",
+                          isOn: $settings.subtitlesOffByDefault)
+            Picker(selection: $settings.secondSubtitleLanguage) {
+                Text("Off").tag("")
+                ForEach(["en", "es", "fr", "de", "it", "pt", "ja", "ko", "zh", "ar", "ru", "hi"], id: \.self) { code in
+                    Text(Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
+                }
+            } label: {
+                SettingLabel(title: "Second subtitle", detail: "Shown at the top when the file has it.")
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Subtitle height").foregroundStyle(Color.ink)
+                    Spacer()
+                    Text(settings.subtitlePosition >= 100 ? "Bottom" : "Raised \(Int(100 - settings.subtitlePosition))%")
+                        .foregroundStyle(Color.inkMuted).monospacedDigit()
+                }
+                Slider(value: Binding(get: { 100 - settings.subtitlePosition }, set: { settings.subtitlePosition = 100 - $0 }),
+                       in: 0...40, step: 1) {
+                    Text("Subtitle height")
+                }
+                .accessibilityValue(settings.subtitlePosition >= 100 ? "Bottom" : "Raised \(Int(100 - settings.subtitlePosition)) percent")
+            }
+            .padding(.vertical, 4)
+        } header: {
+            Text("Audio & subtitles")
+        }
+        .listRowBackground(Color.surface)
+    }
+}

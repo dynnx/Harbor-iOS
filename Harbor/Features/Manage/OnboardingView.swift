@@ -1,0 +1,331 @@
+import SwiftUI
+
+/// First-launch setup: welcome, optional Stremio sign-in, optional TMDB key, then sources.
+/// Every step after the first can be skipped. Calls `onFinish` when done; the shell records that.
+struct OnboardingView: View {
+    private enum Step: Int, CaseIterable {
+        case welcome, stremio, tmdb, sources
+    }
+
+    private let onFinish: () -> Void
+    @State private var step: Step = .welcome
+    @State private var forward = true
+    @State private var showStore = false
+    @State private var showAddURL = false
+    @Bindable private var settings = AppSettings.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var headline: CGFloat = 34
+
+    private var account: StremioAccount { StremioAccount.shared }
+    private var store: AddonStore { AddonStore.shared }
+
+    init(onFinish: @escaping () -> Void) { self.onFinish = onFinish }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            ZStack {
+                page
+                    .id(step)
+                    .transition(transition)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .background(backdrop.ignoresSafeArea())
+        .tint(Color.accent)
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $showStore) {
+            NavigationStack {
+                AddonsView(initialSegment: .discover)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showStore = false } }
+                    }
+            }
+            .tint(Color.accent)
+        }
+        .sheet(isPresented: $showAddURL) { AddonURLSheet() }
+    }
+
+    private var backdrop: some View {
+        ZStack(alignment: .top) {
+            Color.canvas
+            RadialGradient(colors: [Color.harborGold.opacity(0.16), .clear], center: .top, startRadius: 0, endRadius: 420)
+                .frame(height: 420)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var transition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
+    }
+
+    private func go(to target: Step) {
+        guard target != step else { return }
+        forward = target.rawValue > step.rawValue
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        Haptics.select()
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .harbor(0.45)) { step = target }
+    }
+
+    private func advance() {
+        if let next = Step(rawValue: step.rawValue + 1) { go(to: next) } else { Haptics.success(); onFinish() }
+    }
+
+    // MARK: Chrome
+
+    private var topBar: some View {
+        ZStack {
+            HStack(spacing: 7) {
+                ForEach(Step.allCases, id: \.rawValue) { s in
+                    Capsule()
+                        .fill(s == step ? Color.accent : Color.raised)
+                        .frame(width: s == step ? 22 : 7, height: 7)
+                }
+            }
+            .animation(reduceMotion ? nil : .harbor(0.35), value: step)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Step \(step.rawValue + 1) of \(Step.allCases.count)")
+
+            HStack {
+                if let previous = Step(rawValue: step.rawValue - 1) {
+                    Button { go(to: previous) } label: {
+                        Image(systemName: "chevron.backward")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.ink)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Back")
+                    .transition(.opacity)
+                }
+                Spacer()
+                if step != .welcome {
+                    Button("Skip setup") { Haptics.tap(); onFinish() }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.inkMuted)
+                        .frame(minHeight: 44)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 52)
+    }
+
+    private var stepDone: Bool {
+        switch step {
+        case .welcome: true
+        case .stremio: account.isSignedIn
+        case .tmdb: settings.hasTMDB
+        case .sources: true
+        }
+    }
+
+    private var primaryTitle: String {
+        switch step {
+        case .welcome: "Get started"
+        case .stremio: account.isSignedIn ? "Continue" : "Continue without an account"
+        case .tmdb: settings.hasTMDB ? "Continue" : "Skip for now"
+        case .sources: store.hasAnyStreamAddon ? "Start watching" : "Finish and browse"
+        }
+    }
+
+    private var bottomBar: some View {
+        Button(primaryTitle) { advance() }
+            .buttonStyle(AccentButtonStyle(quiet: !stepDone))
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 10)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+            .background(Color.canvas.opacity(0.94))
+    }
+
+    // MARK: Pages
+
+    @ViewBuilder
+    private var page: some View {
+        switch step {
+        case .welcome: welcome
+        case .stremio: stremio
+        case .tmdb: tmdb
+        case .sources: sources
+        }
+    }
+
+    private func pageScroll<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) { content() }
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func heading(_ eyebrow: String, _ title: String, _ body: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(eyebrow.uppercased())
+                .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(Color.harborGold)
+            Text(title)
+                .font(.display(headline, weight: .medium)).foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(body)
+                .font(.body).foregroundStyle(Color.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var welcome: some View {
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 22) {
+                    Image("HarborMark")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 96, height: 96)
+                        .foregroundStyle(Color.harborGold)
+                        .accessibilityHidden(true)
+                    VStack(spacing: 12) {
+                        Text("Welcome aboard")
+                            .font(.display(headline + 6, weight: .medium)).foregroundStyle(Color.ink)
+                            .multilineTextAlignment(.center)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Harbor is a calm home for everything you watch. It browses, tracks and plays through the open Stremio addon protocol, keeps your place across devices, and carries no content of its own. You bring the sources; Harbor makes them a pleasure to use.")
+                            .font(.body).foregroundStyle(Color.inkMuted)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        point("person.crop.circle", "Bring your Stremio account, or don't")
+                        point("sparkles.tv", "Add a free TMDB key for richer rows")
+                        point("puzzlepiece.extension", "Choose the addons you trust")
+                    }
+                    .padding(.top, 4)
+                    Text("Three short steps. Each one is optional.")
+                        .font(.footnote).foregroundStyle(Color.inkSubtle)
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 24)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity, minHeight: geo.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private func point(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(Color.accent).frame(width: 26)
+                .accessibilityHidden(true)
+            Text(text).font(.subheadline).foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var stremio: some View {
+        pageScroll {
+            heading("Step 1 · Account", "Bring your Stremio account",
+                    "Sign in and Harbor imports your addons and mirrors your library, so you pick up where you left off. No account? Skip this; everything else still works.")
+            if account.isSignedIn {
+                VStack(alignment: .leading, spacing: 10) {
+                    StatusLine(kind: .success, text: "Signed in as \(account.email ?? "your Stremio account").")
+                    if account.isSyncing {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Importing your addons and library…").font(.footnote).foregroundStyle(Color.inkMuted)
+                        }
+                    } else if let error = account.lastError {
+                        StatusLine(kind: .failure, text: "Signed in, but the first sync failed: \(error) You can sync again from Settings.")
+                    } else {
+                        Text("\(store.addons.count) addons are ready.").font(.footnote).foregroundStyle(Color.inkMuted)
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .harborCard()
+            } else {
+                StremioSignInForm()
+                Text("Your password goes to Stremio once, over HTTPS, and is never stored. Harbor keeps only the session key, in the Keychain.")
+                    .font(.footnote).foregroundStyle(Color.inkSubtle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var tmdb: some View {
+        pageScroll {
+            heading("Step 2 · Metadata", "Add a TMDB key",
+                    "Out of the box Harbor browses Cinemeta's catalog. A free TMDB key adds trending rows, cast, trailers and recommendations.")
+            TMDBKeyEditor(settings: settings)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .harborCard()
+            VStack(alignment: .leading, spacing: 10) {
+                Text("HOW TO GET ONE").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(Color.inkSubtle)
+                numbered(1, "Create a free account at themoviedb.org.")
+                numbered(2, "Open Settings, then API, and request a key for personal use.")
+                numbered(3, "Copy the API key and paste it above.")
+                Link(destination: URL(string: "https://www.themoviedb.org/settings/api")!) {
+                    Label("Open themoviedb.org", systemImage: "arrow.up.right")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                }
+            }
+            Text("The key stays on this device and is sent only to TMDB. You can add or change it later in Settings.")
+                .font(.footnote).foregroundStyle(Color.inkSubtle)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func numbered(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(n)").font(.footnote.weight(.bold)).foregroundStyle(Color.accent).frame(width: 16)
+            Text(text).font(.subheadline).foregroundStyle(Color.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var sources: some View {
+        pageScroll {
+            heading("Step 3 · Sources", "Add your sources",
+                    "Harbor ships with no content and no content addons. Addons are small third-party services that supply catalogs, streams and subtitles. Add the ones you trust and are authorised to use.")
+
+            VStack(alignment: .leading, spacing: 8) {
+                StatusLine(kind: .success,
+                           text: "\(store.addons.count) \(store.addons.count == 1 ? "addon" : "addons") installed, including Harbor's built-in catalog.")
+                StatusLine(kind: store.hasAnyStreamAddon ? .success : .info,
+                           text: store.hasAnyStreamAddon ? "You have a stream addon, so titles can play."
+                               : "No stream addon yet. You can browse and track, but nothing will play until you add one.")
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .harborCard()
+
+            VStack(spacing: 10) {
+                Button { showStore = true } label: {
+                    Label("Browse the addon store", systemImage: "square.grid.2x2")
+                }
+                .buttonStyle(AccentButtonStyle())
+                Button { showAddURL = true } label: {
+                    Label("Paste an addon URL", systemImage: "link")
+                }
+                .buttonStyle(AccentButtonStyle(quiet: true))
+            }
+
+            ThirdPartyNotice()
+            Text("You can manage addons at any time from the Addons tab.")
+                .font(.footnote).foregroundStyle(Color.inkSubtle)
+        }
+    }
+}

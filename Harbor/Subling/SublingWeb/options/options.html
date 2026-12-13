@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en" data-sl-page data-sl-nav="slim">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Subling settings</title>
+<link rel="icon" href="../icons/icon-32.png">
+<link rel="stylesheet" href="../ui/base.css">
+<link rel="stylesheet" href="../ui/langsheet.css">
+<link rel="stylesheet" href="../ui/nav.css">
+<link rel="stylesheet" href="options.css">
+<script src="../shared/langs.js"></script>
+<script src="../shared/settings.js"></script>
+<script src="../shared/flags.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+</svg>
+<div class="layout">
+<nav class="side" aria-label="Settings sections">
+  <div class="brand"><span>Settings</span></div>
+  <a href="#welcome" data-nav="welcome">Get started</a>
+  <a href="#languages" data-nav="languages">Languages</a>
+  <a href="#video" data-nav="video">Video</a>
+  <a href="#lookup" data-nav="lookup">Dictionary &amp; translation</a>
+  <a href="#anki" data-nav="anki">Anki</a>
+  <a href="#words" data-nav="words">Word list</a>
+  <a href="#reading" data-nav="reading">Web pages</a>
+  <a href="#shortcuts" data-nav="shortcuts">Shortcuts</a>
+  <a href="#sync" data-nav="sync">Sync</a>
+  <a href="#backup" data-nav="backup">Backup</a>
+  <a href="#about" data-nav="about">About</a>
+</nav>
+
+<main>
+<!-- ============================== GET STARTED ============================== -->
+<section id="welcome" class="page">
+  <h1>Learn languages from what you watch</h1>
+  <p class="lead muted">Two subtitles at once, any word's meaning with one click, colours for the words you don't know yet, and cards with the line's picture and sound that come back just before you'd forget them. Free for everyone and open source.</p>
+  <ol class="steps">
+    <li class="card step">
+      <div class="stepn">1</div>
+      <h3>Choose your language</h3>
+      <div class="learn" data-learn>
+        <button class="flagbtn" data-act="lang-sheet" aria-haspopup="dialog"><span data-learn-flag></span></button>
+        <div class="grow"><div class="lname" data-learn-name>Spanish</div><div class="small muted" data-learn-sub></div></div>
+        <button class="btn sm" data-act="lang-sheet">Change</button>
+      </div>
+      <label class="stack"><span class="label">Translate to</span><select data-k="nativeLang" data-langs></select></label>
+      <p class="muted small">Know some of it already? <a href="../library/library.html#level">Set your level</a>: the most common words count as known and stop getting underlines and translations.</p>
+    </li>
+    <li class="card step">
+      <div class="stepn">2</div>
+      <h3>Make cards, study them</h3>
+      <p class="muted small">One key turns a line into a card: the line with your word, its meaning, a picture and the sound. Subling keeps your cards and studies them with you on the Cards page, each one coming back just before you would forget it. Nothing to install.</p>
+      <p class="muted small">Use <a href="https://apps.ankiweb.net" target="_blank" rel="noopener">Anki</a> as well? Add AnkiConnect in Anki (<b>Tools → Add-ons → Get Add-ons…</b>, code <kbd>2055492159</kbd>), keep Anki open and connect: new cards go there too.</p>
+      <div class="row wrap"><a class="btn primary" href="../cards/cards.html">Open Cards</a><button class="btn" data-act="anki-connect">Connect to Anki</button><span class="small muted" data-anki-status></span></div>
+    </li>
+    <li class="card step">
+      <div class="stepn">3</div>
+      <h3>Watch something</h3>
+      <p class="muted small">YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll or any site with a player. Turn on subtitles in the language you learn if the site doesn't.</p>
+      <ul class="tips small" id="welcomeKeys"></ul>
+      <div class="row wrap"><button class="btn primary" data-act="find-videos"></button><button class="btn" data-act="done-welcome">Done</button></div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============================== LANGUAGES ============================== -->
+<section id="languages" class="page">
+  <h2>Languages</h2>
+  <div class="cols">
+    <div class="card form">
+      <h3 class="ch">I'm learning</h3>
+      <div class="learn big" data-learn>
+        <button class="flagbtn" data-act="lang-sheet" aria-haspopup="dialog" title="Change the language you learn"><span data-learn-flag></span></button>
+        <div class="grow"><div class="lname" data-learn-name>Spanish</div><div class="small muted" data-learn-sub></div></div>
+        <button class="btn" data-act="lang-sheet">Change…</button>
+      </div>
+      <p class="small muted">The language changes only here and from the flag in Subling's menu, so it isn't switched by accident. Word lists are kept per language; switching never deletes them.</p>
+      <label class="f"><span>Translate to</span><select data-k="nativeLang" data-langs></select></label>
+    </div>
+    <div class="card form">
+      <h3 class="ch">Your languages</h3>
+      <div class="mylangs" id="myLangs"></div>
+    </div>
+  </div>
+  <div class="card form">
+    <h3 class="ch">General</h3>
+    <div class="f"><span>Mode <span class="small muted d">Light translates only the line on screen, skips readings and leaves web pages uncoloured. Easier on slow computers. Chosen per browser.</span></span>
+      <div class="seg" data-k="renderMode" role="group" aria-label="Mode"><button data-v="light">Light</button><button data-v="full">Full</button></div></div>
+    <div class="f"><span>Appearance of Subling's pages</span>
+      <div class="seg" data-k="theme" role="group" aria-label="Appearance"><button data-v="auto">Automatic</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+    <div class="f"><span>Accent colour <span class="small muted d">Buttons, links and highlights, on the video and on Subling’s pages.</span></span>
+      <div class="seg" data-k="accent" role="group" aria-label="Accent colour"><button data-v="blue">Blue</button><button data-v="teal">Teal</button><button data-v="orange">Orange</button><button data-v="red">Red</button><button data-v="graphite">Graphite</button></div></div>
+  </div>
+</section>
+
+<!-- ============================== VIDEO ============================== -->
+<section id="video" class="page">
+  <h2>Video</h2>
+  <div class="card form">
+    <div class="row"><h3 class="ch grow">Play mode</h3><span class="small muted">On the video: <span data-keyname="keyPlayMode"></span></span></div>
+    <div class="modes" id="modes" role="radiogroup" aria-label="Play mode"></div>
+    <div class="custom" id="customBox">
+      <label class="f"><span>Stop before each line</span><span class="switch"><input type="checkbox" data-cm="pauseBefore"><span></span></span></label>
+      <label class="f sub" data-cm-show="pauseBefore"><span>While stopped, show</span><select data-cm="beforeShow"><option value="target">The line</option><option value="secondary">Only the translation</option></select></label>
+      <label class="f"><span>Stop after each line</span><span class="switch"><input type="checkbox" data-cm="pauseAfter"><span></span></span></label>
+      <label class="f"><span>Hide the subtitles while playing</span><span class="switch"><input type="checkbox" data-cm="hidePlaying"><span></span></span></label>
+      <label class="f"><span>Show the subtitles only while paused</span><span class="switch"><input type="checkbox" data-cm="showOnPause"><span></span></span></label>
+      <label class="f"><span>Only lines with exactly one new word</span><span class="switch"><input type="checkbox" data-cm="onlyI1"><span></span></span></label>
+    </div>
+    <div class="f"><span>Speed through stretches with no dialogue <span class="small muted d">Plays faster, or jumps to the next line, where there are no subtitles.</span></span>
+      <div class="seg" data-k="skipSilence" role="group" aria-label="No dialogue"><button data-v="off">Off</button><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="6">6×</button><button data-v="8">8×</button><button data-v="jump">Jump</button></div></div>
+    <label class="f"><span>Unpause after <span class="small muted d">When a play mode pauses, carry on by itself after this many seconds. 0 stays paused.</span></span><span class="unit"><input type="number" min="0" max="60" step="1" data-k="unpauseAfter" class="w70"><span>s</span></span></label>
+    <label class="f"><span>Pause between loops <span class="small muted d">Time to say a looped line back before it plays again.</span></span><span class="unit"><input type="number" min="0" max="5" step="0.5" data-k="loopGap" class="w70"><span>s</span></span></label>
+    <label class="f"><span>Slower replay speed</span><select data-k="slowRate"><option value="0.5">50 %</option><option value="0.6">60 %</option><option value="0.7">70 %</option><option value="0.8">80 %</option><option value="0.9">90 %</option></select></label>
+    <label class="f"><span>Daily goal <span class="small muted d">Minutes of watching a day. Home shows how far you are, and the video tells you when you reach it.</span></span><select data-k="goalMinutes"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option></select></label>
+    <label class="f"><span>Recap at the end of a video <span class="small muted d">Minutes watched, words looked up and marked, cards made, and the words to practise.</span></span><span class="switch"><input type="checkbox" data-k="videoRecap"><span></span></span></label>
+  </div>
+
+  <div class="cols">
+    <div class="card form">
+      <h3 class="ch">Subtitles</h3>
+      <label class="f"><span>Show Subling subtitles on videos</span><span class="switch"><input type="checkbox" data-k="subsEnabled"><span></span></span></label>
+      <label class="f"><span>Hide the site's own subtitles</span><span class="switch"><input type="checkbox" data-k="hideNativeSubs"><span></span></span></label>
+      <label class="f"><span>Remove bracketed text <span class="small muted d">[music], (laughs), ♪ …</span></span><span class="switch"><input type="checkbox" data-k="stripBrackets"><span></span></span></label>
+      <label class="f"><span>Always hide the learning-language line</span><span class="switch"><input type="checkbox" data-k="hideTarget"><span></span></span></label>
+      <label class="f"><span>Always hide the translation</span><span class="switch"><input type="checkbox" data-k="hideSecondary"><span></span></span></label>
+      <label class="f"><span>Translation line</span><select data-k="translationMode"><option value="show">Show</option><option value="blur">Blur until I point at it</option><option value="hide">Hide</option></select></label>
+      <label class="f"><span>Translation comes from</span><select data-k="translationSource"><option value="auto">Site's subtitles, else machine</option><option value="track">Only the site's subtitles</option><option value="machine">Always machine translation</option></select></label>
+      <label class="f"><span>Readings above words <span class="small muted d">Japanese furigana, Chinese pinyin</span></span><span class="switch"><input type="checkbox" data-k="showReadings"><span></span></span></label>
+      <label class="f"><span>Romanization line</span><span class="switch"><input type="checkbox" data-k="showRomanization"><span></span></span></label>
+      <label class="f"><span>Blur the subtitles until I point at them</span><span class="switch"><input type="checkbox" data-k="hideSubsUntilHover"><span></span></span></label>
+      <p class="small muted">Pick the subtitle tracks for a video, or import your own file, from the Subling button in the video's corner.</p>
+    </div>
+
+    <div class="card form">
+      <h3 class="ch">Size and background</h3>
+      <label class="f"><span>Text size</span><span class="range"><input type="range" min="0.5" max="2.5" step="0.05" data-k="subtitleScale"><output data-out="subtitleScale" data-fmt="pct"></output></span></label>
+      <label class="f"><span>Translation size</span><span class="range"><input type="range" min="0.5" max="1.5" step="0.05" data-k="secondaryScale"><output data-out="secondaryScale" data-fmt="pct"></output></span></label>
+      <label class="f"><span>Distance from the bottom</span><span class="range"><input type="range" min="1" max="90" step="1" data-k="subtitleBottom"><output data-out="subtitleBottom" data-fmt="int%"></output></span></label>
+      <label class="f"><span>Shade behind the subtitles</span><span class="switch"><input type="checkbox" data-k="subShade"><span></span></span></label>
+      <label class="f" data-show="subShade=true"><span>Shade opacity</span><span class="range"><input type="range" min="0.1" max="1" step="0.02" data-k="subShadeOpacity"><output data-out="subShadeOpacity" data-fmt="pct"></output></span></label>
+      <label class="f"><span>Timing offset <span class="small muted d">+ shows subtitles later</span></span><span class="unit"><input type="number" step="0.05" data-k="subtitleDelay" class="w70"><span>s</span></span></label>
+      <label class="f"><span>Translation timing <span class="small muted d">On top of the offset, for the translation only</span></span><span class="unit"><input type="number" step="0.05" data-k="secondaryDelay" class="w70"><span>s</span></span></label>
+      <div class="subpv" id="subPreview" aria-hidden="true"><div class="subpv-in"><div class="l1"><span class="w-new">nuevas</span> palabras que <span class="w-learning">estoy</span> aprendiendo</div><div class="l2">new words I'm learning</div></div></div>
+    </div>
+
+    <div class="card form">
+      <h3 class="ch">Words in the subtitles</h3>
+      <label class="f"><span>Colour words by status</span><span class="switch"><input type="checkbox" data-k="colorWords"><span></span></span></label>
+      <label class="f"><span>Colour style</span><select data-k="highlightStyle"><option value="underline">Underline</option><option value="text">Coloured text</option><option value="background">Background</option></select></label>
+      <div class="f"><span>Colours</span><span class="row tight"><label class="row tight small">New <input type="color" data-k="colorNew"></label><label class="row tight small">Learning <input type="color" data-k="colorLearning"></label></span></div>
+      <div class="f"><span>Word translations <span class="small muted d">A short meaning under each word.</span></span>
+        <div class="seg" data-k="wordGlosses" role="group" aria-label="Word translations"><button data-v="none">Off</button><button data-v="unknown">Unknown words</button><button data-v="all">All</button></div></div>
+      <div class="f"><span>Put word translations</span>
+        <div class="seg" data-k="glossPosition" role="group" aria-label="Where word translations go"><button data-v="below">Under the word</button><button data-v="above">Above</button></div></div>
+      <label class="f"><span>Colour nouns by gender <span class="small muted d">Where the dictionary knows it (German, French, Spanish…).</span></span><select data-k="genderColors"><option value="none">Off</option><option value="color">On</option></select></label>
+      <label class="f"><span>Show how much of a video I understand</span><span class="switch"><input type="checkbox" data-k="showComprehension"><span></span></span></label>
+      <label class="f"><span>Forms of a word share its status <span class="small muted d">Mark comer known and comes, comemos and comió are known too. A status set on one form changes that form only.</span></span><span class="switch"><input type="checkbox" data-k="wordFamilies"><span></span></span></label>
+    </div>
+
+    <div class="card form">
+      <h3 class="ch">Looking up words</h3>
+      <label class="f"><span>Open the dictionary when I point at a word</span><span class="switch"><input type="checkbox" data-k="hoverLookup"><span></span></span></label>
+      <label class="f sub" data-show="hoverLookup=true"><span>Only for words I don't know yet</span><span class="switch"><input type="checkbox" data-k="hoverLookupUnknownOnly"><span></span></span></label>
+      <label class="f"><span>Pause the video while I look up a word</span><span class="switch"><input type="checkbox" data-k="pauseOnLookup"><span></span></span></label>
+      <label class="f sub" data-show="pauseOnLookup=true"><span>Play again when I close the card</span><span class="switch"><input type="checkbox" data-k="resumeAfterLookup"><span></span></span></label>
+      <label class="f"><span>Look up the first unknown word when I pause</span><span class="switch"><input type="checkbox" data-k="autoLookupOnPause"><span></span></span></label>
+      <label class="f"><span>Pause while the pointer is on the subtitles</span><span class="switch"><input type="checkbox" data-k="pauseOnHover"><span></span></span></label>
+    </div>
+
+    <div class="card form">
+      <h3 class="ch">Recording for Anki</h3>
+      <label class="f"><span>Audio before the line</span><span class="unit"><input type="number" min="0" max="3" step="0.05" data-pad="ankiAudioPadStart" class="w70"><span>s</span></span></label>
+      <label class="f"><span>Audio after the line</span><span class="unit"><input type="number" min="0" max="3" step="0.05" data-pad="ankiAudioPadEnd" class="w70"><span>s</span></span></label>
+      <p class="small muted">A little extra keeps the first and last syllable from being cut off. Screenshot and audio options are in <a href="#anki">Anki</a>.</p>
+    </div>
+
+    <div class="card form">
+      <h3 class="ch">Controls on the video</h3>
+      <label class="f"><span>Subling button in the video's corner <span class="small muted d">Shows on hover; opens play modes, subtitle tracks and these options.</span></span><span class="switch"><input type="checkbox" data-k="cornerButton"><span></span></span></label>
+      <label class="f"><span>Arrow keys move between lines <span class="small muted d">← → previous / next, ↓ replay, ↑ learning-language line, ⇧↑ translation</span></span><span class="switch"><input type="checkbox" data-k="arrowKeys"><span></span></span></label>
+    </div>
+  </div>
+
+  <details class="card adv" id="videoAdvanced">
+    <summary><h3 class="ch grow">Advanced</h3></summary>
+    <div class="form">
+      <label class="f"><span>Control bar over the video <span class="small muted d">Buttons for lines, play mode, translation and cards. The keyboard shortcuts work either way.</span></span><select data-k="toolbar"><option value="hidden">Hidden (shortcuts still work)</option><option value="auto">When the pointer is near</option><option value="always">Always</option></select></label>
+    </div>
+  </details>
+</section>
+
+<!-- ============================== LOOKUP ============================== -->
+<section id="lookup" class="page">
+  <h2>Dictionary &amp; translation</h2>
+  <div class="cols">
+    <div class="card form">
+      <h3 class="ch">Dictionaries</h3>
+      <label class="f"><span>Wiktionary definitions</span><span class="switch"><input type="checkbox" data-k="dictWiktionary"><span></span></span></label>
+      <label class="f"><span>Jisho <span class="small muted d">Japanese readings and JLPT level</span></span><span class="switch"><input type="checkbox" data-k="dictJisho"><span></span></span></label>
+      <label class="f"><span>Tatoeba example sentences</span><span class="switch"><input type="checkbox" data-k="exTatoeba"><span></span></span></label>
+      <label class="f"><span>Google example phrases</span><span class="switch"><input type="checkbox" data-k="exGoogle"><span></span></span></label>
+      <label class="f"><span>Links to other dictionaries <span class="small muted d">Forvo, Reverso, Jisho, Naver…</span></span><span class="switch"><input type="checkbox" data-k="externalLinks"><span></span></span></label>
+      <label class="f"><span>Say the word when I look it up</span><span class="switch"><input type="checkbox" data-k="ttsOnLookup"><span></span></span></label>
+    </div>
+    <div class="card form">
+      <h3 class="ch">Translation service</h3>
+      <label class="f"><span>Use</span><select data-k="translator"><option value="google">Google Translate (free, no key)</option><option value="deepl">DeepL (your key)</option><option value="libre">LibreTranslate (your server)</option><option value="mymemory">MyMemory (free, slower)</option></select></label>
+      <label class="f"><span>DeepL key</span><input type="password" data-k="deeplKey" placeholder="xxxxxxxx-xxxx-…:fx" class="w240" autocomplete="off"></label>
+      <label class="f" data-show="translator=libre"><span>LibreTranslate address</span><input type="url" data-k="libreUrl" placeholder="https://libretranslate.example.com" class="w240"></label>
+      <label class="f" data-show="translator=libre"><span>LibreTranslate key</span><input type="password" data-k="libreKey" class="w240" autocomplete="off" placeholder="If your server needs one"></label>
+      <p class="small muted">A free <a href="https://www.deepl.com/pro-api" target="_blank" rel="noopener">DeepL API key</a> translates 500,000 characters a month. It stays in this browser and is never synced.</p>
+      <div class="row"><input type="text" id="trTest" class="grow" aria-label="Text to translate"><button class="btn" id="trTestBtn">Test</button></div>
+      <div class="small muted" id="trTestOut"></div>
+    </div>
+  </div>
+  <div class="card form">
+    <h3 class="ch">When a service stops answering</h3>
+    <p class="small muted">Google's free service sometimes limits how many requests one computer may send. Subling then waits before asking it again and uses the next service in this list meanwhile; a small note on the card says which one answered. Services without a key or address are skipped.</p>
+    <ol class="chain" id="chain"></ol>
+  </div>
+</section>
+
+<!-- ============================== ANKI ============================== -->
+<section id="anki" class="page">
+  <h2>Anki</h2>
+  <div class="card">
+    <div class="row"><span class="dot" id="ankiDot"></span><strong class="grow" id="ankiState">Not connected</strong><button class="btn primary" data-act="anki-connect">Connect</button></div>
+    <p class="small muted">Needs <a href="https://apps.ankiweb.net" target="_blank" rel="noopener">Anki</a> running with the <a href="https://ankiweb.net/shared/info/2055492159" target="_blank" rel="noopener">AnkiConnect</a> add-on (code <kbd>2055492159</kbd>). The first time, Anki asks you to allow Subling — choose <b>Yes</b>.</p>
+  </div>
+  <div class="cols">
+    <div class="card form">
+      <h3 class="ch">Connection and note type</h3>
+      <label class="f"><span>AnkiConnect address</span><input type="url" data-k="ankiUrl" class="w240"></label>
+      <label class="f"><span>API key <span class="small muted d">Only if you set one in AnkiConnect</span></span><input type="password" data-k="ankiKey" class="w240" autocomplete="off"></label>
+      <label class="f"><span>Note type</span><select id="modelSel" class="w240"></select></label>
+      <div id="mapping" hidden>
+        <p class="small muted">Choose what goes in each field of your note type.</p>
+        <table class="map"><tbody id="mapBody"></tbody></table>
+      </div>
+      <label class="f"><span>Tags</span><input type="text" data-k="ankiTags" class="w240" placeholder="subling"></label>
+    </div>
+    <div class="card form" id="decks">
+      <h3 class="ch">Decks</h3>
+      <p class="small muted">Cards go to the deck of the language you learn. Pick one or type a new name; Subling creates it with the first card.</p>
+      <datalist id="deckList"></datalist>
+      <label class="f"><span>Default deck</span><input type="text" data-k="ankiDeck" list="deckList" class="w240" autocomplete="off" placeholder="Subling"></label>
+      <div id="langDecks" class="form"></div>
+    </div>
+  </div>
+  <div class="card form">
+    <h3 class="ch">Card design</h3>
+    <label class="f"><span>Also make a word card <span class="small muted d">Each note gets a second card: the word on the front, its meaning and the sentence on the back.</span></span><span class="switch"><input type="checkbox" data-k="ankiWordCard"><span></span></span></label>
+    <p class="small muted" id="designNote" hidden>The preview shows Subling's own note type. Your note type <b id="designModel"></b> uses its own design.</p>
+    <div class="pv-bar">
+      <div class="seg" data-pv="card" role="group" aria-label="Card"><button data-v="Sentence" class="on">Sentence card</button><button data-v="Word">Word card</button></div>
+      <div class="seg" data-pv="side" role="group" aria-label="Side"><button data-v="front">Front</button><button data-v="back" class="on">Back</button></div>
+      <div class="seg" data-pv="theme" role="group" aria-label="Appearance"><button data-v="light" class="on">Light</button><button data-v="night">Night</button></div>
+      <div class="seg" data-pv="width" role="group" aria-label="Width"><button data-v="desk" class="on">Computer</button><button data-v="phone">Phone</button></div>
+    </div>
+    <div class="pv-stage"><iframe id="cardPreview" sandbox="allow-same-origin" title="Card preview"></iframe></div>
+    <p class="small muted" id="pvNote"></p>
+  </div>
+  <div class="cols">
+    <div class="card form">
+      <h3 class="ch">Card contents</h3>
+      <label class="f"><span>Screenshot of the video</span><span class="switch"><input type="checkbox" data-k="ankiScreenshot"><span></span></span></label>
+      <label class="f"><span>Audio of the line</span><span class="switch"><input type="checkbox" data-k="ankiAudio"><span></span></span></label>
+      <label class="f"><span>Take the line from what just played <span class="small muted d">the video does not go back to record it</span></span><span class="switch"><input type="checkbox" data-k="cardsNoRewind"><span></span></span></label>
+      <label class="f"><span>Record from the tab when the video is protected <span class="small muted d">Netflix, Disney+…</span></span><span class="switch"><input type="checkbox" data-k="ankiTabAudio"><span></span></span></label>
+      <label class="f"><span>Spoken word audio</span><span class="switch"><input type="checkbox" data-k="ankiWordAudio"><span></span></span></label>
+      <label class="f"><span>Screenshot width</span><span class="unit"><input type="number" min="240" max="1920" step="10" data-k="ankiImageWidth" class="w70"><span>px</span></span></label>
+      <label class="f"><span>Mark the word Learning when I add a card</span><span class="switch"><input type="checkbox" data-k="markLearningOnAdd"><span></span></span></label>
+      <label class="f"><span>Allow duplicate cards</span><span class="switch"><input type="checkbox" data-k="ankiAllowDuplicates"><span></span></span></label>
+      <p class="small muted">Audio padding is under <a href="#video">Video → Recording for Anki</a>.</p>
+    </div>
+    <div class="card form">
+      <h3 class="ch">Waiting to be sent</h3>
+      <p class="small muted">When Anki is closed, cards are kept here and sent automatically when it opens.</p>
+      <div class="row wrap"><strong class="grow num" id="queueCount">0 cards</strong></div>
+      <div class="row wrap"><button class="btn" id="qSend">Send now</button><button class="btn" id="qExport">Export as text</button><button class="btn danger" id="qClear">Delete</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== WORDS ============================== -->
+<section id="words" class="page">
+  <div class="row"><h2 class="grow">Word list</h2><a class="btn" href="../library/library.html#words">Open saved words</a></div>
+  <div class="langstats" id="langStats"></div>
+  <div class="cols">
+    <div class="card form">
+      <h3 class="ch">Add or import words</h3>
+      <p class="small muted">One word per line, or a file (.txt, .csv — the first column is the word). Bring your known words from another app this way.</p>
+      <label class="f"><span>Language</span><select id="wLang"></select></label>
+      <textarea id="wImportText" rows="5" placeholder="casa&#10;perro&#10;gato" aria-label="Words to add"></textarea>
+      <div class="row wrap">
+        <select id="wImportStatus" aria-label="Add as"><option value="2">as Known</option><option value="1">as Learning</option><option value="3">as Ignored</option></select>
+        <button class="btn primary" id="wImportBtn">Add words</button>
+        <label class="btn">Import file<input type="file" id="wImportFile" accept=".txt,.csv,.tsv" hidden></label>
+      </div>
+      <div class="row wrap"><button class="btn" id="wExport">Export CSV</button><span class="grow"></span><button class="btn danger" id="wReset">Clear this language</button></div>
+    </div>
+    <div class="card form">
+      <h3 class="ch">Import from Anki</h3>
+      <p class="small muted">Read words from an Anki deck. Cards with an interval of 21 days or more become Known, the rest Learning.</p>
+      <label class="f"><span>Search <span class="small muted d">Anki's search syntax</span></span><input type="text" id="aiQuery" class="w240" placeholder='deck:"Spanish Vocab"'></label>
+      <label class="f"><span>Field with the word</span><input type="text" id="aiField" class="w240" placeholder="Word"></label>
+      <div class="row"><button class="btn primary" id="aiBtn">Import</button><span class="small muted" id="aiOut"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== WEB PAGES ============================== -->
+<section id="reading" class="page">
+  <h2>Web pages</h2>
+  <div class="cols">
+    <div class="card form">
+      <h3 class="ch">Any web page</h3>
+      <label class="f"><span>Look up words while holding a key</span><span class="switch"><input type="checkbox" data-k="pageLookup"><span></span></span></label>
+      <label class="f"><span>Key</span><select data-k="pageLookupKey"><option value="Shift">Shift</option><option value="Alt">Alt / Option</option><option value="Control">Control</option></select></label>
+      <label class="f"><span>Colour new and learning words in page text <span class="small muted d">Full mode only</span></span><span class="switch"><input type="checkbox" data-k="pageHighlight"><span></span></span></label>
+      <p class="small muted">You can also select text, right-click, and choose “Look up with Subling” or “Add card”.</p>
+    </div>
+    <div class="card form">
+      <h3 class="ch">Reader</h3>
+      <p class="small muted">Paste any text, or open an article by its address, and read it with your word colours, the lookup card and translations on hover.</p>
+      <div class="row"><a class="btn primary" href="../reader/reader.html">Open the Reader</a></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3 class="ch">Sites where Subling is off</h3>
+    <div id="disabledSites" class="chips"></div>
+  </div>
+</section>
+
+<!-- ============================== SHORTCUTS ============================== -->
+<section id="shortcuts" class="page">
+  <div class="row"><h2 class="grow">Shortcuts</h2><button class="btn" id="keysReset">Reset all</button></div>
+  <p class="lead muted small">Click a key and press the new one; Shift, Alt and Ctrl combinations work. Backspace turns a shortcut off, Esc cancels. While Subling subtitles are on, Subling's keys come before the site's own — on YouTube, <kbd>2</kbd> marks a word Learning instead of jumping to 20%.</p>
+  <div class="keygrid" id="keyGrid"></div>
+  <div class="cols">
+    <div class="card">
+      <h3 class="ch">Browser shortcuts</h3>
+      <p class="small muted">These work on any tab, also where a site uses Subling's single keys for itself.</p>
+      <table class="cmds" id="cmdTable"></table>
+      <div class="row wrap gap"><button class="btn" id="cmdOpen">Change browser shortcuts</button><span class="small muted mono" id="shortcutsUrl">chrome://extensions/shortcuts</span></div>
+    </div>
+    <div class="card">
+      <h3 class="ch">In the lookup card</h3>
+      <table class="cmds">
+        <tr><td><kbd>Enter</kbd></td><td>Add card</td></tr>
+        <tr><td><kbd>P</kbd></td><td>Listen</td></tr>
+        <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>Add the next word / remove the last word</td></tr>
+        <tr><td><kbd>Shift</kbd><kbd>←</kbd> <kbd>Shift</kbd><kbd>→</kbd></td><td>Add / remove a word at the start</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== SYNC ============================== -->
+<section id="sync" class="page">
+  <!-- filled by options/sync.js -->
+</section>
+
+<!-- ============================== BACKUP ============================== -->
+<section id="backup" class="page">
+  <h2>Backup</h2>
+  <div class="cols">
+    <div class="card form">
+      <h3 class="ch">Backup file</h3>
+      <p class="small muted">Everything stays in your browser. A backup file moves your settings, word lists, cards (without their pictures and sound), bookmarks and lookup history to another browser. Restoring adds to what is here: words, cards and bookmarks already here stay.</p>
+      <div class="row wrap"><button class="btn primary" id="bExport">Save backup</button><label class="btn">Restore backup<input type="file" id="bImport" accept=".json" hidden></label></div>
+      <span class="small muted" id="bOut"></span>
+    </div>
+    <div class="card form">
+      <h3 class="ch">Reset</h3>
+      <p class="small muted">Every setting goes back to its default. Word lists, bookmarks and history are kept.</p>
+      <div class="row"><button class="btn danger" id="bReset">Reset settings</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== ABOUT ============================== -->
+<section id="about" class="page">
+  <h2>About</h2>
+  <div class="card">
+    <p><b>Subling</b> <span class="num" id="ver"></span> — free for everyone, no limits, open source.</p>
+    <p class="muted small">Source code: <a href="https://github.com/dynnx/subling" target="_blank" rel="noopener">github.com/dynnx/subling</a> · MIT License · <a href="https://github.com/dynnx/subling/issues/new" target="_blank" rel="noopener">Report a problem or suggest something</a></p>
+    <p class="muted small">Dictionary data from <a href="https://en.wiktionary.org" target="_blank" rel="noopener">Wiktionary</a> (CC BY-SA), example sentences from <a href="https://tatoeba.org" target="_blank" rel="noopener">Tatoeba</a> (CC BY 2.0 FR), Japanese entries from <a href="https://jisho.org" target="_blank" rel="noopener">Jisho</a> (JMdict, CC BY-SA). Translations and pronunciation from Google Translate unless you choose another service.</p>
+    <p class="muted small">Privacy: Subling has no account and no server. Words you look up and subtitle lines go only to the dictionary and translation services above, and cards only to your own Anki.</p>
+  </div>
+</section>
+</main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="../bg/anki.js"></script>
+<script src="../ui/langsheet.js"></script>
+<script src="../ui/nav.js"></script>
+<script src="options.js"></script>
+<script src="sync.js"></script>
+</body>
+</html>

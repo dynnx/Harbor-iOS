@@ -1,0 +1,227 @@
+import Foundation
+
+/// Pushes the stream picker for a title (or one episode of it).
+struct StreamRoute: Hashable {
+    var meta: MetaItem
+    var video: Video?
+    /// Start the best stream automatically when the setting allows it.
+    var autoPlay: Bool = false
+}
+
+enum StreamResolveError: LocalizedError {
+    case needsStreamingServer
+    case external(URL)
+    case unplayable
+
+    var errorDescription: String? {
+        switch self {
+        case .needsStreamingServer:
+            "This is a torrent-only stream. Link a debrid service in Settings → Debrid, or pick a direct stream."
+        case .external: "This stream opens outside Harbor."
+        case .unplayable: "This stream has no playable address."
+        }
+    }
+}
+
+/// Turns ranked streams into `PlaybackRequest`s, including next-episode chaining.
+@MainActor
+enum PlaybackBuilder {
+    static func isAnime(_ meta: MetaItem) -> Bool {
+        meta.type == "anime" || ["kitsu:", "mal:", "anilist:", "anidb:"].contains { meta.id.hasPrefix($0) }
+            || (meta.genres ?? []).contains { $0.caseInsensitiveCompare("Anime") == .orderedSame }
+    }
+
+    /// The (type, id) pair addons are asked about.
+    static func streamTarget(meta: MetaItem, video: Video?) -> (type: String, id: String) {
+        if let video { return (meta.type, video.id) }
+        if let d = meta.defaultVideoId { return (meta.type, d) }
+        if meta.isMovie || meta.videos?.isEmpty != false { return (meta.type, meta.id) }
+        return (meta.type, meta.videos?.first?.id ?? meta.id)
+    }
+
+    static func context(meta: MetaItem, video: Video?) -> StreamContext {
+        var c = StreamContext(kind: meta.isSeries ? "series" : "movie")
+        c.title = meta.name
+        c.year = meta.yearInt
+        c.season = video?.season
+        c.episode = video?.episode
+        c.isAnime = isAnime(meta)
+        if c.isAnime {
+            // Releases use the English or romaji name, usually without the season wording.
+            let names = [meta.name] + (meta.aliases ?? [])
+            var seen = Set([meta.name])
+            c.alternateTitles = (names + names.map(AnimeText.withoutSeason)).filter { $0.count > 3 && seen.insert($0).inserted }
+        }
+        c.releaseDate = video?.released ?? meta.released
+        c.runtimeMinutes = meta.runtime.flatMap { Int($0.filter(\.isNumber)) }
+        return c
+    }
+
+    static func mediaRef(meta: MetaItem, video: Video?) -> MediaRef {
+        MediaRef(metaId: meta.id, type: meta.type, videoId: video?.id ?? streamTarget(meta: meta, video: nil).id,
+                 name: meta.name, poster: meta.poster, background: meta.background ?? meta.heroBackgroundURL?.absoluteString,
+                 season: video?.season, episode: video?.episode, episodeTitle: video?.title,
+                 imdbId: meta.imdb, isAnime: isAnime(meta))
+    }
+
+    static func rank(_ streams: [AddonStream], meta: MetaItem, video: Video?) async -> RankedStreams {
+        let ctx = context(meta: meta, video: video)
+        let prefs = StreamPreferences.from(AppSettings.shared)
+        StreamEngine.torrentsPlayable = DebridStore.shared.hasLinked || AppSettings.shared.streamingServerBase != nil
+        return await Task.detached(priority: .userInitiated) {
+            StreamEngine.rank(streams, context: ctx, preferences: prefs)
+        }.value
+    }
+
+    /// Fetches from every addon and ranks; used for next-episode chaining where no UI is watching.
+    static func loadRanked(meta: MetaItem, video: Video?) async -> RankedStreams {
+        let target = streamTarget(meta: meta, video: video)
+        var all: [AddonStream] = embeddedStreams(meta: meta, video: video)
+        for await batch in AddonStore.shared.streams(type: target.type, id: target.id) { all += batch.streams }
+        return await rank(all, meta: meta, video: video)
+    }
+
+    /// Streams some addons embed directly in the meta's videos.
+    static func embeddedStreams(meta: MetaItem, video: Video?) -> [AddonStream] {
+        let list = video?.streams ?? (meta.videos?.count == 1 ? meta.videos?.first?.streams : nil) ?? []
+        return list.enumerated().map { i, s in
+            var s = s
+            if s.addonName.isEmpty { s.addonName = "Included"; s.addonId = "embedded" }
+            s.addonReturnIdx = i
+            return s
+        }
+    }
+
+    static func canPlay(_ stream: AddonStream) -> Bool {
+        stream.url != nil
+            || (stream.infoHash != nil && (DebridStore.shared.hasLinked || AppSettings.shared.streamingServerBase != nil))
+    }
+
+    // MARK: Resolving
+
+    private struct CreateResponse: Decodable { let guessedFileIdx: Int? }
+
+    static func resolve(_ stream: AddonStream, video: Video? = nil) async throws -> (url: URL, headers: [String: String]) {
+        let headers = stream.behaviorHints?.requestHeaders ?? [:]
+        if let s = stream.url {
+            if let u = URL(string: s) ?? s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap(URL.init(string:)) {
+                return (u, headers)
+            }
+            throw StreamResolveError.unplayable
+        }
+        if let hash = stream.infoHash?.lowercased() {
+            let base = AppSettings.shared.streamingServerBase
+            if DebridStore.shared.hasLinked {
+                let hint = DebridFileHint(fileIdx: stream.fileIdx, fileName: stream.behaviorHints?.filename,
+                                          season: video?.season, episode: video?.episode)
+                do {
+                    let link = try await DebridStore.shared.resolve(hash: hash, hint: hint,
+                                                                    preferring: StreamEngine.parse(stream).cachedSlugs)
+                    return (link.url, [:])
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // A streaming server can still play what debrid doesn't have.
+                    if base == nil { throw error }
+                }
+            }
+            guard let base else { throw StreamResolveError.needsStreamingServer }
+            let trackers = (stream.sources ?? []).filter { $0.hasPrefix("tracker:") }
+            var idx = stream.fileIdx
+            if let createURL = URL(string: "\(base)/\(hash)/create") {
+                let body: [String: Any] = [
+                    "torrent": ["infoHash": hash],
+                    "peerSearch": ["sources": ["dht:\(hash)"] + trackers, "min": 40, "max": 200],
+                    "guessFileIdx": [:] as [String: Any],
+                ]
+                if let r = try? await HTTP.postJSON(CreateResponse.self, createURL, body: body), idx == nil {
+                    idx = r.guessedFileIdx
+                }
+            }
+            var s = "\(base)/\(hash)/\(idx ?? 0)"
+            if !trackers.isEmpty {
+                s += "?" + trackers.map { "tr=" + $0.stremioPathEncoded }.joined(separator: "&")
+            }
+            guard let u = URL(string: s) else { throw StreamResolveError.unplayable }
+            return (u, [:])
+        }
+        if let yt = stream.ytId, let u = URL(string: "https://www.youtube.com/watch?v=\(yt)") { throw StreamResolveError.external(u) }
+        if let e = stream.externalUrl, let u = URL(string: e) { throw StreamResolveError.external(u) }
+        throw StreamResolveError.unplayable
+    }
+
+    // MARK: Requests
+
+    /// `automatic` marks a pick the app made itself (auto-select, next episode): if it fails to
+    /// resolve, the next few ranked sources are tried before giving up.
+    static func request(meta: MetaItem, video: Video?, pick first: ScoredStream, ranked: RankedStreams,
+                        subtitles: [SubtitleTrack], automatic: Bool = false) async throws -> PlaybackRequest {
+        var pick = first
+        var resolvedPick: (url: URL, headers: [String: String])?
+        do {
+            resolvedPick = try await resolve(pick.stream, video: video)
+        } catch let failure {
+            if failure is CancellationError { throw failure }
+            if case StreamResolveError.external = failure { throw failure }
+            guard automatic, AppSettings.shared.tryNextSourceOnFail else { throw failure }
+            let others = ranked.all.filter { $0.id != first.id && canPlay($0.stream) }.prefix(4)
+            for candidate in others {
+                if let r = try? await resolve(candidate.stream, video: video) {
+                    pick = candidate
+                    resolvedPick = r
+                    break
+                }
+            }
+            if resolvedPick == nil { throw failure }
+        }
+        guard let resolved = resolvedPick else { throw StreamResolveError.unplayable }
+        let media = mediaRef(meta: meta, video: video)
+        let resume = AppSettings.shared.resumePlayback
+            ? LibraryStore.shared.resumePoint(metaId: meta.id, videoId: media.videoId)?.position : nil
+
+        var subs = pick.stream.subtitles ?? []
+        let known = Set(subs.map(\.url))
+        subs += subtitles.filter { !known.contains($0.url) }
+
+        let alternates = ranked.all.filter { canPlay($0.stream) }.prefix(40).map { s in
+            PlaybackSource(id: s.id, title: s.headline, detail: s.detailLine, isCurrent: s.id == pick.id) {
+                try await resolve(s.stream, video: video)
+            }
+        }
+
+        var req = PlaybackRequest(url: resolved.url, headers: resolved.headers, title: meta.name)
+        if let video {
+            req.subtitle = [video.episodeTag, video.title].compactMap { $0 }.joined(separator: " — ").nilIfEmpty
+        } else {
+            req.subtitle = meta.year
+        }
+        req.artwork = meta.heroBackgroundURL ?? meta.posterURL
+        req.resumeAt = resume
+        req.media = media
+        req.externalSubtitles = subs
+        req.sources = Array(alternates)
+        if let video, meta.video(after: video.id) != nil {
+            let previous = pick.stream
+            req.nextEpisode = { await nextRequest(meta: meta, after: video, previous: previous) }
+        }
+        return req
+    }
+
+    /// Picks the stream for the next episode that best matches what was just playing.
+    static func nextRequest(meta: MetaItem, after video: Video, previous: AddonStream) async -> PlaybackRequest? {
+        guard let next = meta.video(after: video.id) else { return nil }
+        async let rankedTask = loadRanked(meta: meta, video: next)
+        async let subsTask = AddonStore.shared.subtitles(type: meta.type, id: next.id)
+        let (ranked, subs) = await (rankedTask, subsTask)
+        let playable = ranked.all.filter { canPlay($0.stream) }
+        let group = previous.behaviorHints?.bingeGroup
+        let best = ranked.primary.flatMap { canPlay($0.stream) ? $0 : nil } ?? playable.first
+        let same = AppSettings.shared.keepSameSource
+            ? (playable.first { group != nil && $0.stream.behaviorHints?.bingeGroup == group }
+                ?? playable.first { $0.stream.addonId == previous.addonId && $0.isCached }
+                ?? playable.first { $0.stream.addonId == previous.addonId })
+            : nil
+        guard let pick = same ?? best else { return nil }
+        return try? await request(meta: meta, video: next, pick: pick, ranked: ranked, subtitles: subs, automatic: true)
+    }
+}

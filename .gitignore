@@ -1,0 +1,11 @@
+.DS_Store
+build/
+dist/
+DerivedData/
+PlayerHarness/build/
+xcuserdata/
+node_modules/
+Config/Local.xcconfig
+# A scratch project for UI previews without the player.
+HarborPreview.xcodeproj/
+project-preview.yml

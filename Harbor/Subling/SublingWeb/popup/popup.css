@@ -1,0 +1,190 @@
+/* Subling — toolbar popup: a small app whose pages slide in (Chrome caps a popup at 800 × 600). */
+html,body{width:380px;height:600px;overflow:hidden;font-size:13px}
+#stack{position:relative;width:100%;height:100%;overflow:hidden}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.tight{gap:8px}
+
+/* ------------------------------------------------------------ pages */
+.page{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);transform:translateX(0);transition:transform .23s cubic-bezier(.2,.8,.25,1);will-change:transform;outline:0}
+.page.right{transform:translateX(100%)}
+.page.left{transform:translateX(-26%)}
+.page.left .scroll{opacity:.6;transition:opacity .23s ease-out}
+.page.under{visibility:hidden}
+.page + .page{box-shadow:-1px 0 0 var(--border)}
+@media (prefers-reduced-motion:reduce){.page,.page.left .scroll{transition:none}}
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:12px 12px 14px;scrollbar-width:thin;overscroll-behavior:contain}
+
+/* navigation bar of a pushed page */
+.nav{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;padding:0 8px;background:var(--bg);border-bottom:1px solid transparent;transition:border-color .15s}
+.nav.edge{border-bottom-color:var(--sep)}
+.nav h1{font-size:14px;font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.back{justify-self:start;display:inline-flex;align-items:center;gap:1px;height:30px;padding:0 8px 0 2px;border:0;border-radius:8px;background:none;color:var(--accent);font-size:13px;cursor:pointer;max-width:100%}
+.back .icon{width:20px;height:20px;stroke-width:2.2}
+.back span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.back:hover{background:var(--hover)}
+.back:focus-visible{outline:2px solid var(--accent);outline-offset:0}
+.page .scroll.sub{padding-top:2px}
+
+/* ------------------------------------------------------------ header: big flag, known words, language */
+.top{display:flex;align-items:center;gap:14px;padding:4px 4px 14px}
+.langbtn{position:relative;display:flex;align-items:center;border:0;background:none;padding:0;cursor:pointer;border-radius:50%;flex:none}
+.langbtn .flag{--s:64px;box-shadow:inset 0 0 0 1px var(--border),0 0 0 4px var(--bg2)}
+.langbtn:hover .flag{box-shadow:inset 0 0 0 1px var(--border),0 0 0 4px var(--fill)}
+.langbtn .chev{position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:var(--bg2);box-shadow:0 0 0 1px var(--border);display:flex;align-items:center;justify-content:center;color:var(--text2)}
+.langbtn .chev .icon{width:13px;height:13px;stroke-width:2.25}
+.langbtn:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.topr{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.langname{display:flex;align-items:baseline;gap:6px;min-width:0;line-height:1.25;max-width:100%}
+.langname strong{font-size:14px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.langname .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{height:36px;padding:0 16px;border-radius:18px;border:0;background:var(--accent-strong);color:var(--accent-text);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.pill b{font-size:18px;font-weight:750;letter-spacing:-.01em}
+.pill:hover{background-image:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.1))}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* on/off, this site, mode */
+.power .ctl strong{font-size:14px;font-weight:650}
+.onoff{min-width:22px;text-align:right}
+.ctl.wide{flex-direction:column;align-items:stretch;gap:4px;padding:2px 12px 10px}
+.power > .ctl.wide::before{display:none}
+.seg.full{display:grid;grid-template-columns:1fr 1fr}
+.seg.full button{height:30px}
+.hostname{text-align:center;font-size:11px}
+.hostname:empty{display:none}
+
+/* round shortcuts to Subling's pages */
+.dock{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding:14px 0 2px}
+.dock button{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:none;padding:0;color:var(--text2);font:inherit;cursor:pointer;min-width:0}
+.dock .rb{width:42px;height:42px;border-radius:50%;background:var(--bg2);border:1px solid var(--border);color:var(--accent);display:flex;align-items:center;justify-content:center;transition:background-color .12s}
+.dock .rb .icon{width:20px;height:20px;stroke-width:1.8}
+.dock button:hover .rb{background:var(--accent-soft)}
+.dock button:active .rb{transform:scale(.96)}
+.dock button:focus-visible{outline:0}
+.dock button:focus-visible .rb{outline:2px solid var(--accent);outline-offset:2px}
+.dock .dl{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.dock .badge{position:absolute;top:-3px;right:calc(50% - 31px);min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--text3);color:var(--bg2);font-size:10px;font-weight:650;line-height:17px;text-align:center}
+.dock #cardsN{background:#d70015;color:#fff}
+.dock .badge:empty{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.dock button:disabled{cursor:default}
+.dock button:disabled .rb{color:var(--text3);opacity:.55;background:var(--bg2)}
+#homeCard{margin-top:14px}
+
+/* ------------------------------------------------------------ grouped cards */
+.grp{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.sh{font-size:12px;font-weight:600;color:var(--text2);margin:16px 0 6px 14px;letter-spacing:0}
+/* hairline between visible rows, inset to the text */
+.grp > :not([hidden]) ~ :not([hidden]){position:relative}
+.grp > :not([hidden]) ~ :not([hidden])::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--sep);pointer-events:none}
+.grp > .nrow:not([hidden]) ~ .nrow:not([hidden])::before{left:50px}
+
+/* navigation row: icon, label, value, chevron */
+.nrow{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:7px 12px 7px 12px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.nrow:hover{background:var(--hover)}
+.nrow:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:12px}
+.nrow:disabled{cursor:default;background:none}
+.nrow:disabled .nt,.nrow:disabled .ico{opacity:.45}
+.ico{width:28px;height:28px;border-radius:7px;background:var(--tint,var(--text3));color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.ico .icon{width:17px;height:17px;stroke-width:1.9}
+.nl{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.nt{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nh{font-size:11.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv{font-size:12.5px;color:var(--text2);white-space:nowrap;flex:none}
+.nchev{width:15px;height:15px;color:var(--text3);stroke-width:2.2}
+#openHome .nt{font-weight:600}
+
+/* today at a glance */
+.today{display:grid;grid-template-columns:repeat(3,1fr);padding:10px 0 11px}
+.stat{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.stat + .stat{border-left:1px solid var(--sep)}
+.stat b{font-size:19px;font-weight:650;letter-spacing:-.01em;line-height:1.2}
+.stat span{font-size:11px;color:var(--text2);white-space:nowrap}
+.stat.done b{color:var(--good)}
+
+/* tab status and controls */
+.tabst{padding:10px 14px 11px;display:flex;flex-direction:column;gap:2px}
+#tabTitle,#ankiTitle{font-size:13px;font-weight:600}
+.actions{margin-top:8px;gap:6px;flex-wrap:wrap}
+.actions .btn .icon{width:14px;height:14px}
+.actions .btn.sm,.tabst .btn.sm{padding:0 9px;gap:5px;height:26px;border:0;background:var(--fill);font-size:12px}
+.tabst .btn.sm:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.ctl{position:relative;display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 14px}
+label.ctl{cursor:pointer}
+.ctl-l{display:flex;flex-direction:column;line-height:1.3}
+.ctl-l.row{flex-direction:row;align-items:center;gap:4px}
+.tipbtn{border:0;background:none;padding:2px;margin:0;color:var(--text3);cursor:help;display:inline-flex;border-radius:50%}
+.tipbtn .icon{width:15px;height:15px}
+.tipbtn:hover,.tipbtn:focus-visible{color:var(--accent);outline:0}
+.tip{position:absolute;left:10px;right:10px;top:calc(100% - 4px);z-index:5;padding:10px 12px;border-radius:10px;background:var(--bg2);border:1px solid var(--border);box-shadow:0 6px 20px rgba(0,0,0,.14);font-size:12px;line-height:1.45;color:var(--text2)}
+.tip b{color:var(--text);font-weight:600}
+.keys{display:inline-flex;gap:3px;align-items:center;color:var(--text3);font-size:11px}
+.keys kbd{min-width:20px;text-align:center;color:var(--text2);background:var(--bg3);padding:1px 5px}
+.controls{overflow:visible}
+body.off #controls,body.off #tab .tabst,body.off #ankiCard,body.off #siteRow,body.off .power .ctl:last-child,body.off .dock{opacity:.5}
+/* two quick menus side by side */
+.ctl.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 14px 11px}
+.tile{display:flex;flex-direction:column;gap:4px;min-width:0;cursor:pointer}
+.tile .label{font-size:11.5px;padding-left:2px;font-weight:500}
+.tile .sx-sel{max-width:none;width:100%}
+.tile .sx-sel select{width:100%}
+.deck .sx-sel{max-width:58%}
+.deck input{flex:1;min-width:0;height:28px;font-size:12.5px;border-radius:7px}
+
+/* settings search */
+.search{display:flex;align-items:center;gap:6px;height:34px;padding:0 6px 0 10px;border-radius:10px;background:var(--fill);color:var(--text3);margin:0 0 8px}
+.search:focus-within{outline:2px solid var(--accent);outline-offset:0}
+.search > .icon{width:16px;height:16px;stroke-width:2}
+.search input{flex:1;border:0;background:none;height:32px;padding:0;outline:0;color:var(--text);min-width:0;font-size:13px}
+.search input:focus{outline:0}
+.search input::-webkit-search-cancel-button{display:none}
+.sclear{width:20px;height:20px;border-radius:50%;border:0;background:var(--text3);color:var(--bg2);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex:none}
+.sclear .icon{width:11px;height:11px;stroke-width:3}
+.noresults{text-align:center;margin:14px 0}
+.nrow .crumb{font-size:11px;color:var(--text3)}
+#results .ico{width:24px;height:24px;border-radius:6px}
+#results .ico .icon{width:14px;height:14px}
+#results.grp > .nrow:not([hidden]) ~ .nrow:not([hidden])::before{left:46px}
+
+/* custom rows inside settings pages */
+.sx-customrow{display:block;padding:0}
+.sx-customrow > .sx-row + .sx-row::before,.sx-customrow > .sx-row + .sx-stack::before,.sx-customrow > * + .sx-row::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--sep)}
+.sx-customrow .btn.sm{height:26px;border:0;background:var(--fill);font-size:12px;padding:0 10px}
+.sx-customrow .btn.sm.primary{background:var(--accent-strong);color:var(--accent-text)}
+.sx-customrow .btn.sm.danger{color:var(--bad)}
+.sx-status{display:flex;align-items:center;gap:8px}
+.sx-facts{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:12px;margin:0}
+.sx-facts dt{color:var(--text2)}
+.sx-facts dd{margin:0;overflow-wrap:anywhere;text-align:right}
+.sx-msg{font-size:11.5px;color:var(--text2)}
+.sx-msg.bad{color:var(--bad)}
+.sx-steps{margin:0;padding-left:16px;font-size:12px;color:var(--text2);line-height:1.45}
+.sx-steps li{margin:2px 0}
+.sx-steps b{color:var(--text);font-weight:600}
+.sx-tokenrow{display:flex;gap:6px}
+.sx-tokenrow input{flex:1;min-width:0;height:30px;border-radius:8px;border:0;background:var(--fill);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 9px}
+.sx-tokenrow input:focus{outline:2px solid var(--accent);outline-offset:0}
+.sx-tokenrow .btn{height:30px}
+.sx-about p{margin:0 0 6px;font-size:12px;color:var(--text2);line-height:1.45}
+.sx-about p:last-child{margin:0}
+.sx-about b{color:var(--text)}
+.sx-empty{font-size:12px;color:var(--text2);padding:12px 14px}
+
+/* footer */
+.foot{font-size:12px;gap:14px;padding:16px 6px 2px}
+.foot a{color:var(--text2)}
+.foot a:hover{color:var(--link);text-decoration:none}
+.themebtn{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:var(--text2);font:inherit;font-size:12px;cursor:pointer}
+.themebtn .icon{width:13px;height:13px}
+.themebtn:hover{color:var(--accent)}
+.foot #version{font-size:11.5px;color:var(--text3)}
+
+/* Check this tab: what Subling sees on the page */
+.diag{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--fill)}
+.diag ul{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:5px}
+.diag li{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.35}
+.diag li .k{flex:none;width:76px;color:var(--text2)}
+.diag li .v{flex:1;min-width:0;overflow-wrap:anywhere}
+.diag li.bad .v{color:var(--bad,#d70015)}
+.diag li.warn .v{color:var(--text)}
+.diag li.warn .k::after,.diag li.bad .k::after{content:' •';color:var(--warn,#c77c02)}
+.diag li.bad .k::after{color:var(--bad,#d70015)}

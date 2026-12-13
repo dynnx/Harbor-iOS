@@ -1,0 +1,21 @@
+/* Subling — Study: one word or one saved line, every word tappable (opens the lookup card). */
+.study{max-width:640px;margin:0 auto;padding:20px 18px 40px}
+.meta{margin-bottom:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.meta .dot{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.7}
+.body{font-size:24px;line-height:1.7;font-weight:500;overflow-wrap:break-word}
+.body.single{font-size:34px;font-weight:600;letter-spacing:-.01em}
+.body .w{cursor:pointer;border-radius:5px;text-underline-offset:.22em;text-decoration-thickness:2px;-webkit-tap-highlight-color:transparent}
+.body .w:hover,.body .w.open{background:var(--accent-soft)}
+.body.hl-underline .w.st-new{text-decoration-line:underline;text-decoration-color:var(--sl-new,#4ea1ff)}
+.body.hl-underline .w.st-learning{text-decoration-line:underline;text-decoration-color:var(--sl-learning,#ffb02e)}
+.body.hl-text .w.st-new{color:var(--sl-new,#4ea1ff)}
+.body.hl-text .w.st-learning{color:var(--sl-learning,#ffb02e)}
+.body.hl-background .w.st-new{background:color-mix(in srgb,var(--sl-new,#4ea1ff) 26%,transparent)}
+.body.hl-background .w.st-learning{background:color-mix(in srgb,var(--sl-learning,#ffb02e) 30%,transparent)}
+.body.nocolor .w{text-decoration:none !important;color:inherit !important;background:none}
+.tr{margin:10px 0 0;font-size:17px;line-height:1.5;color:var(--text2)}
+.hint{margin-top:22px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--text);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:14px;transition:opacity .2s,transform .2s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+html.sl-app .meta .t{display:none} /* the app's sheet already shows the video title */
+html.sl-app .study{padding-bottom:140px}

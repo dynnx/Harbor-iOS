@@ -1,0 +1,65 @@
+name: PlayerHarness
+options:
+  bundleIdPrefix: io.github.dynnx
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  MPVKit:
+    path: ../Vendor/MPVKitLite
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PlayerHarness:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: ../Harbor/Player
+      - path: ../Harbor/Core/Models.swift
+      - path: ../Harbor/Core/Playback.swift
+      - path: ../Harbor/Core/Support.swift
+      - path: ../Harbor/Core/Settings.swift
+      - path: ../Harbor/UI/Theme.swift
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.harbor.playerharness
+        PRODUCT_NAME: PlayerHarness
+        TARGETED_DEVICE_FAMILY: "1,2"
+        OTHER_LDFLAGS: "$(inherited) -ObjC"
+        GENERATE_INFOPLIST_FILE: "YES"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: PlayerHarness
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - audio
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UIUserInterfaceStyle: Dark
+schemes:
+  PlayerHarness:
+    build:
+      targets:
+        PlayerHarness: all
+    run:
+      config: Debug
+      enableGPUValidationMode: disabled

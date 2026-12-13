@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en" data-sl-page>
+<head>
+<meta charset="utf-8">
+<title>Subling</title>
+<link rel="stylesheet" href="../ui/base.css">
+<link rel="stylesheet" href="../ui/langsheet.css">
+<link rel="stylesheet" href="../ui/settings-ui.css">
+<link rel="stylesheet" href="popup.css">
+<script src="../shared/langs.js"></script>
+<script src="../shared/settings.js"></script>
+<script src="../shared/flags.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4.5M12 8h.01"/></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v10.5a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9"/></symbol>
+  <symbol id="i-words" viewBox="0 0 24 24"><path d="M2 4.5h6a4 4 0 0 1 4 4V20a3 3 0 0 0-3-3H2z"/><path d="M22 4.5h-6a4 4 0 0 0-4 4V20a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M18 21l-6-4-6 4V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-transcript" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 0 1 14.5-6L20.5 8.5"/><path d="M20.5 3.5v5h-5"/><path d="M20.5 12A8.5 8.5 0 0 1 6 18l-2.5-2.5"/><path d="M8.5 15.5h-5v5"/></symbol>
+  <symbol id="i-reader" viewBox="0 0 24 24"><path d="M5 3.5h10l4 4V20a.5.5 0 0 1-.5.5h-13A.5.5 0 0 1 5 20z"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4.5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5v14l11-7z"/></symbol>
+  <symbol id="i-translate" viewBox="0 0 24 24"><path d="M3.5 5.5h9M8 3.5v2M5.5 5.5c.8 3.4 3.3 6 6.5 7.3M10.5 5.5c-.8 3.6-3.3 6.6-7 8.2"/><path d="m12 20.5 4-9.5 4 9.5M13.4 17.5h5.2"/></symbol>
+  <symbol id="i-lookup" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.3 3.5 5.1 3.5 8.5s-1.2 6.2-3.5 8.5c-2.3-2.3-3.5-5.1-3.5-8.5s1.2-6.2 3.5-8.5z"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5"/></symbol>
+  <symbol id="i-appearance" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+</svg>
+
+<div id="stack">
+<section class="page" id="home" tabindex="-1" aria-label="Subling">
+ <div class="scroll" id="homeScroll">
+  <header class="top">
+    <button class="langbtn" id="langBtn" title="Change the language you learn" aria-haspopup="dialog">
+      <span id="langFlag"></span>
+      <span class="chev"><svg class="icon"><use href="#i-chev"/></svg></span>
+    </button>
+    <div class="topr">
+      <button class="pill num" id="knownPill" title="Your known words — open the word list"><b id="knownN">0</b> <span>known words</span></button>
+      <div class="langname">
+        <strong id="langTitle">Spanish</strong>
+        <span class="small muted" id="langSub">to English</span>
+      </div>
+    </div>
+    <input type="hidden" id="targetLang">
+  </header>
+
+  <div class="grp power" id="power">
+    <label class="ctl">
+      <span class="grow ctl-l"><strong>Subling</strong></span>
+      <span class="small muted onoff" id="onLabel">On</span>
+      <span class="switch" title="Turn Subling on or off"><input type="checkbox" id="enabled" aria-label="Subling on"><span></span></span>
+    </label>
+    <div class="ctl wide" id="siteRow">
+      <div class="seg full" id="siteSeg" role="group" aria-label="Subling on this site"><button data-v="off">Off on this site</button><button data-v="on">On on this site</button></div>
+      <span class="small muted ell hostname" id="hostName"></span>
+    </div>
+    <div class="ctl">
+      <span class="grow ctl-l row tight">Mode
+        <button class="tipbtn" id="modeTipBtn" aria-describedby="modeTip" aria-label="About the two modes"><svg class="icon"><use href="#i-info"/></svg></button>
+      </span>
+      <div class="seg" id="modeSeg" role="group" aria-label="Mode"><button data-v="light">Light</button><button data-v="full">Full</button></div>
+      <div class="tip" id="modeTip" role="tooltip" hidden><b>Full</b> colours words on web pages, shows readings above Japanese and Chinese, and translates a video's subtitles ahead of time.<br><b>Light</b> translates only the line on screen and leaves web pages alone. Easier on slow computers and long videos.</div>
+    </div>
+  </div>
+
+  <nav class="dock places" aria-label="Subling pages">
+    <button data-go="home" id="openHome" title="Home: progress, words and history"><span class="rb"><svg class="icon"><use href="#i-house"/></svg></span><span class="dl">Home</span></button>
+    <button data-go="words" title="Your words by status"><span class="rb"><svg class="icon"><use href="#i-words"/></svg></span><span class="dl">Words</span><span class="badge num" id="wordsN"></span></button>
+    <button data-go="cards" title="Your cards: study them on a schedule"><span class="rb"><svg class="icon"><use href="#i-cards"/></svg></span><span class="dl">Cards</span><span class="badge num" id="cardsN"></span></button>
+    <button data-go="bookmarks" title="Saved lines from videos"><span class="rb"><svg class="icon"><use href="#i-bookmark"/></svg></span><span class="dl">Bookmarks</span><span class="badge num" id="bookmarksN"></span></button>
+    <button data-go="reader" title="Read any text with Subling"><span class="rb"><svg class="icon"><use href="#i-reader"/></svg></span><span class="dl">Reader</span></button>
+    <button data-go="settings" title="Every setting"><span class="rb"><svg class="icon"><use href="#i-gear"/></svg></span><span class="dl">Settings</span></button>
+  </nav>
+
+  <div class="grp" id="homeCard">
+    <div class="today" id="today" hidden aria-label="Today">
+      <div class="stat"><b class="num" id="tMin">0</b><span id="tMinL">Minutes today</span></div>
+      <div class="stat"><b class="num" id="tLook">0</b><span>Lookups</span></div>
+      <div class="stat"><b class="num" id="tStreak">0</b><span id="tStreakL">Day streak</span></div>
+    </div>
+  </div>
+
+  <h2 class="sh">This tab</h2>
+  <div class="grp" id="tab">
+    <div class="tabst">
+      <div class="row tight"><span class="dot" id="tabDot"></span><strong class="grow ell" id="tabTitle">Checking this tab…</strong></div>
+      <div class="small muted" id="tabSub"></div>
+      <div class="row actions" id="tabActions">
+        <button class="btn sm" id="videoSettings" hidden title="Play mode, subtitle tracks and display for this video"><svg class="icon"><use href="#i-sliders"/></svg>Video settings</button>
+        <button class="btn sm" id="goTranscript" hidden title="Every line of this video"><svg class="icon"><use href="#i-transcript"/></svg>Subtitle browser<span class="sr" id="transcriptSub"></span></button>
+        <label class="btn sm" id="fileBtn" hidden>Load file<input type="file" id="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.xml" hidden></label>
+        <button class="btn sm" id="diagBtn" title="What Subling sees on this page: video, subtitles, the bar">Check this tab</button>
+        <span class="grow"></span>
+        <button class="btn sm" id="findVideos" title="YouTube videos with subtitles in the language you learn"><svg class="icon"><use href="#i-search"/></svg><span id="findLabel">Find videos</span></button>
+      </div>
+      <div class="diag" id="diag" hidden>
+        <ul id="diagList"></ul>
+        <div class="row tight"><span class="small muted grow" id="diagNote"></span><button class="btn sm" id="diagCopy">Copy report</button></div>
+      </div>
+    </div>
+    <label class="ctl" id="mediaRow">
+      <span class="grow ctl-l"><span>Picture and audio on cards</span><span class="small muted" id="mediaSub"></span></span>
+      <span class="switch"><input type="checkbox" id="cardMedia" aria-label="Picture and audio on cards"><span></span></span>
+    </label>
+    <label class="ctl" id="capRow" hidden>
+      <span class="grow ctl-l"><span>Let Chrome record this tab</span><span class="small muted" id="capSub">For protected videos (Netflix…), until you leave the site</span></span>
+      <span class="keys" id="capKeys"></span>
+      <span class="switch"><input type="checkbox" id="capture" aria-label="Let Chrome record this tab"><span></span></span>
+    </label>
+    <div class="ctl" id="permRow" hidden><span class="grow small muted">Subling needs access to websites to read subtitles.</span><button class="btn sm primary" id="grant">Allow</button></div>
+  </div>
+
+  <h2 class="sh">Quick settings</h2>
+  <div class="grp controls" id="controls">
+    <div class="ctl tiles">
+      <label class="tile"><span class="label">Word translations</span><span class="sx-sel"><select id="glossSel" aria-label="Word translations"><option value="none">Off</option><option value="unknown">Unknown words</option><option value="all">All words</option></select></span></label>
+      <label class="tile"><span class="label">Play mode</span><span class="sx-sel"><select id="playMode" aria-label="Play mode"></select></span></label>
+    </div>
+    <div class="ctl tiles">
+      <label class="tile"><span class="label">Sentence translation</span><span class="sx-sel"><select id="trSel" aria-label="Sentence translation"><option value="show">Shown</option><option value="blur">Blurred</option><option value="hide">Off</option></select></span></label>
+      <label class="tile" title="The most common words of the language count as known: only the rest get underlines and word translations. Nothing is marked; words you set keep their status."><span class="label">My level</span><span class="sx-sel"><select id="knowSel" aria-label="My level"></select></span></label>
+    </div>
+  </div>
+
+  <h2 class="sh">Anki</h2>
+  <div class="grp" id="ankiCard">
+    <div class="tabst">
+      <div class="row tight"><span class="dot" id="ankiDot"></span><strong class="grow" id="ankiTitle">Anki</strong><button class="btn sm" id="ankiReview" hidden>Review</button><button class="btn sm" id="ankiAction" hidden>Send now</button></div>
+      <div class="small muted num" id="ankiSub"></div>
+    </div>
+    <label class="ctl deck" id="deckRow" hidden><span class="grow ctl-l"><span id="deckLabel">Deck</span></span><span class="sx-sel"><select id="deckSel"></select></span><input type="text" id="deckNew" placeholder="New deck name" hidden></label>
+  </div>
+
+  <h2 class="sh" id="settingsHead">Settings</h2>
+  <label class="search" id="searchBox"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="search" placeholder="Search settings" autocomplete="off" spellcheck="false" aria-label="Search settings" aria-controls="results"><button class="sclear" id="searchClear" hidden aria-label="Clear search"><svg class="icon"><use href="#i-x"/></svg></button></label>
+  <div class="grp" id="results" hidden role="list" aria-label="Settings found"></div>
+  <p class="small muted noresults" id="noResults" hidden>No settings match.</p>
+  <nav class="grp" id="groups" aria-label="Settings"></nav>
+
+  <footer class="row foot">
+    <a href="https://github.com/dynnx/subling/issues/new" target="_blank" rel="noopener" id="feedback">Feedback</a>
+    <a href="#" id="guide">Guide</a>
+    <button class="themebtn" id="themeBtn" title="Light or dark"><svg class="icon"><use href="#i-moon"/></svg><span id="themeLabel">Dark</span></button>
+    <span class="grow"></span>
+    <span class="num" id="version"></span>
+  </footer>
+ </div>
+</section>
+</div>
+
+<script src="../ui/langsheet.js"></script>
+<script src="../ui/settings-schema.js"></script>
+<script src="../ui/settings-ui.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

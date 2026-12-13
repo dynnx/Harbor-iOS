@@ -1,0 +1,45 @@
+{
+  "version": "2.81.0",
+  "main": [
+    "content/inject.js",
+    "ios/ios-page.js"
+  ],
+  "content": [
+    "shared/langs.js",
+    "shared/settings.js",
+    "shared/flags.js",
+    "content/parse.js",
+    "content/tokenize.js",
+    "content/kana.js",
+    "content/styles.js",
+    "content/styles-card.js",
+    "content/core.js",
+    "ios/ios-content.js",
+    "content/sites.js",
+    "content/tracks.js",
+    "content/card.js",
+    "content/tape.js",
+    "content/player.js",
+    "content/reader.js",
+    "content/main.js"
+  ],
+  "bg": [
+    "shared/langs.js",
+    "shared/settings.js",
+    "shared/srs.js",
+    "bg/net.js",
+    "bg/translate.js",
+    "bg/dict.js",
+    "bg/anki.js",
+    "bg/cards.js",
+    "bg/sync.js",
+    "bg/home.js",
+    "bg/background.js"
+  ],
+  "manifest": {
+    "name": "Subling — Learn languages with subtitles",
+    "short_name": "Subling",
+    "version": "2.81.0",
+    "manifest_version": 3
+  }
+}

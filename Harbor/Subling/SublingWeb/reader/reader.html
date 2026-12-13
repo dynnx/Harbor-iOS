@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-sl-page>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reader · Subling</title>
+<link rel="icon" href="../icons/icon-32.png">
+<link rel="stylesheet" href="../ui/base.css">
+<link rel="stylesheet" href="../ui/langsheet.css">
+<link rel="stylesheet" href="../ui/nav.css">
+<link rel="stylesheet" href="reader.css">
+<script src="../shared/langs.js"></script>
+<script src="../shared/settings.js"></script>
+<script src="../shared/flags.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z"/><path d="M9 11h6M9 14.5h6M9 18h4"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="head">
+    <h1>Reader</h1>
+    <span class="grow"></span>
+    <button class="flagbtn" id="langBtn" title="Change the language you learn" aria-haspopup="dialog"><span id="langFlag"></span><span id="langName"></span></button>
+  </header>
+
+  <!-- ============================== INPUT ============================== -->
+  <section id="input" class="panel">
+    <div class="card form">
+      <label class="urlrow"><svg class="icon"><use href="#i-link"/></svg><input type="url" id="url" placeholder="Article address (https://…)" autocomplete="off" spellcheck="false" aria-label="Article address"><button class="btn sm" id="fetchBtn">Open</button></label>
+      <div class="small muted" id="urlMsg" role="status"></div>
+      <input type="text" id="title" placeholder="Title (optional)" aria-label="Title" autocomplete="off" dir="auto">
+      <textarea id="text" rows="12" placeholder="Paste text in the language you learn…" aria-label="Text" dir="auto"></textarea>
+      <div class="row"><span class="small muted num grow" id="count"></span><button class="btn primary" id="readBtn">Read</button></div>
+    </div>
+    <div class="recent" id="recentBox" hidden>
+      <h2 class="label">Recent texts</h2>
+      <div class="card list" id="recent"></div>
+    </div>
+  </section>
+
+  <!-- ============================== READING ============================== -->
+  <section id="reading" class="panel" hidden>
+    <div class="tools">
+      <button class="btn sm" id="backBtn"><svg class="icon"><use href="#i-back"/></svg>Texts</button>
+      <span class="stats small muted num" id="stats"></span>
+      <span class="grow"></span>
+      <label class="row tight small muted" title="Translate a sentence when the pointer rests on it">Sentence on hover <span class="switch sm"><input type="checkbox" id="sentHover"><span></span></span></label>
+      <div class="seg" id="glossSeg" role="group" aria-label="Word translations" title="Word translations"><button data-v="none">Off</button><button data-v="unknown">Unknown</button><button data-v="all">All</button></div>
+      <button class="btn sm" id="allKnown" title="Every word still New in this text becomes Known"><svg class="icon"><use href="#i-check"/></svg><span id="allKnownLabel">Mark the rest Known</span></button>
+    </div>
+    <div class="notice small" id="langNotice" hidden></div>
+    <article class="card doc" id="doc">
+      <h2 class="doctitle" id="docTitle"></h2>
+      <div class="src small muted" id="docSrc"></div>
+      <div class="body" id="body"></div>
+    </article>
+    <p class="small muted hint">Click a word to look it up. Point at a word and press <kbd>1</kbd>–<kbd>4</kbd> (or <kbd>U</kbd> <kbd>T</kbd> <kbd>K</kbd> <kbd>I</kbd>) to set it New, Learning, Known or Ignored.</p>
+  </section>
+</div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="../content/parse.js"></script>
+<script src="../content/tokenize.js"></script>
+<script src="../content/kana.js"></script>
+<script src="../content/styles.js"></script>
+<script src="../content/styles-card.js"></script>
+<script src="../content/core.js"></script>
+<script src="../content/card.js"></script>
+<script src="../ui/langsheet.js"></script>
+<script src="../ui/nav.js"></script>
+<script src="reader.js"></script>
+</body>
+</html>

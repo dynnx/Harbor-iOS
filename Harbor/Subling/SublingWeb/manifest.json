@@ -1,0 +1,78 @@
+{
+  "manifest_version": 3,
+  "name": "Subling — Learn languages with subtitles",
+  "short_name": "Subling",
+  "version": "2.81.0",
+  "description": "Dual subtitles, click-to-define words, word colouring and one-click Anki cards on YouTube, Netflix and any video site. Free and open source.",
+  "homepage_url": "https://github.com/dynnx/subling",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Subling",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "bg/background.js"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/inject.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "shared/langs.js",
+        "shared/settings.js",
+        "shared/flags.js",
+        "content/parse.js",
+        "content/tokenize.js",
+        "content/kana.js",
+        "content/styles.js",
+        "content/styles-card.js",
+        "content/core.js",
+        "content/sites.js",
+        "content/tracks.js",
+        "content/card.js",
+        "content/tape.js",
+        "content/player.js",
+        "content/reader.js",
+        "content/main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}

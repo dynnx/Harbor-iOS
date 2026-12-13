@@ -1,0 +1,26 @@
+{
+  "version": "2.81.0",
+  "main": [
+    "content/inject.js"
+  ],
+  "content": [
+    "shared/langs.js",
+    "shared/settings.js",
+    "shared/flags.js",
+    "content/parse.js",
+    "content/tokenize.js",
+    "content/kana.js",
+    "content/styles.js",
+    "content/styles-card.js",
+    "content/core.js",
+    "content/sites.js",
+    "content/tracks.js",
+    "content/card.js",
+    "content/tape.js",
+    "content/player.js",
+    "content/reader.js",
+    "mac/mpv-glue.js",
+    "content/main.js"
+  ],
+  "overlay": "mac/overlay.html"
+}

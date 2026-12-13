@@ -1,0 +1,348 @@
+import Foundation
+import Observation
+
+enum HomeFilter: String, CaseIterable, Identifiable {
+    case all, movies, series, anime
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: "Home"
+        case .movies: "Movies"
+        case .series: "Shows"
+        case .anime: "Anime"
+        }
+    }
+}
+
+struct HomeRow: Identifiable {
+    enum Style { case posters, rank }
+    var id: String
+    var title: String
+    var style: Style = .posters
+    var metas: [MetaItem] = []
+    var route: CatalogRoute? = nil
+    /// "See all" target for TMDB-backed rails.
+    var tmdbRoute: TMDBGridRoute? = nil
+    var animeRoute: AnimeGridRoute? = nil
+    var isLoaded = false
+}
+
+/// Builds the home board: hero + rails. Rows are declared up front and fill in as their requests land.
+@MainActor
+@Observable
+final class HomeModel {
+    private(set) var hero: [MetaItem] = []
+    private(set) var rows: [HomeRow] = []
+    private(set) var isLoading = false
+    private(set) var failed = false
+    private(set) var loadedSignature: String?
+
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var specs: [RowSpec] = []
+    @ObservationIgnored private var requested: Set<String> = []
+    @ObservationIgnored private var franchises: [AnimeRail.Pool: Set<String>] = [:]
+
+    private struct RowSpec {
+        var id: String
+        var title: String
+        var style: HomeRow.Style = .posters
+        var route: CatalogRoute? = nil
+        var tmdbRoute: TMDBGridRoute? = nil
+        var animeRoute: AnimeGridRoute? = nil
+        var limit = 24
+        var drop = 0
+        /// Rows of one pool don't repeat a franchise an earlier-loaded row already shows.
+        var pool: AnimeRail.Pool? = nil
+        /// Loaded when its slot scrolls into view instead of with the room.
+        var lazy = false
+        var load: () async -> [MetaItem]
+    }
+
+    /// Changes whenever the inputs that shape the board change.
+    func signature(for filter: HomeFilter) -> String {
+        let addons = AddonStore.shared.addons.map(\.id).joined(separator: ",")
+        return "\(filter.rawValue)|\(AppSettings.shared.tmdbKey.isEmpty ? "cm" : "tmdb")|\(addons)|\(HomeRailsStore.shared.signature)"
+    }
+
+    func load(filter: HomeFilter, force: Bool = false) async {
+        let sig = signature(for: filter)
+        if !force, loadedSignature == sig, !rows.isEmpty, !failed { return }
+        generation += 1
+        let gen = generation
+        isLoading = true
+        failed = false
+        let specs = specs(for: filter)
+        self.specs = specs
+        requested = []
+        franchises = [:]
+        rows = specs.map { HomeRow(id: $0.id, title: $0.title, style: $0.style, route: $0.route, tmdbRoute: $0.tmdbRoute, animeRoute: $0.animeRoute) }
+        if loadedSignature != sig { hero = [] }
+        loadedSignature = sig
+
+        await withTaskGroup(of: (Int, [MetaItem]).self) { group in
+            for (i, spec) in specs.enumerated() where !spec.lazy {
+                group.addTask { (i, await spec.load()) }
+            }
+            for await (i, metas) in group {
+                guard gen == generation, i < rows.count else { continue }
+                fill(i, spec: specs[i], metas)
+                if i == 0, hero.isEmpty {
+                    hero = Self.dedupe(metas).filter { $0.heroBackgroundURL != nil }.prefix(8).map { $0 }
+                }
+            }
+        }
+        guard gen == generation else { return }
+        if filter == .anime, hero.isEmpty { await loadAnimeHero(generation: gen) }
+        guard gen == generation else { return }
+        isLoading = false
+        failed = rows.allSatisfy { $0.isLoaded && $0.metas.isEmpty }
+        if hero.isEmpty {
+            // First rail that can actually fill a hero (some addon catalogs carry no backdrops).
+            let candidates = rows.map { $0.metas.filter { $0.heroBackgroundURL != nil } }
+            hero = (candidates.first { $0.count >= 3 } ?? candidates.first { !$0.isEmpty } ?? []).prefix(8).map { $0 }
+        }
+    }
+
+    private func fill(_ i: Int, spec: RowSpec, _ metas: [MetaItem]) {
+        var list = Self.dedupe(Array(metas.dropFirst(spec.drop)))
+        if let pool = spec.pool, spec.id != "anime-upcoming" {
+            var seen = franchises[pool] ?? []
+            let fresh = list.filter { seen.insert(AnimeText.franchiseKey($0.name)).inserted }
+            // A shelf that is mostly repeats still shows its own list rather than disappearing.
+            if fresh.count >= 8 { list = fresh; franchises[pool] = seen }
+        }
+        rows[i].metas = Array(list.prefix(spec.limit))
+        rows[i].isLoaded = true
+    }
+
+    /// Loads a lazy row the first time its placeholder appears.
+    func request(_ id: String) {
+        guard let i = specs.firstIndex(where: { $0.id == id }), specs[i].lazy, requested.insert(id).inserted else { return }
+        let spec = specs[i], gen = generation
+        Task {
+            let metas = await spec.load()
+            guard gen == generation, i < rows.count else { return }
+            fill(i, spec: spec, metas)
+            if !isLoading { failed = rows.allSatisfy { $0.isLoaded && $0.metas.isEmpty } }
+        }
+    }
+
+    /// MyAnimeList has posters only, so the hero's backdrops and logos come from each title's Kitsu record.
+    private func loadAnimeHero(generation gen: Int) async {
+        let picks = Array((rows.first { $0.id.hasPrefix("anime-") && !$0.metas.isEmpty }?.metas ?? []).prefix(8))
+        var found: [Int: MetaItem] = [:]
+        await withTaskGroup(of: (Int, MetaItem?).self) { group in
+            for (i, meta) in picks.enumerated() {
+                group.addTask { (i, await AddonStore.shared.meta(type: meta.type, id: meta.id)) }
+            }
+            for await (i, full) in group {
+                guard let full, full.background != nil else { continue }
+                var item = picks[i]
+                item.background = full.background
+                item.logo = full.logo
+                item.imdbId = full.imdb
+                found[i] = item
+            }
+        }
+        guard gen == generation else { return }
+        hero = picks.indices.compactMap { found[$0] }
+    }
+
+    var visibleRows: [HomeRow] { rows.filter { !$0.isLoaded || $0.metas.count >= 3 } }
+
+    private static func dedupe(_ metas: [MetaItem]) -> [MetaItem] {
+        var seen = Set<String>(), out: [MetaItem] = []
+        for m in metas {
+            let nameKey = m.name.lowercased().filter { $0.isLetter || $0.isNumber } + (m.year ?? "")
+            guard !seen.contains(m.id), nameKey.isEmpty || !seen.contains(nameKey) else { continue }
+            seen.insert(m.id)
+            if !nameKey.isEmpty { seen.insert(nameKey) }
+            out.append(m)
+        }
+        return out
+    }
+
+    // MARK: Row recipes
+
+    private func cinemeta(_ type: String, _ id: String, _ title: String, catalog: String = "top", genre: String? = nil,
+                          style: HomeRow.Style = .posters, limit: Int = 24, drop: Int = 0) -> RowSpec {
+        let store = AddonStore.shared
+        let c = store.cinemeta
+        let def = c.manifest.catalogs.first { $0.type == type && $0.id == catalog } ?? CatalogDef(type: type, id: catalog)
+        let route = CatalogRoute(ref: CatalogRef(addon: c, catalog: def), genre: genre, title: title)
+        return RowSpec(id: id, title: title, style: style, route: style == .rank ? nil : route, limit: limit, drop: drop) {
+            (try? await store.cinemetaCatalog(type: type, id: catalog, genre: genre)) ?? []
+        }
+    }
+
+    private func tmdb(_ id: String, _ title: String, _ path: String, type: String? = nil, style: HomeRow.Style = .posters,
+                      query: [String: String] = [:]) -> RowSpec {
+        let source = TMDBSource(path: path, query: query, type: type)
+        return RowSpec(id: id, title: title, style: style,
+                       tmdbRoute: style == .rank ? nil : TMDBGridRoute(title: title, sources: [source]),
+                       limit: style == .rank ? 10 : 20) { await HomeTMDB.list(source) }
+    }
+
+    /// "Popular on Netflix" style rails for the services the user picked. `kinds` narrows to movies or shows.
+    private func streamingRows(kinds: [String] = ["tv", "movie"]) -> [RowSpec] {
+        let store = HomeRailsStore.shared
+        return store.activeServices.map { service in
+            let sources = kinds.map { TMDBSource.provider(service, kind: $0, region: store.region) }
+            let title = "Popular on \(service.name)"
+            return RowSpec(id: "svc-\(service.id)-\(kinds.joined())", title: title,
+                           tmdbRoute: TMDBGridRoute(title: title, sources: sources), limit: 24) {
+                await HomeTMDB.merged(sources)
+            }
+        }
+    }
+
+    /// Anime shelves MyAnimeList has no filter for, shown when a TMDB key is set.
+    private func tmdbAnimeRows() -> [RowSpec] {
+        let tv = ["with_genres": "16", "with_origin_country": "JP", "sort_by": "popularity.desc"]
+        func q(_ more: [String: String]) -> [String: String] { tv.merging(more) { $1 } }
+        let tenYearsAgo = "\(Calendar(identifier: .gregorian).component(.year, from: Date()) - 10)-12-31"
+        return [
+            tmdb("a-tmdb-crunchyroll", "On Crunchyroll", "/discover/tv", type: "tv", query: q(["with_networks": "1112"])),
+            tmdb("a-tmdb-netflix", "Netflix Anime", "/discover/tv", type: "tv", query: q(["with_networks": "213"])),
+            tmdb("a-tmdb-manga", "Based on Manga", "/discover/tv", type: "tv", query: q(["with_keywords": "13141"])),
+            tmdb("a-tmdb-long", "Long-Running Series", "/discover/tv", type: "tv",
+                 query: q(["sort_by": "vote_count.desc", "with_runtime.lte": "30", "first_air_date.lte": tenYearsAgo, "with_status": "0"])),
+        ]
+    }
+
+    private func animeRow(_ rail: AnimeRail, lazy: Bool) -> RowSpec {
+        RowSpec(id: "anime-" + rail.id, title: rail.title, style: rail.ranked ? .rank : .posters,
+                animeRoute: rail.ranked ? nil : AnimeGridRoute(rail: rail), limit: rail.ranked ? 10 : 30,
+                pool: rail.ranked ? nil : rail.pool, lazy: lazy) {
+            (try? await AnimeCatalog.load(rail)) ?? []
+        }
+    }
+
+    private func addonRows(types: [String]?, excludingCinemeta: Bool = true, limit: Int = 18) -> [RowSpec] {
+        let store = AddonStore.shared
+        return store.browsableCatalogs()
+            .filter { ref in
+                if excludingCinemeta, ref.addon.manifest.id == "com.linvo.cinemeta" { return false }
+                if let types {
+                    if types == ["anime"], ref.catalog.id.lowercased().contains("kitsu") { return true }
+                    return types.contains(ref.catalog.type)
+                }
+                return !["tv", "channel", "events", "other"].contains(ref.catalog.type)
+            }
+            .prefix(limit)
+            .map { ref in
+                RowSpec(id: "addon-" + ref.id, title: ref.title, route: CatalogRoute(ref: ref)) {
+                    (try? await store.catalog(ref)) ?? []
+                }
+            }
+    }
+
+    private func specs(for filter: HomeFilter) -> [RowSpec] {
+        let hasTMDB = AppSettings.shared.hasTMDB
+        switch filter {
+        case .all:
+            // Classic mode: every addon catalog as its own row, in addon order, and nothing else.
+            if HomeRailsStore.shared.classicHome {
+                let classic = addonRows(types: nil, excludingCinemeta: false, limit: 60)
+                if !classic.isEmpty { return classic }
+            }
+            var out: [RowSpec] = []
+            if hasTMDB {
+                out += [tmdb("tmdb-trending", "Top 10 Today", "/trending/all/day", style: .rank),
+                        tmdb("tmdb-trending-movies", "Trending Movies", "/trending/movie/week", type: "movie"),
+                        tmdb("tmdb-now-playing", "In Theaters", "/movie/now_playing", type: "movie"),
+                        tmdb("tmdb-trending-tv", "Trending Shows", "/trending/tv/week", type: "tv"),
+                        tmdb("tmdb-on-the-air", "On the Air", "/tv/on_the_air", type: "tv")]
+                out += streamingRows()
+                out += addonRows(types: nil)
+                out += [tmdb("tmdb-popular-movies", "Popular Movies", "/movie/popular", type: "movie"),
+                        tmdb("tmdb-popular-tv", "Popular Shows", "/tv/popular", type: "tv"),
+                        tmdb("tmdb-top-movies", "Top Rated Movies", "/movie/top_rated", type: "movie"),
+                        tmdb("tmdb-top-tv", "Top Rated Shows", "/tv/top_rated", type: "tv")]
+            } else {
+                out += [cinemeta("movie", "cm-top-movies", "Top 10 Today", style: .rank, limit: 10),
+                        cinemeta("movie", "cm-popular-movies", "Popular Movies", limit: 30, drop: 10),
+                        cinemeta("series", "cm-popular-series", "Popular Shows", limit: 30)]
+                out += addonRows(types: nil)
+                out += [cinemeta("movie", "cm-featured-movies", "Critically Acclaimed", catalog: "imdbRating"),
+                        cinemeta("movie", "cm-action", "Action", genre: "Action"),
+                        cinemeta("series", "cm-s-drama", "Drama Series", genre: "Drama"),
+                        cinemeta("movie", "cm-comedy", "Comedy", genre: "Comedy"),
+                        cinemeta("movie", "cm-scifi", "Sci-Fi", genre: "Sci-Fi"),
+                        cinemeta("series", "cm-s-crime", "Crime Series", genre: "Crime"),
+                        cinemeta("movie", "cm-thriller", "Thrillers", genre: "Thriller"),
+                        cinemeta("movie", "cm-animation", "Animation", genre: "Animation"),
+                        cinemeta("movie", "cm-horror", "Horror", genre: "Horror"),
+                        cinemeta("series", "cm-s-comedy", "Comedy Series", genre: "Comedy"),
+                        cinemeta("movie", "cm-documentary", "Documentaries", genre: "Documentary")]
+            }
+            return out
+        case .movies:
+            var out: [RowSpec] = []
+            if hasTMDB {
+                // The first rail feeds the room's hero.
+                out += [tmdb("m-top", "Top 10 Movies Today", "/trending/movie/day", type: "movie", style: .rank),
+                        tmdb("m-trending", "Trending This Week", "/trending/movie/week", type: "movie"),
+                        tmdb("m-now", "In Theaters", "/movie/now_playing", type: "movie"),
+                        tmdb("m-upcoming", "Coming Soon", "/movie/upcoming", type: "movie")]
+                out += addonRows(types: ["movie"])
+                out += [tmdb("m-top-rated", "Top Rated", "/movie/top_rated", type: "movie"),
+                        tmdb("m-popular", "Popular", "/movie/popular", type: "movie")]
+                out += streamingRows(kinds: ["movie"])
+            } else {
+                out += [cinemeta("movie", "m-top", "Top 10 Movies", style: .rank, limit: 10),
+                        cinemeta("movie", "m-popular", "Popular", limit: 30, drop: 10)]
+                out += addonRows(types: ["movie"])
+                out.append(cinemeta("movie", "m-featured", "Critically Acclaimed", catalog: "imdbRating"))
+            }
+            out += ["Action", "Comedy", "Drama", "Sci-Fi", "Thriller", "Horror", "Romance", "Adventure", "Animation",
+                    "Fantasy", "Mystery", "Crime", "Family", "Documentary", "War", "Western"].map {
+                cinemeta("movie", "m-g-\($0)", $0, genre: $0)
+            }
+            return out
+        case .series:
+            var out: [RowSpec] = []
+            if hasTMDB {
+                out += [tmdb("s-top", "Top 10 Shows Today", "/trending/tv/day", type: "tv", style: .rank),
+                        tmdb("s-trending", "Trending This Week", "/trending/tv/week", type: "tv"),
+                        tmdb("s-on-air", "On the Air", "/tv/on_the_air", type: "tv"),
+                        tmdb("s-air", "Airing Today", "/tv/airing_today", type: "tv")]
+                out += addonRows(types: ["series"])
+                out += [tmdb("s-top-rated", "Top Rated", "/tv/top_rated", type: "tv"),
+                        tmdb("s-popular", "Popular", "/tv/popular", type: "tv")]
+                out += streamingRows(kinds: ["tv"])
+            } else {
+                out += [cinemeta("series", "s-top", "Top 10 Shows", style: .rank, limit: 10),
+                        cinemeta("series", "s-popular", "Popular", limit: 30, drop: 10)]
+                out += addonRows(types: ["series"])
+                out.append(cinemeta("series", "s-featured", "Critically Acclaimed", catalog: "imdbRating"))
+            }
+            out += ["Drama", "Comedy", "Crime", "Sci-Fi", "Action", "Mystery", "Fantasy", "Thriller", "Animation",
+                    "Documentary", "Reality-TV", "Family", "Romance", "Horror"].map {
+                cinemeta("series", "s-g-\($0)", $0, genre: $0)
+            }
+            return out
+        case .anime:
+            // Any anime catalog addon first, then MyAnimeList and AniList, which need no key or addon.
+            var out = addonRows(types: ["anime"], excludingCinemeta: false, limit: 30)
+            // The first few load with the room; the rest as they scroll into view, to respect the mirrors' rate limits.
+            out += AnimeRail.all.enumerated().map { animeRow($1, lazy: $0 >= 3) }
+            if hasTMDB { out += tmdbAnimeRows() }
+            return out
+        }
+    }
+}
+
+extension MetaItem {
+    /// Backdrop for hero use; IMDb ids fall back to Metahub artwork.
+    var heroBackgroundURL: URL? {
+        if let b = background, let u = URL(string: b) { return u }
+        if let imdb { return URL(string: "https://images.metahub.space/background/medium/\(imdb)/img") }
+        return nil
+    }
+    var heroLogoURL: URL? {
+        if let l = logo, let u = URL(string: l) { return u }
+        if let imdb { return URL(string: "https://images.metahub.space/logo/medium/\(imdb)/img") }
+        return nil
+    }
+}
