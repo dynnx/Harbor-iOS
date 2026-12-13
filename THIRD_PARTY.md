@@ -1,0 +1,13 @@
+# Third-party code
+
+| What | Where | License |
+| --- | --- | --- |
+| [Harbor](https://github.com/HarborCommunity/Harbor) | The app this is a port of: design, artwork, data files and behaviour | MIT |
+| [Subling](https://github.com/dynnx/subling) | `Harbor/Subling` | MIT |
+| Manga extension runtime (TypeScript, cheerio and others) | `Harbor/Resources/MangaExtensions` | Listed in [LICENSES.txt](Harbor/Resources/MangaExtensions/LICENSES.txt) |
+| [MPVKit](https://github.com/mpvkit/MPVKit) 1.0.0, LGPL build | mpv, FFmpeg and the libraries they use, as separate frameworks in the app | LGPL, and each library's own |
+
+The player's source code and build scripts are on [MPVKit's page](https://github.com/mpvkit/MPVKit) and in the
+repositories it links to. To use your own build of it, change the package in `Vendor/MPVKitLite/Package.swift` and build the app again.
+
+Names and logos of streaming services, channels and teams belong to their owners.
