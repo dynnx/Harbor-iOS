@@ -1,7 +1,7 @@
 {
   "name": "Harbor",
   "subtitle": "Harbor for iPhone and iPad",
-  "description": "Movies, shows, anime, manga and live TV from the Stremio addons you choose. An unofficial port of Harbor.",
+  "description": "Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose. An unofficial port of Harbor.",
   "iconURL": "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/icon.png",
   "website": "https://github.com/dynnx/Harbor-iOS",
   "tintColor": "#F4A259",
@@ -14,7 +14,7 @@
       "bundleIdentifier": "io.github.dynnx.harbor",
       "developerName": "Dynnx",
       "subtitle": "Your addons, one calm app",
-      "localizedDescription": "Movies, shows, anime, manga and live TV from the Stremio addons you choose, in a native app.\n\nHarbor hosts no media and comes with no sources. It also works as the remote for Harbor on Apple TV.\n\nAn unofficial port of Harbor, the desktop app.",
+      "localizedDescription": "Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, in a native app.\n\nHarbor hosts no media and comes with no sources. It also works as the remote for Harbor on Apple TV.\n\nAn unofficial port of Harbor, the desktop app.",
       "iconURL": "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/icon.png",
       "tintColor": "#F4A259",
       "category": "entertainment",
@@ -25,6 +25,15 @@
         "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/detail.jpg"
       ],
       "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "2",
+          "date": "2026-12-13",
+          "localizedDescription": "Offline mode with movie, episode and manga downloads. Sports and esports for the teams you pick. A rebuilt manga reader, free live channels you can add, and a full remote for Harbor on Apple TV.",
+          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.1.0/Harbor-iOS.ipa",
+          "size": 24013083,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "1.0.0",
           "buildVersion": "1",

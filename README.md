@@ -4,7 +4,7 @@
 
 # Harbor for iPhone and iPad
 
-Movies, shows, anime, manga and live TV from the Stremio addons you choose, in a native app.
+Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, in a native app.
 
 [**Install**](#install) · [**Harbor for Apple TV**](https://github.com/dynnx/HarborTV) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
 
@@ -80,7 +80,9 @@ Every step is optional.
 - **Discover:** genres, awards, a swipeable queue and Surprise Me.
 - **Manga:** MangaDex, your own Suwayomi server, or Seanime manga extensions you add by link.
 - **Live TV:** your M3U or Xtream playlists with a programme guide and multiview.
-- **Downloads** for watching offline, and casting to Chromecast and DLNA.
+- **Sports:** live scores, game and team pages and esports, for the teams and sports you pick.
+- **Offline:** download movies, episodes and manga. Without a connection, Harbor shows what's saved. Only direct video files can be downloaded, such as debrid links.
+- **Casting** to Chromecast and DLNA.
 - **Together:** watch in sync with friends.
 - **Your servers and lists:** Plex, Jellyfin, Emby, Trakt, Simkl, AniList and MyAnimeList.
 - **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on.
@@ -90,6 +92,8 @@ Every step is optional.
 1. Install [Harbor for Apple TV](https://github.com/dynnx/HarborTV) and open it.
 2. On the iPhone, on the same Wi-Fi, open Harbor's **Settings > Apple TV remote** and choose your TV.
 3. Type the code the TV shows. You only do this once.
+
+The remote moves around Harbor, types in Search and controls what is playing. Harbor has to be open on the TV.
 
 Lock screen controls for the TV need iOS 27 and install option C.
 
