@@ -28,6 +28,11 @@ final class MangaStore {
         didSet { UserDefaults.standard.set(activeServerId, forKey: Self.activeKey) }
     }
     private(set) var favorites: [MangaFavEntry] = []
+    /// Layouts picked by hand, and ones worked out from a title's pages; by series.
+    private(set) var layouts: [String: MangaReaderMode] = [:]
+    private(set) var seenLayouts: [String: MangaReaderMode] = [:]
+    /// Chapters finished per day, by `dayKey`.
+    private(set) var readingLog: [String: Int] = UserDefaults.standard.dictionary(forKey: "manga.readingLog") as? [String: Int] ?? [:]
     /// Newest first.
     private(set) var progress: [MangaProgressEntry] = []
     /// Manga id → chapter ids marked read on this device.
@@ -52,6 +57,11 @@ final class MangaStore {
         ownServers = Storage.load([MangaServer].self, from: Self.serversFile) ?? []
         usesMangaDex = UserDefaults.standard.object(forKey: "manga.usesMangaDex") as? Bool ?? true
         titleLanguages = UserDefaults.standard.dictionary(forKey: "manga.titleLanguages") as? [String: String] ?? [:]
+        func modes(_ key: String) -> [String: MangaReaderMode] {
+            (UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]).compactMapValues(MangaReaderMode.init)
+        }
+        layouts = modes("manga.layouts")
+        seenLayouts = modes("manga.seenLayouts")
         favorites = Storage.load([MangaFavEntry].self, from: Self.favoritesFile) ?? []
         progress = (Storage.load([MangaProgressEntry].self, from: Self.progressFile) ?? []).sorted { $0.updatedAt > $1.updatedAt }
         readChapters = Storage.load([String: [String]].self, from: Self.readFile) ?? [:]
@@ -81,6 +91,7 @@ final class MangaStore {
     /// The client that owns a title: its recorded server, else the active one.
     func client(owning manga: MangaSummary) -> (any MangaSourceClient)? {
         if manga.serverId.hasPrefix(MangaExtensionStore.prefix) { return client(for: manga.serverId) }   // its ids mean nothing elsewhere
+        if TVMangaLink.needsSource(manga.id) { return nil }
         return client(for: manga.serverId) ?? activeServer.flatMap { client(for: $0.id) }
     }
 
@@ -153,6 +164,11 @@ final class MangaStore {
     func cachedChapters(_ mangaId: String) -> [MangaChapter]? { chapterCache[mangaId] }
 
     func chapters(for manga: MangaSummary, refresh: Bool = false) async throws -> [MangaChapter] {
+        // Offline only what is saved can be opened, so going on to the next chapter skips the rest.
+        if OfflineMode.shared.isOn {
+            let local = MangaDownloads.shared.chapters(of: manga.id)
+            if !local.isEmpty { return local }
+        }
         if !refresh, let hit = chapterCache[manga.id], !hit.isEmpty { return hit }
         guard let client = client(owning: manga) else { throw SuwayomiError(message: "The source this title came from is no longer added.") }
         do {
@@ -169,7 +185,13 @@ final class MangaStore {
 
     // MARK: Favourites
 
-    func isFavorite(_ id: String) -> Bool { favorites.contains { $0.id == id } }
+    /// A favourite stays one whichever source it is opened from.
+    func isFavorite(_ id: String) -> Bool {
+        guard !favorites.isEmpty else { return false }
+        if favorites.contains(where: { $0.id == id }) { return true }
+        let tracking = MangaTracking.shared, key = tracking.series(id)
+        return key != id && favorites.contains { tracking.series($0.id) == key }
+    }
 
     /// Toggles a favourite and mirrors it into the Suwayomi server's own library, as desktop does.
     func toggleFavorite(_ manga: MangaSummary) {
@@ -179,9 +201,11 @@ final class MangaStore {
                                            sourceId: manga.serverId.nilIfEmpty ?? activeServer?.id,
                                            addedAt: Date().timeIntervalSince1970 * 1000), at: 0)
         } else {
-            favorites.removeAll { $0.id == manga.id }
+            let tracking = MangaTracking.shared, key = tracking.series(manga.id)
+            favorites.removeAll { $0.id == manga.id || tracking.series($0.id) == key }
         }
         Storage.save(favorites, to: Self.favoritesFile)
+        TVMangaLink.shared.changed(manga.id, in: .follow, removed: !adding)
         if let client = client(owning: manga) {
             Task { try? await client.setLibrary(manga.id, inLibrary: adding) }
         }
@@ -215,10 +239,16 @@ final class MangaStore {
                                        updatedAt: Date().timeIntervalSince1970 * 1000, completed: completed)
         progress.removeAll { $0.id == manga.id }
         progress.insert(entry, at: 0)
+        mergeSources()
         if completed {
             let isNew = !(readChapters[manga.id]?.contains(chapter.id) ?? false)
             setRead(manga.id, chapter.id, true, save: false)
-            if isNew { MangaTracking.shared.finished(chapter, of: manga) }
+            if isNew {
+                readingLog[Self.dayKey(Date()), default: 0] += 1
+                UserDefaults.standard.set(readingLog, forKey: "manga.readingLog")
+                MangaTracking.shared.finished(chapter, of: manga)
+                MangaDownloads.shared.finished(chapter, of: manga)
+            }
         }
         scheduleSave()
 
@@ -233,8 +263,43 @@ final class MangaStore {
         }
     }
 
+    nonisolated static func dayKey(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    /// Days in a row with a finished chapter, up to today or yesterday.
+    var readingStreak: Int {
+        let cal = Calendar.current
+        var day = Date(), n = 0
+        if readingLog[Self.dayKey(day)] == nil { day = cal.date(byAdding: .day, value: -1, to: day) ?? day }
+        while readingLog[Self.dayKey(day)] != nil { n += 1; day = cal.date(byAdding: .day, value: -1, to: day) ?? .distantPast }
+        return n
+    }
+
     func removeProgress(_ mangaId: String) {
-        progress.removeAll { $0.id == mangaId }
+        let tracking = MangaTracking.shared, key = tracking.series(mangaId)
+        progress.removeAll { $0.id == mangaId || tracking.series($0.id) == key }
+        tracking.forgetCarried(key)
+        scheduleSave()
+        TVMangaLink.shared.changed(mangaId, in: .reading, removed: true)
+    }
+
+    /// Takes over what this phone and the Apple TV agreed on. Servers and lists hear nothing of it: the device it was
+    /// read on has told them.
+    func adopt(progress newProgress: [MangaProgressEntry], favorites newFavorites: [MangaFavEntry], read: [(mangaId: String, chapterId: String)]) {
+        let newProgress = newProgress.sorted { $0.updatedAt > $1.updatedAt }, tracking = MangaTracking.shared
+        if newProgress != progress {
+            let kept = Set(newProgress.map { tracking.series($0.id) })
+            for gone in progress.map({ tracking.series($0.id) }) where !kept.contains(gone) { tracking.forgetCarried(gone) }
+            progress = newProgress
+            mergeSources()
+        }
+        let newFavorites = newFavorites.sorted { $0.addedAt > $1.addedAt }
+        if newFavorites != favorites {
+            favorites = newFavorites
+            Storage.save(favorites, to: Self.favoritesFile)
+        }
+        for r in read { setRead(r.mangaId, r.chapterId, true, save: false) }
         scheduleSave()
     }
 
@@ -251,9 +316,73 @@ final class MangaStore {
         if save { scheduleSave() }
     }
 
+    /// Marks everything up to and including a chapter as read; the trackers hear of the last one only.
+    func markRead(upTo chapter: MangaChapter, in chapters: [MangaChapter], of manga: MangaSummary) {
+        guard let i = chapters.firstIndex(where: { $0.id == chapter.id }) else { return }
+        var list = readChapters[manga.id] ?? []
+        let have = Set(list)
+        list += chapters[...i].map(\.id).filter { !have.contains($0) }
+        readChapters[manga.id] = list
+        if let e = progressEntry(manga.id), let here = chapters.firstIndex(where: { $0.id == e.chapterId }), here <= i { moveOn(manga.id, past: chapter) }
+        scheduleSave()
+        MangaTracking.shared.finished(chapter, of: manga)
+    }
+
+    /// The chapter in progress was marked read, so reading goes on after it. The title keeps its place on the shelf.
+    private func moveOn(_ mangaId: String, past chapter: MangaChapter) {
+        guard let i = progress.firstIndex(where: { $0.id == mangaId }) else { return }
+        var e = progress[i]
+        if e.chapterId != chapter.id { e.totalPages = max(1, chapter.pages) }
+        e.chapterId = chapter.id
+        e.chapterNumber = chapter.chapter
+        e.chapterLabel = chapter.label
+        e.page = e.totalPages
+        e.completed = true
+        progress[i] = e
+    }
+
+    /// nil goes back to the automatic layout.
+    func setLayout(_ mode: MangaReaderMode?, for mangaId: String) {
+        layouts[MangaTracking.shared.series(mangaId)] = mode
+        UserDefaults.standard.set(layouts.mapValues(\.rawValue), forKey: "manga.layouts")
+    }
+    func noteLayout(_ mode: MangaReaderMode, for mangaId: String) {
+        seenLayouts[MangaTracking.shared.series(mangaId)] = mode
+        UserDefaults.standard.set(seenLayouts.mapValues(\.rawValue), forKey: "manga.seenLayouts")
+    }
+    /// One entry per series, where it was read last; what was finished in another source stays marked.
+    func mergeSources() {
+        let tracking = MangaTracking.shared
+        var seen: Set<String> = [], kept: [MangaProgressEntry] = []
+        for p in progress {
+            let series = tracking.series(p.id)
+            if seen.insert(series).inserted { kept.append(p); continue }
+            if let n = p.chapterNumber.flatMap(Double.init) { tracking.noteRead(p.completed == true ? Int(n) : Int(n) - 1, series: series) }
+        }
+        guard kept.count != progress.count else { return }
+        progress = kept
+        scheduleSave()
+    }
+
+    /// Sources caught sending pages in the wrong order. They are never picked by themselves.
+    private(set) var shuffledServers = MangaRecommendation.shuffled.union(UserDefaults.standard.stringArray(forKey: "manga.shuffled") ?? [])
+
+    /// Pages named by number that don't come in that order. Names that aren't numbers say nothing either way.
+    func noteOrder(of pages: [URL], from serverId: String) {
+        let names = pages.compactMap { Int($0.deletingPathExtension().lastPathComponent) }
+        guard !shuffledServers.contains(serverId), names.count == pages.count, names.count >= 8, Set(names).count == names.count,
+              let low = names.min(), let high = names.max(), high - low == names.count - 1,
+              zip(names, names.dropFirst()).filter({ $0 > $1 }).count > names.count / 4 else { return }
+        shuffledServers.insert(serverId)
+        UserDefaults.standard.set(Array(shuffledServers), forKey: "manga.shuffled")
+    }
+
+    func layout(for mangaId: String) -> MangaReaderMode? { layouts[MangaTracking.shared.series(mangaId)] }
+
     /// Marks a chapter read from the chapter list and tells the server (which only ever sets "read").
     func markRead(manga: MangaSummary, chapter: MangaChapter, read: Bool) {
         setRead(manga.id, chapter.id, read)
+        if read, progressEntry(manga.id)?.chapterId == chapter.id { moveOn(manga.id, past: chapter) }
         if read { MangaTracking.shared.finished(chapter, of: manga) }
         guard read, let client = client(owning: manga) else { return }
         Task { await client.pushProgress(chapterId: chapter.id, page: max(0, chapter.pages - 1), totalPages: chapter.pages, completed: true) }

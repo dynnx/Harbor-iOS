@@ -22,6 +22,8 @@ final class AppRouter {
         }
     }
     var tab: AppTab
+    /// The manga open from a shelf. Shelves are in lazy lists, which would drop the reader along with the shelf when the phone turns.
+    var reading: MangaReaderRequest?
     /// Holds Live TV when the app is set to open on it.
     var discoverPath = NavigationPath()
 
@@ -39,6 +41,7 @@ final class AppRouter {
     }
     var sheet: Sheet?
     var homePath = NavigationPath()
+    var mangaPath = NavigationPath()
 
     #if DEBUG
     /// Launch with `-debugRoute tab:library`, `detail:series:tt0903747`, `streams:movie:tt0111161`,
@@ -47,6 +50,11 @@ final class AppRouter {
         guard let route = UserDefaults.standard.string(forKey: "debugRoute") else { return }
         let parts = route.split(separator: ":").map(String.init)
         switch parts.first {
+        case "sports":
+            // `sports` opens the Sports home; `sports:NFL:401873120` a game, `sports:team:EPL:359` a team, `sports:player:NBA:4065648` a player.
+            tab = .discover
+            discoverPath.append(SportsRoute.hub)
+            SportsDebug.open(Array(parts.dropFirst())) { self.discoverPath.append($0) }
         case "tab":
             if parts.last == "live" { tab = .discover; discoverPath.append(LiveTVRoute()); return }
             tab = ["discover": .discover, "manga": .manga, "library": .library, "search": .search][parts.last ?? ""] ?? .home
@@ -109,7 +117,7 @@ final class HarborAppDelegate: NSObject, UIApplicationDelegate {
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         if let mask = PlayerOrientation.mask { return mask }
         // Phones browse in portrait; the player turns to landscape on its own.
-        if UIDevice.current.userInterfaceIdiom == .phone, !PlayerOrientation.active { return .portrait }
+        if UIDevice.current.userInterfaceIdiom == .phone, !PlayerOrientation.active, !PlayerOrientation.reading { return .portrait }
         return .allButUpsideDown
     }
 }
@@ -122,6 +130,8 @@ struct HarborApp: App {
 
     init() {
         _ = DownloadStore.shared
+        // A tapped notification that starts the app is only handed over to who listens by the end of launching.
+        _ = NotificationsStore.shared
         // Serif large titles, to match Harbor's display face.
         func serif(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
             let base = UIFont.systemFont(ofSize: size, weight: weight)
@@ -147,16 +157,27 @@ struct HarborApp: App {
                     router.sheet = .install(url.absoluteString)
                 }
         }
+        .backgroundTask(.appRefresh(MangaUpdates.taskId)) {
+            await MangaUpdates.shared.scheduleBackground()
+            await MangaUpdates.shared.check()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { LibraryStore.shared.flush() }
             if phase == .background {
+                MangaUpdates.shared.scheduleBackground()
                 ParentalStore.shared.appDidEnterBackground()
                 TVRemoteStore.shared.appDidEnterBackground()
             }
-            if phase == .active {
+            if phase == .active, OfflineMode.shared.isOn {
+                MangaDownloads.shared.resume()
+            } else if phase == .active {
                 NotificationsStore.shared.refreshInBackground()
                 TVRemoteStore.shared.appDidBecomeActive()
+                MangaDownloads.shared.resume()
                 Task { await AniListLibrary.shared.refreshIfStale() }
+                MangaStore.shared.mergeSources()
+                Task { await MangaTracking.shared.fillCountries() }
+                Task { await MangaUpdates.shared.checkIfStale() }
             }
         }
     }
@@ -182,8 +203,9 @@ struct RootView: View {
                     }
                     if !ParentalStore.shared.hidesAnime {
                         Tab("Manga", systemImage: "book.pages.fill", value: AppTab.manga) {
-                            NavigationStack { MangaView().harborDestinations() }
+                            NavigationStack(path: $router.mangaPath) { MangaView().harborDestinations() }
                         }
+                        .badge(MangaUpdates.shared.unread.count)
                     }
                     Tab("Library", systemImage: "bookmark.fill", value: AppTab.library) {
                         NavigationStack { LibraryView().harborDestinations() }
@@ -195,11 +217,21 @@ struct RootView: View {
                 .onChange(of: ParentalStore.shared.hidesLiveTV) { _, hidden in
                     if hidden { router.discoverPath = NavigationPath() }
                 }
+                .onChange(of: NotificationsStore.shared.openedManga, initial: true) { _, manga in
+                    guard let manga, !ParentalStore.shared.hidesAnime else { return }
+                    NotificationsStore.shared.openedManga = nil
+                    router.reading = nil
+                    router.sheet = nil
+                    router.tab = .manga
+                    router.mangaPath = NavigationPath([manga])
+                }
                 .onChange(of: ParentalStore.shared.hidesAnime) { _, hidden in
                     if hidden, router.tab == .manga { router.tab = .home }
                 }
+                .fullScreenCover(item: $router.reading) { MangaReaderView(request: $0) }
                 .tabBarMinimizeBehavior(.onScrollDown)
                 .tvRemoteBar { router.sheet = .tvRemote }
+                .onChange(of: TVRemoteCasting.shared.sent) { router.sheet = .tvRemote }
                 .transition(.opacity)
             } else {
                 OnboardingView {
@@ -248,6 +280,12 @@ struct RootView: View {
             PlayerScreen(request: request)
         }
         .togetherHost()
+        .offlineNotice()
+        .onChange(of: OfflineMode.shared.isOn) { _, isOn in
+            guard !isOn else { return }
+            MangaDownloads.shared.reconnected()
+            Task { await goOnline() }
+        }
         .onChange(of: presenter.current == nil) {
             // Back to portrait browsing once the player is gone.
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
@@ -258,9 +296,16 @@ struct RootView: View {
             #if DEBUG
             router.applyDebugRoute()
             #endif
-            await AddonStore.shared.refreshManifests()
-            await StremioAccount.shared.sync()
+            guard !OfflineMode.shared.isOn else { return }
+            await goOnline()
         }
+    }
+
+    private func goOnline() async {
+        await AddonStore.shared.refreshManifests()
+        await StremioAccount.shared.sync()
+        DownloadStore.shared.workThroughPlan()
+        await DownloadStore.shared.saveMissingExtras()
     }
 }
 
@@ -284,8 +329,14 @@ extension View {
             .navigationDestination(for: StreamRoute.self) { StreamPickerView(route: $0) }
             .navigationDestination(for: AwardsRoute.self) { AwardsView(route: $0) }
             .navigationDestination(for: LiveTVRoute.self) { _ in LiveTVView() }
+            .navigationDestination(for: SportsRoute.self) { $0.destination }
             .navigationDestination(for: MangaSummary.self) { MangaDetailView(manga: $0) }
-            .navigationDestination(for: AniListMangaRoute.self) { MangaEntryView(entry: $0.entry) }
+            .navigationDestination(for: AniListMangaRoute.self) { MangaDetailView(entry: $0.entry) }
+            .navigationDestination(for: MangaSourceRoute.self) { MangaSourceBrowseView(server: $0.server) }
+            .navigationDestination(for: MangaNameRoute.self) { MangaOtherSourcesView(title: $0.title) }
+            .navigationDestination(for: MangaHistoryRoute.self) { _ in MangaHistoryView() }
+            .navigationDestination(for: OfflineShowRoute.self) { OfflineShowView(metaId: $0.metaId) }
+            .navigationDestination(for: OfflineMangaRoute.self) { OfflineMangaView(mangaId: $0.mangaId) }
             .navigationDestination(for: MangaDownloadsRoute.self) { _ in MangaDownloadsView() }
     }
 }

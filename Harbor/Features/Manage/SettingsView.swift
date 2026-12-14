@@ -34,8 +34,8 @@ struct SettingsView: View {
                     MultiviewSettingsSection()
                     RecordingSettingsSection()
                 }
-                SettingsScreenLink(title: "Apple TV remote", detail: TVRemoteStore.shared.target.map { "Paired with \($0.name)" } ?? "Control Harbor on your Apple TV",
-                                   symbol: "appletvremote.gen4.fill") {
+                SettingsScreenLink(title: "TV remote", detail: TVRemoteStore.shared.target.map { "Paired with \($0.name)" } ?? "Control Harbor on your Apple TV or Google TV",
+                                   symbol: "av.remote.fill") {
                     TVRemoteSettingsView()
                 }
                 SettingsPageLink(title: "Casting", detail: "Chromecast, DLNA and Roku", symbol: "tv.badge.wifi") {
@@ -71,8 +71,8 @@ struct SettingsView: View {
                 }
                 SettingsPageLink(title: "Data & downloads", detail: "Downloads, cache, history, backup",
                                  symbol: "externaldrive.fill") {
-                    SettingsDataSection()
                     DownloadsSettingsSection()
+                    SettingsDataSection()
                 }
             } header: {
                 Text("App")

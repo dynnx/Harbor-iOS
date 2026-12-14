@@ -60,6 +60,27 @@ enum PlayerOrientation {
         forcedLandscape = false
     }
 
+    /// True while the manga reader, which may turn with the phone, is open.
+    private(set) static var reading = false
+
+    static func readerOpened(rotates: Bool) {
+        reading = rotates
+        guard let scene else { return }
+        refresh(scene)
+        if isPhone, !rotates, scene.effectiveGeometry.interfaceOrientation.isLandscape { request(.portrait, on: scene) }
+        guard rotates else { return }
+        Task { @MainActor in
+            // The cover is still coming up when this runs, and only counts once it is there.
+            for wait in [400, 600, 1000] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard reading, let scene = self.scene else { return }
+                refresh(scene)
+            }
+        }
+    }
+
+    static func readerClosed() { readerOpened(rotates: false) }
+
     /// Locks to the orientation the interface is in now, or unlocks.
     static func setLocked(_ locked: Bool) {
         guard let scene else { return }

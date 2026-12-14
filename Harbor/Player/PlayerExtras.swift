@@ -93,12 +93,26 @@ extension PlayerViewModel {
     /// time is swapped for the next ranked source at the same position.
     func bufferingChanged() {
         stallTask?.cancel()
+        if isLive {
+            watchLiveStall()
+            return
+        }
         guard isBuffering, isReady, !isPaused, nextUntriedSource != nil else { return }
         let wait = max(5, settings.stallSeconds)
         stallTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
             guard let self, !Task.isCancelled, !self.closed, self.isBuffering, !self.isPaused else { return }
             self.advanceToNextSource(reason: "This source stalled. Trying the next one.")
+        }
+    }
+
+    /// A live stream can freeze without ever reporting an error; opening it again is what brings it back.
+    private func watchLiveStall() {
+        guard isBuffering, isReady, !isPaused else { return }
+        stallTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            guard let self, !Task.isCancelled, !self.closed, self.isBuffering, self.isReady, !self.isPaused else { return }
+            self.reconnectLive(reason: "The channel stopped sending video.")
         }
     }
 

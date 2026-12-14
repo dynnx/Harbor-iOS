@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Apple TV remote: finds and pairs a TV, then controls what it plays.
+/// The TV remote: finds and pairs a TV, then controls what it plays.
 struct TVRemoteView: View {
     private var store: TVRemoteStore { .shared }
 
@@ -8,7 +8,7 @@ struct TVRemoteView: View {
         Group {
             if store.target == nil { TVPairingView() } else { TVRemoteControls() }
         }
-        .navigationTitle(store.target?.name ?? "Apple TV")
+        .navigationTitle(store.target?.name ?? "TV")
         .navigationBarTitleDisplayMode(.inline)
         .background(Color.canvas)
         .onAppear { store.beginSearching() }
@@ -39,7 +39,7 @@ private struct TVPairingView: View {
             ForEach(store.found) { tv in
                 Button { store.pair(with: tv) } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "appletv.fill").foregroundStyle(Color.accent).frame(width: 30)
+                        Image(systemName: tv.kind == "googletv" ? "tv.fill" : "appletv.fill").foregroundStyle(Color.accent).frame(width: 30)
                         Text(tv.name).foregroundStyle(Color.ink)
                         Spacer()
                         if store.pairing == .contacting(tv.id) { ProgressView() }
@@ -50,12 +50,12 @@ private struct TVPairingView: View {
             if store.found.isEmpty {
                 HStack(spacing: 12) {
                     ProgressView()
-                    Text("Looking for Harbor on your Apple TV…").foregroundStyle(Color.inkMuted)
+                    Text("Looking for Harbor on your TV…").foregroundStyle(Color.inkMuted)
                 }
             }
             if let problem = store.errorMessage ?? store.searchProblem { StatusLine(kind: .failure, text: problem) }
         } footer: {
-            Text("Open Harbor on the Apple TV and keep both on the same Wi-Fi. The TV shows a code to type here once.")
+            Text("Open Harbor on the TV and keep both on the same Wi-Fi. The TV shows a code to type here once.")
         }
         .listRowBackground(Color.surface)
     }
@@ -92,6 +92,7 @@ private struct TVPairingView: View {
 
 private struct TVRemoteControls: View {
     @State private var scrub: Double?
+    @State private var showsKeys = false
     private var store: TVRemoteStore { .shared }
 
     var body: some View {
@@ -100,20 +101,36 @@ private struct TVRemoteControls: View {
                 if let opening = store.opening {
                     openingView(opening)
                 } else if let player = store.player {
-                    artwork(player)
-                    titles(player)
-                    if !player.live { seekBar(player) }
-                    transport(player)
-                    options(player)
-                    if let error = store.errorMessage ?? player.error { StatusLine(kind: .failure, text: error) }
-                    Button { Haptics.tap(); store.send("stop") } label: {
-                        Label("Stop on the TV", systemImage: "stop.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Color.danger)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Color.danger.opacity(0.14), in: Capsule())
+                    if store.hasKeys { modes }
+                    openProblem
+                    if store.hasKeys, showsKeys {
+                        titles(player)
+                        TVRemotePad()
+                        if let error = store.errorMessage { StatusLine(kind: .failure, text: error) }
+                    } else {
+                        artwork(player)
+                        titles(player)
+                        if !player.live { seekBar(player) }
+                        transport(player)
+                        options(player)
+                        TVTitleLink(player: player)
+                        TVCastSwitch()
+                        if let error = store.errorMessage ?? player.error { StatusLine(kind: .failure, text: error) }
+                        Button { Haptics.tap(); store.send("stop") } label: {
+                            Label("Stop on the TV", systemImage: "stop.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Color.danger)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .background(Color.danger.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.pressScale)
                     }
-                    .buttonStyle(.pressScale)
+                } else if store.hasKeys {
+                    if let error = store.errorMessage { StatusLine(kind: .failure, text: error) }
+                    openProblem
+                    TVRemotePad()
+                    TVCastSwitch()
+                    TVContinueRow()
                 } else {
                     idle
                 }
@@ -122,6 +139,28 @@ private struct TVRemoteControls: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// Why the last title sent to the TV didn't start, and a way to pick its source by hand.
+    @ViewBuilder
+    private var openProblem: some View {
+        if let problem = store.state?.openError {
+            VStack(spacing: 12) {
+                StatusLine(kind: .failure, text: problem)
+                if TVRemoteCasting.shared.canChooseSource {
+                    Button("Choose a Source on the TV") { Haptics.tap(); showsKeys = true; TVRemoteCasting.shared.chooseSource() }
+                        .buttonStyle(GlassPillStyle())
+                }
+            }
+        }
+    }
+
+    private var modes: some View {
+        Picker("Controls", selection: $showsKeys) {
+            Text("Player").tag(false)
+            Text("Remote").tag(true)
+        }
+        .pickerStyle(.segmented)
     }
 
     private func openingView(_ opening: TVRemoteState.Opening) -> some View {
@@ -135,25 +174,28 @@ private struct TVRemoteControls: View {
                 ProgressView()
                 Text("Finding a source on the TV…").font(.subheadline).foregroundStyle(Color.inkMuted)
             }
+            if TVRemoteCasting.shared.can("cancel") {
+                Button("Cancel") { Haptics.tap(); TVRemoteCasting.shared.cancelOpening() }.buttonStyle(GlassPillStyle())
+            }
         }
         .padding(.top, 60)
     }
 
     private var idle: some View {
         VStack(spacing: 14) {
-            Image(systemName: store.connected ? "appletv.fill" : "wifi.exclamationmark")
+            Image(systemName: store.connected ? (store.target?.symbol ?? "appletv") + ".fill" : "wifi.exclamationmark")
                 .font(.system(size: 44))
                 .foregroundStyle(store.connected ? Color.accent : Color.inkSubtle)
             Text(store.connected ? "Nothing is playing" : "Connecting…").font(.display(22)).foregroundStyle(Color.ink)
             Text(store.connected
-                 ? "Open a movie or show here and tap Apple TV to play it on \(store.target?.name ?? "the TV")."
-                 : "Open Harbor on \(store.target?.name ?? "the Apple TV") and keep both on the same Wi-Fi.")
+                 ? "Open a movie or show here and tap \(store.target?.brand ?? "Apple TV") to play it on \(store.target?.name ?? "the TV")."
+                 : "Open Harbor on \(store.target?.name ?? "the TV") and keep both on the same Wi-Fi.")
                 .font(.subheadline)
                 .foregroundStyle(Color.inkMuted)
                 .multilineTextAlignment(.center)
             if let error = store.errorMessage ?? (store.connected ? store.state?.openError : nil) { StatusLine(kind: .failure, text: error) }
             if !store.connected {
-                Button("Use a Different Apple TV") { store.forget() }
+                Button("Use a Different TV") { store.forget() }
                     .font(.subheadline.weight(.semibold))
                     .padding(.top, 6)
             }
@@ -173,10 +215,12 @@ private struct TVRemoteControls: View {
             }
             .overlay {
                 RemoteImage(url: player.artworkURL, contentMode: .fit, maxPoints: 560) {
-                    Image(systemName: "appletv").font(.system(size: 40)).foregroundStyle(Color.inkSubtle)
+                    Image(systemName: store.target?.symbol ?? "appletv").font(.system(size: 40)).foregroundStyle(Color.inkSubtle)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
+            // The blurred copy is taller than what shows of it and would take the taps meant for the switch above.
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
@@ -341,10 +385,10 @@ struct TVRemoteBar: View {
             HStack(spacing: 10) {
                 Button(action: open) {
                     HStack(spacing: 10) {
-                        Image(systemName: "appletv.fill").foregroundStyle(Color.accent)
+                        Image(systemName: (store.target?.symbol ?? "appletv") + ".fill").foregroundStyle(Color.accent)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(player.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.ink)
-                            Text(player.subtitle ?? store.target?.name ?? "Apple TV").font(.system(size: 12)).foregroundStyle(Color.inkMuted)
+                            Text(player.subtitle ?? store.target?.name ?? "TV").font(.system(size: 12)).foregroundStyle(Color.inkMuted)
                         }
                         .lineLimit(1)
                         Spacer(minLength: 0)
@@ -352,7 +396,7 @@ struct TVRemoteBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(player.title) on \(store.target?.name ?? "Apple TV"). Open remote")
+                .accessibilityLabel("\(player.title) on \(store.target?.name ?? "the TV"). Open remote")
                 Button { Haptics.tap(); store.send("toggle") } label: {
                     Image(systemName: player.paused ? "play.fill" : "pause.fill")
                         .font(.system(size: 18, weight: .semibold))
@@ -369,6 +413,13 @@ struct TVRemoteBar: View {
 }
 
 extension View {
+    /// Says why a manga chapter sent to the TV didn't open there.
+    func tvMangaFailure() -> some View {
+        alert("Not on the TV", isPresented: Binding(get: { TVMangaLink.shared.failure != nil }, set: { if !$0 { TVMangaLink.shared.failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(TVMangaLink.shared.failure ?? "") }
+    }
+
     /// Adds the TV bar above the tab bar while the TV plays something (iOS 26.1 and later).
     @ViewBuilder
     func tvRemoteBar(open: @escaping () -> Void) -> some View {
@@ -380,6 +431,41 @@ extension View {
     }
 }
 
+/// What manga the TV gets from this phone.
+private struct TVMangaSettings: View {
+    private let link = TVMangaLink.shared
+
+    var body: some View {
+        @Bindable var link = link
+        Section {
+            if link.tvName == nil {
+                Text("Off while the adult filter is locked with a PIN.").foregroundStyle(Color.inkMuted)
+            } else {
+                Toggle("Same manga on both", isOn: $link.isOn).tint(Color.accent)
+                let missing = link.missingExtensions
+                if link.isOn, !missing.isEmpty {
+                    Button { Task { await link.sendExtensions() } } label: {
+                        HStack {
+                            Text(missing.count == 1 ? "Add \(missing[0].manifest.name) to the TV" : "Add \(missing.count) Extensions to the TV")
+                            Spacer()
+                            if link.isSendingExtensions { ProgressView() }
+                        }
+                    }
+                    .disabled(link.isSendingExtensions)
+                }
+                if let note = link.extensionsNote, !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Color.inkMuted) }
+                if link.isOn, let problem = link.problem { StatusLine(kind: .failure, text: problem) }
+            }
+        } header: {
+            Text("Manga")
+        } footer: {
+            Text("Favourites and the page you are on go both ways whenever Harbor is open on the phone and the TV."
+                 + (link.syncedAt.map { " Last matched \($0.formatted(date: .omitted, time: .shortened))." } ?? ""))
+        }
+        .listRowBackground(Color.surface)
+    }
+}
+
 struct TVRemoteSettingsView: View {
     private var store: TVRemoteStore { .shared }
 
@@ -388,28 +474,29 @@ struct TVRemoteSettingsView: View {
             Section {
                 if let target = store.target {
                     LabeledContent(target.name, value: store.connected ? "Connected" : "Not reachable")
-                    Button("Forget This Apple TV", role: .destructive) { store.forget() }
+                    Button("Forget This TV", role: .destructive) { store.forget() }
                 }
                 NavigationLink { TVRemoteView() } label: {
-                    Label(store.target == nil ? "Pair an Apple TV" : "Open Remote", systemImage: "appletvremote.gen4.fill")
+                    Label(store.target == nil ? "Pair a TV" : "Open Remote", systemImage: "av.remote.fill")
                 }
             } footer: {
-                Text("Controls Harbor on an Apple TV on your Wi-Fi. Nothing leaves your home network.")
+                Text("Controls Harbor on an Apple TV or Google TV on your Wi-Fi. Nothing leaves your home network.")
             }
             .listRowBackground(Color.surface)
+            if store.target != nil { TVMangaSettings() }
             if #available(iOS 27.0, *) {
                 Section {
                     Toggle("Show on the Lock Screen", isOn: Binding(get: { store.showsOnLockScreen }, set: { store.showsOnLockScreen = $0 }))
                         .tint(Color.accent)
                 } footer: {
-                    Text("Shows what the Apple TV plays on the Lock Screen and in the Dynamic Island. Open Harbor here once after starting something on the TV and it appears.")
+                    Text("Shows what the TV plays on the Lock Screen and in the Dynamic Island. Open Harbor here once after starting something on the TV and it appears.")
                 }
                 .listRowBackground(Color.surface)
             }
         }
         .formStyle(.grouped)
         .harborList()
-        .navigationTitle("Apple TV remote")
+        .navigationTitle("TV remote")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

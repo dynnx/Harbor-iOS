@@ -73,8 +73,10 @@ actor SeanimeMangaClient: MangaSourceClient {
 
     func search(_ query: String) async throws -> [MangaSummary] {
         let hits = try await call("search", [["query": query, "year": 0] as [String: Any]], as: [Hit]?.self) ?? []
+        let filtered = await MainActor.run { !ParentalStore.shared.allowsAdult }
         return hits.compactMap { h in
             guard let id = h.id?.text?.nilIfEmpty, let title = h.title?.text?.nilIfEmpty else { return nil }
+            if filtered, Self.soundsAdult(title) { return nil }
             if let image = h.image, let headers = h.imageHeaders, !headers.isEmpty { MangaImageLoader.shared.setHeaders(headers, for: [image], keepForHost: true) }
             var m = MangaSummary(id: SuwayomiID.manga(serverId, Self.encode(id)), title: title, cover: Self.isImage(h.image) ? h.image : nil, serverId: serverId)
             m.year = h.year?.text.flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
@@ -82,6 +84,11 @@ actor SeanimeMangaClient: MangaSourceClient {
             found[m.id] = m
             return m
         }
+    }
+
+    /// Extensions don't say what is adult, so with adult content off the names that give it away are left out.
+    private static func soundsAdult(_ title: String) -> Bool {
+        title.range(of: #"\b(dj|doujin(shi)?|r-?18|hentai|ecchi|smut|nsfw|uncensored|adult)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     func detail(_ id: String) async throws -> MangaSummary? { found[id] }
@@ -115,8 +122,12 @@ actor SeanimeMangaClient: MangaSourceClient {
         }
         // Providers with several languages list them all together.
         let wanted = await MainActor.run { MangaStore.shared.language(for: id) }
-        let mine = rows.filter { $0.language.lowercased() == wanted || $0.language.lowercased().hasPrefix(wanted + "-") }
-        if !mine.isEmpty { rows = mine }
+        // Where the reader's language is missing, English beats a mix of all of them.
+        func written(in code: String) -> [MangaDexClient.MangaDexChapter] {
+            let codes = code == "es-la" ? ["es-la", "es-419"] : [code]
+            return rows.filter { r in codes.contains { r.language.lowercased() == $0 || r.language.lowercased().hasPrefix($0 + "-") } }
+        }
+        if let mine = [wanted, "en"].lazy.map(written).first(where: { !$0.isEmpty }) { rows = mine }
         // `index` runs from the first chapter up; it orders what has no number.
         let index = Dictionary(answer.compactMap { c in c.id?.text.map { ($0, c.index?.text.flatMap(Double.init) ?? 0) } }, uniquingKeysWith: { a, _ in a })
         rows.sort { (index[$0.id] ?? 0) < (index[$1.id] ?? 0) }

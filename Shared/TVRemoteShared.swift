@@ -1,16 +1,23 @@
 import Foundation
 import Security
 
-// Shared by the app and the HarborTVMedia extension: what the phone knows about Harbor on an Apple TV, and the calls
-// it makes to it. The TV side of this API is HarborTV/Services/PhoneLink.
+// Shared by the app and the HarborTVMedia extension: what the phone knows about Harbor on an Apple TV or a
+// Google TV, and the calls it makes to it. The TV side of this API is HarborTV/Services/PhoneLink and, on Google TV,
+// src/lib/tv-link.
 
-/// A paired Apple TV. The token is the secret the TV handed out when its code was typed in.
+/// A paired TV. The token is the secret the TV handed out when its code was typed in.
 struct TVRemoteTarget: Codable, Equatable, Identifiable {
     var id: String
     var name: String
     var host: String
     var port: Int
     var token: String
+    /// "googletv", or nothing for an Apple TV.
+    var kind: String?
+
+    var isGoogleTV: Bool { kind == "googletv" }
+    var brand: String { isGoogleTV ? "Google TV" : "Apple TV" }
+    var symbol: String { isGoogleTV ? "tv" : "appletv" }
 }
 
 struct TVRemoteTrack: Codable, Hashable, Identifiable {
@@ -51,12 +58,22 @@ struct TVRemotePlayer: Codable, Hashable {
 
 struct TVRemoteState: Codable, Hashable {
     struct Opening: Codable, Hashable { var title: String?; var poster: String? }
+    /// A text field open on the TV. A secret one never says what is in it.
+    struct Typing: Codable, Hashable { var label: String; var secret: Bool; var value: String? }
 
     var rev: Int
     var player: TVRemotePlayer?
     /// Set while the TV looks for a source for something opened from the phone.
     var opening: Opening?
     var openError: String?
+    var kind: String?
+    /// The TV takes a remote's keys, volume and text from the phone.
+    var keys: Bool?
+    var typing: Typing?
+    /// The pages the TV's profile shows. Missing on a TV that doesn't say.
+    var pages: [String]?
+    /// Extras this TV has: hold, cancel, show, channel.
+    var can: [String]?
     /// Phone time at which `player.position` was true. Set on arrival, never sent by the TV.
     var sampled: Date?
 
@@ -74,14 +91,14 @@ enum TVRemoteError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .unreachable: "The Apple TV isn't answering. Open Harbor on it and check both are on the same Wi-Fi."
-        case .notPaired: "This iPhone isn't paired with the Apple TV any more. Pair it again."
+        case .unreachable: "The TV isn't answering. Open Harbor on it and check both are on the same Wi-Fi."
+        case .notPaired: "This iPhone isn't paired with the TV any more. Pair it again."
         case .wrongCode: "That code didn't match. Check the number on the TV."
-        case .codeExpired: "That code has run out. Choose the Apple TV again for a new one."
+        case .codeExpired: "That code has run out. Choose the TV again for a new one."
         case .refused(let message): message
-        case .nothingPlaying: "Nothing is playing on the Apple TV."
+        case .nothingPlaying: "Nothing is playing on the TV."
         case .server(429): "Too many tries. Wait a minute, then pair again."
-        case .server(let code): "The Apple TV couldn't do that (\(code))."
+        case .server(let code): "The TV couldn't do that (\(code))."
         }
     }
 }
@@ -177,10 +194,11 @@ struct TVRemoteAPI: Sendable {
         return try state(from: await call("/state", query: query, timeout: since == nil ? 6 : Double(wait) + 8))
     }
 
-    func command(_ name: String, value: Double? = nil, id: String? = nil) async throws -> TVRemoteState {
+    func command(_ name: String, value: Double? = nil, id: String? = nil, text: String? = nil) async throws -> TVRemoteState {
         var body: [String: Any] = ["command": name]
         if let value { body["value"] = value }
         if let id { body["id"] = id }
+        if let text { body["text"] = text }
         return try state(from: await call("/command", body: body))
     }
 
@@ -190,6 +208,25 @@ struct TVRemoteAPI: Sendable {
         if let videoId { body["videoId"] = videoId }
         if let position, position > 0 { body["position"] = position }
         _ = try await call("/open", body: body)
+    }
+
+    /// Opens a title's page without playing it.
+    func show(type: String, id: String, name: String, poster: String?) async throws {
+        var body: [String: Any] = ["type": type, "id": id, "name": name, "show": true]
+        if let poster { body["poster"] = poster }
+        _ = try await call("/open", body: body)
+    }
+
+    /// Tunes the TV to its own channel of this name. No address is sent: it can hold a playlist's password.
+    func openChannel(name: String, guideID: String?) async throws {
+        var body: [String: Any] = ["type": "channel", "name": name]
+        if let guideID { body["id"] = guideID }
+        _ = try await call("/open", body: body)
+    }
+
+    /// `action` is sync, open or extensions; TVMangaLink knows what goes in and comes out.
+    func manga(_ action: String, body: [String: Any], timeout: TimeInterval = 10) async throws -> Data {
+        try await call("/manga/" + action, body: body, timeout: timeout)
     }
 }
 

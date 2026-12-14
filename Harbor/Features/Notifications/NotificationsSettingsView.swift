@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Notifications: new-episode reminders for shows in the library.
+/// Settings → Notifications: new-episode reminders for shows in the library, and new manga chapters.
 struct NotificationsSettingsView: View {
     @State private var working = false
     @Environment(\.scenePhase) private var scenePhase
@@ -29,6 +29,24 @@ struct NotificationsSettingsView: View {
                 Text("Reminders cover series you've saved or started watching, the same ones on the Library calendar. They're scheduled on this device; nothing is sent to a server.")
             }
             .listRowBackground(Color.surface)
+
+            if !ParentalStore.shared.hidesAnime {
+                Section {
+                    Toggle(isOn: Binding(get: { store.mangaEnabled }, set: { on in
+                        working = true
+                        Task {
+                            defer { working = false }
+                            if await !store.setMangaEnabled(on) { Haptics.warn() }
+                        }
+                    })) {
+                        SettingLabel(title: "New manga chapters", detail: "A notification when a manga you're reading or favourited has a new chapter.")
+                    }
+                    .disabled(working)
+                } footer: {
+                    Text("Harbor asks your sources when you open it and, when iOS allows, a few times a day in the background.")
+                }
+                .listRowBackground(Color.surface)
+            }
 
             if store.isEnabled {
                 Section {

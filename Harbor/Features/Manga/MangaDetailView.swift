@@ -1,20 +1,41 @@
 import SwiftUI
 
-/// Title page: cover and synopsis, favourite, resume, and the chapter list.
+/// Title page: cover and synopsis, the sources that have it, resume, and the chosen source's chapters.
+/// Opens from a catalogue entry (and finds it in the sources) or from a title already in one.
 struct MangaDetailView: View {
-    let manga: MangaSummary
+    private let start: MangaSummary?
+    @State private var listing: AniListEntry?
+    /// The title in the source being read from.
+    @State private var picked: MangaSummary?
+    @State private var sources = MangaSourcesModel()
+    @State private var showExtensions = false
+    private enum Tab: Hashable { case chapters, about }
+    @State private var tab = Tab.chapters
+    @State private var extras: MangaExtras?
+    @State private var extrasFailed = false
+
+    init(manga: MangaSummary) {
+        start = manga
+        _picked = State(initialValue: MangaStore.shared.shuffledServers.contains(manga.serverId) || TVMangaLink.needsSource(manga.id) ? nil : manga)
+    }
+    init(entry: AniListEntry) {
+        start = nil
+        _listing = State(initialValue: entry)
+        _picked = State(initialValue: MangaTracking.shared.known(entry.id).first { !MangaStore.shared.shuffledServers.contains($0.serverId) })
+    }
+
+    /// Until a source is found, what AniList says stands in.
+    private var manga: MangaSummary { picked ?? start ?? MangaSummary(id: "anilist-\(listing?.id ?? 0)", title: listing?.title ?? "", cover: listing?.cover) }
 
     @State private var detail: MangaSummary?
     @State private var chapters: [MangaChapter] = []
     @State private var isLoading = true
     @State private var error: String?
-    @State private var newestFirst = true
     @State private var showFullSynopsis = false
     @State private var reading: MangaReaderRequest?
     @State private var editing: AniListEntry?
     @State private var lookingUp = false
     @State private var matching = false
-    @State private var findingElsewhere = false
     @Environment(\.openURL) private var openURL
     private let store = MangaStore.shared
     private let tracking = MangaTracking.shared
@@ -22,14 +43,24 @@ struct MangaDetailView: View {
 
     private var current: MangaSummary {
         // Offline, a saved title still has the details it was saved with.
-        guard var d = detail ?? downloads.titles.first(where: { $0.manga.id == manga.id })?.manga else { return manga }
+        var d = detail.flatMap { $0.id == manga.id ? $0 : nil } ?? downloads.titles.first(where: { $0.manga.id == manga.id })?.manga ?? manga
         // Keep what the listing already knew when the server's detail leaves it out.
         if d.cover == nil { d.cover = manga.cover }
         if d.title.isEmpty || d.title == "Untitled" { d.title = manga.title }
         if d.anilistId == nil { d.anilistId = manga.anilistId }
+        // The page stays the same whichever source is picked.
+        if let listing {
+            d.title = listing.title
+            d.cover = listing.cover ?? d.cover
+            d.description = listing.synopsis ?? d.description
+            if !listing.genres.isEmpty { d.genres = listing.genres }
+            d.status = listing.mediaStatus?.lowercased() ?? d.status
+            d.year = listing.year ?? d.year
+            d.anilistId = listing.id
+            d.malId = listing.malId ?? d.malId
+        }
         return d
     }
-    private var ordered: [MangaChapter] { newestFirst ? chapters.reversed() : chapters }
     private var entry: MangaProgressEntry? { store.progressEntry(manga.id) }
 
     /// The chapter the main button opens: the one in progress, the one after a finished chapter, else the first.
@@ -63,19 +94,19 @@ struct MangaDetailView: View {
                 header
                 actions
                 synopsis
-                if let links = tracking.entry(for: manga.id)?.officialLinks, !links.isEmpty {
-                    OfficialMangaLinks(links: links).padding(.horizontal, Spacing.page)
+                Picker("Show", selection: $tab) {
+                    Text("Chapters").tag(Tab.chapters)
+                    Text("About").tag(Tab.about)
                 }
-                if store.servers.count > 1 {
-                    Button { findingElsewhere = true } label: {
-                        Label("Look in other sources", systemImage: "arrow.left.arrow.right")
-                            .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.accent)
-                            .frame(minHeight: 32).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, Spacing.page)
+                .pickerStyle(.segmented)
+                .padding(.horizontal, Spacing.page)
+                switch tab {
+                case .chapters:
+                    MangaSourcesSection(model: sources, picked: picked?.serverId, pick: pick, addSources: { showExtensions = true }, title: current.title)
+                    if picked != nil { chapterList }
+                case .about:
+                    MangaAboutSection(listing: listing, extras: extras, failed: extrasFailed)
                 }
-                chapterList
             }
             .padding(.top, 12)
             .padding(.bottom, 40)
@@ -92,14 +123,21 @@ struct MangaDetailView: View {
                     Image(systemName: store.isFavorite(manga.id) ? "heart.fill" : "heart")
                 }
                 .accessibilityLabel(store.isFavorite(manga.id) ? "Remove from favourites" : "Add to favourites")
+                .disabled(picked == nil)
             }
         }
-        .refreshable { await load(refresh: true) }
-        .task { await load(refresh: false) }
-        .fullScreenCover(item: $reading) { MangaReaderView(request: $0) }
-        .navigationDestination(isPresented: $findingElsewhere) {
-            MangaOtherSourcesView(title: current.title, besides: manga.serverId)
+        .refreshable {
+            extrasFailed = false
+            async let more: Void = loadExtras()
+            await load(refresh: true)
+            await findSources(refresh: true)
+            await more
         }
+        .task(id: picked?.id) { await load(refresh: false) }
+        .task(id: store.servers.map(\.id)) { await findSources() }
+        .task(id: listing?.id) { await loadExtras() }
+        .sheet(isPresented: $showExtensions) { MangaExtensionsSheet().presentationBackground(Color.canvas) }
+        .fullScreenCover(item: $reading) { MangaReaderView(request: $0) }
         .sheet(item: $editing) { e in AniListEditor(entry: e) { matching = true } }
         .sheet(isPresented: $matching) { AniListMatchSheet(manga: current) }
         .sheet(isPresented: $lookingUp) {
@@ -122,7 +160,53 @@ struct MangaDetailView: View {
         return try await client.detail(manga.id)
     }
 
+    /// Asks every source for this title and, unless one is open already, opens the best of them.
+    private func findSources(refresh: Bool = false) async {
+        if listing == nil, let start { listing = await tracking.listing(for: start) }
+        guard !Task.isCancelled else { return }
+        let subject = listing ?? AniListEntry(id: 0, kind: .manga, title: current.title, altTitles: current.altTitles ?? [])
+        guard !subject.title.isEmpty else { return }
+        var known = listing.map { tracking.known($0.id) } ?? []
+        if let held = picked ?? start { known.insert(held, at: 0) }
+        let matched = known
+        async let asking: Void = sources.load(subject, known: matched, refresh: refresh)
+        // Slow sources shouldn't hold up reading: a moment after the first answer is enough to compare.
+        while picked == nil, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(150))
+            let settled = !sources.rows.isEmpty && sources.isSettled
+            if settled || sources.firstHit.map({ Date().timeIntervalSince($0) > (sources.hasOwnLanguage ? 2 : 12) }) == true, picked == nil, let best = sources.best { show(best) }
+            if settled || store.servers.isEmpty { break }
+        }
+        await asking
+    }
+
+    private func loadExtras() async {
+        guard let id = listing?.id, id > 0 else { return }
+        // A card carries only the basics of a title.
+        if listing?.synopsis == nil, let full = await MangaTracking.full(id), listing?.id == id { listing = full }
+        guard extras == nil else { return }
+        do { extras = try await AniListStore.shared.extras(id) } catch { if !Task.isCancelled { extrasFailed = true } }
+    }
+
+    private func show(_ m: MangaSummary) {
+        if let listing { tracking.attach(listing, to: m.id) }
+        chapters = store.cachedChapters(m.id) ?? []
+        isLoading = chapters.isEmpty
+        error = nil
+        detail = nil
+        picked = m
+    }
+
+    /// A source chosen by hand is also the first choice for the next title.
+    private func pick(_ m: MangaSummary) {
+        guard m.id != picked?.id else { return }
+        Haptics.select()
+        store.activeServerId = m.serverId
+        show(m)
+    }
+
     private func load(refresh: Bool) async {
+        guard let manga = picked else { return }
         if let hit = store.cachedChapters(manga.id), !refresh {
             chapters = hit
             isLoading = false
@@ -133,14 +217,19 @@ struct MangaDetailView: View {
             error = "The source this title came from is no longer added."
             return
         }
-        async let info = try? Self.detail(of: manga, from: client)
+        // AniList already described an extension's title.
+        let skip = listing != nil && client is SeanimeMangaClient
+        async let info = skip ? nil : try? Self.detail(of: manga, from: client)
         do {
             let list = try await store.chapters(for: manga, refresh: refresh)
+            guard picked?.id == manga.id else { return }
             chapters = list
         } catch {
+            guard picked?.id == manga.id, !Task.isCancelled else { return }
             if chapters.isEmpty { self.error = error.localizedDescription }
         }
-        if let d = await info ?? nil { detail = d }
+        if let d = await info ?? nil, picked?.id == manga.id { detail = d }
+        guard picked?.id == manga.id else { return }
         isLoading = false
         if AniListStore.shared.isConnected || MALStore.shared.isConnected { await tracking.link(current) }
     }
@@ -171,9 +260,7 @@ struct MangaDetailView: View {
                 if let genres = current.genres, !genres.isEmpty {
                     Text(genres.prefix(4).joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.inkMuted).lineLimit(2)
                 }
-                if let server = store.server(manga.serverId) {
-                    Text([server.name, current.year.map(String.init)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.inkSubtle).lineLimit(1)
-                }
+                if let year = current.year { Text(String(year)).font(.system(size: 12)).foregroundStyle(Color.inkSubtle) }
             }
             Spacer(minLength: 0)
         }
@@ -185,17 +272,35 @@ struct MangaDetailView: View {
         readButton
         HStack(spacing: 10) {
             if AniListStore.shared.isConnected {
-                let mine = tracking.entry(for: manga.id)
+                let mine = tracking.entry(for: manga.id) ?? listing.flatMap { AniListLibrary.shared.entry($0.id, .manga) }
                 ActionTile(symbol: mine?.status?.symbol ?? "plus.circle", title: mine.map { "AniList · " + $0.progressText } ?? "Add to AniList", active: mine?.status != nil) {
                     if let mine { editing = mine }
+                    else if picked == nil, let listing { editing = listing }
                     else if tracking.links[manga.id]?.anilistId == nil, tracking.links[manga.id]?.chosen == true { matching = true }
                     else { lookingUp = true }
                 }
                 .contextMenu { Button { matching = true } label: { Label("Match to another title", systemImage: "arrow.left.arrow.right") } }
             }
+            if let anime = extras?.anime.first(where: { $0.how == "ADAPTATION" && $0.entry.format != "MOVIE" }) ?? extras?.anime.first(where: { $0.how == "ADAPTATION" }) {
+                AniListLink(entry: anime.entry) { ActionTileLabel(symbol: "play.tv", title: "Watch anime", active: false) }
+            }
             downloadTile
+            if let target = resumeTarget, target.chapter.externalURL == nil, TVMangaLink.shared.tvName != nil {
+                let busy = TVMangaLink.shared.opening != nil
+                Button { readOnTV(target.chapter) } label: { ActionTileLabel(symbol: TVRemoteStore.shared.target?.symbol ?? "appletv", title: busy ? "Opening…" : TVRemoteStore.shared.target?.brand ?? "TV", active: busy, working: busy) }
+                    .buttonStyle(.pressScale)
+                    .disabled(busy)
+                    .accessibilityLabel("Read on the TV")
+            }
         }
+        .tvMangaFailure()
         .padding(.horizontal, Spacing.page)
+    }
+
+    private func readOnTV(_ chapter: MangaChapter) {
+        Haptics.tap()
+        let at = entry.flatMap { $0.chapterId == chapter.id && $0.completed != true ? $0 : nil }
+        Task { await TVMangaLink.shared.read(current, chapter: chapter, page: at.map { max(0, $0.page - 1) }, pages: at?.totalPages) }
     }
 
     /// Chapters to save next: from where reading stands, skipping what is read, saved or hosted elsewhere.
@@ -218,16 +323,8 @@ struct MangaDetailView: View {
             if busy > 0 { Button("Stop downloading", role: .destructive) { chapters.forEach { downloads.cancel($0.id) } } }
             if saved > 0 { Button("Delete saved chapters", role: .destructive) { downloads.removeAll(of: manga.id) } }
         } label: {
-            VStack(spacing: 5) {
-                Image(systemName: saved > 0 ? "arrow.down.circle.fill" : "arrow.down.circle")
-                    .font(.system(size: 18, weight: .medium)).foregroundStyle(saved > 0 || busy > 0 ? Color.accent : Color.ink)
-                    .symbolEffect(.pulse, isActive: busy > 0)
-                Text(busy > 0 ? "\(busy) left" : saved > 0 ? "\(saved) saved" : "Download")
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.inkMuted).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity).frame(height: 58)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+            ActionTileLabel(symbol: saved > 0 ? "arrow.down.circle.fill" : "arrow.down.circle", title: busy > 0 ? "\(busy) left" : saved > 0 ? "\(saved) saved" : "Download",
+                            active: saved > 0 || busy > 0, working: busy > 0)
         }
         .disabled(chapters.isEmpty)
         .accessibilityLabel("Download chapters")
@@ -256,6 +353,13 @@ struct MangaDetailView: View {
                     }
                 }
             }
+            .padding(.horizontal, Spacing.page)
+        } else if isLoading, picked != nil || !sources.isSettled || sources.rows.isEmpty, !store.servers.isEmpty {
+            // Holds the button's place, so the page doesn't move when the chapters arrive.
+            Button {} label: {
+                HStack(spacing: 8) { ProgressView(); Text(picked == nil ? "Finding sources" : "Loading chapters") }.frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PrimaryPillStyle()).disabled(true).opacity(0.45)
             .padding(.horizontal, Spacing.page)
         }
     }
@@ -289,28 +393,10 @@ struct MangaDetailView: View {
                 if !languages.isEmpty { languageMenu.frame(maxWidth: .infinity) }
             }
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Chapters").font(.display(21, weight: .medium)).foregroundStyle(Color.ink)
-                    Spacer()
-                    if languages.count > 1 { languageMenu }
-                    Button {
-                        Haptics.select()
-                        withAnimation(.harbor()) { newestFirst.toggle() }
-                    } label: {
-                        Label(newestFirst ? "Newest" : "Oldest", systemImage: "arrow.up.arrow.down")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Color.inkMuted)
-                            .frame(minHeight: 44)
-                    }
-                }
-                .padding(.horizontal, Spacing.page)
-                ForEach(ordered) { chapter in
-                    MangaChapterRow(manga: current, chapter: chapter, inProgress: entry?.chapterId == chapter.id ? entry : nil) {
-                        open(chapter)
-                    }
-                }
+            MangaChapterList(manga: current, chapters: chapters, inProgress: entry, resumeId: resumeTarget?.chapter.id, open: open) {
+                if languages.count > 1 { languageMenu }
             }
+            .id(manga.id)
         }
     }
 
@@ -340,6 +426,9 @@ struct MangaChapterRow: View {
     let manga: MangaSummary
     let chapter: MangaChapter
     var inProgress: MangaProgressEntry?
+    var isNew = false
+    /// The whole list, for marking what comes before.
+    var all: [MangaChapter] = []
     var open: () -> Void
     private let store = MangaStore.shared
     private let downloads = MangaDownloads.shared
@@ -356,10 +445,16 @@ struct MangaChapterRow: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(chapter.label)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(read ? Color.inkSubtle : Color.ink)
-                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text(chapter.label)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(read ? Color.inkSubtle : Color.ink)
+                            .lineLimit(1)
+                        if isNew {
+                            Text("NEW").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.onAccent)
+                                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.accent, in: Capsule())
+                        }
+                    }
                     if let sub = chapter.subtitle {
                         Text(sub).font(.system(size: 13)).foregroundStyle(Color.inkMuted).lineLimit(1)
                     }
@@ -400,6 +495,12 @@ struct MangaChapterRow: View {
             } else if chapter.externalURL == nil {
                 Button { downloads.download([chapter], of: manga) } label: { Label("Download", systemImage: "arrow.down.circle") }
             }
+            if chapter.externalURL == nil, let tv = TVMangaLink.shared.tvName {
+                Button {
+                    let at = inProgress.flatMap { $0.completed != true ? $0 : nil }
+                    Task { await TVMangaLink.shared.read(manga, chapter: chapter, page: at.map { max(0, $0.page - 1) } ?? 0, pages: at?.totalPages) }
+                } label: { Label("Read on \(tv)", systemImage: "appletv") }
+            }
             if read {
                 // The server keeps its own read flag; only this device's mark can be cleared.
                 if !chapter.serverRead {
@@ -410,6 +511,19 @@ struct MangaChapterRow: View {
             } else {
                 Button { store.markRead(manga: manga, chapter: chapter, read: true) } label: {
                     Label("Mark as read", systemImage: "checkmark.circle")
+                }
+            }
+            if let i = all.firstIndex(where: { $0.id == chapter.id }) {
+                if i > 0, all[..<i].contains(where: { !store.isRead(manga.id, $0) }) {
+                    Button { store.markRead(upTo: chapter, in: all, of: manga) } label: {
+                        Label("Mark this and earlier as read", systemImage: "text.badge.checkmark")
+                    }
+                }
+                let next = all[i...].filter { !downloads.isSaved($0.id) && !downloads.isBusy($0.id) && $0.externalURL == nil }.prefix(10)
+                if next.count > 1 {
+                    Button { downloads.download(Array(next), of: manga) } label: {
+                        Label("Download \(next.count) from here", systemImage: "square.and.arrow.down.on.square")
+                    }
                 }
             }
         }

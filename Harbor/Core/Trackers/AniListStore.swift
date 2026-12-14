@@ -269,7 +269,7 @@ final class AniListStore {
 
     static let mediaFields = """
         id idMal title { romaji english native } synonyms coverImage { extraLarge large } bannerImage format status episodes chapters \
-        averageScore genres isAdult startDate { year } description(asHtml: false) nextAiringEpisode { episode airingAt } \
+        averageScore genres isAdult countryOfOrigin startDate { year } description(asHtml: false) nextAiringEpisode { episode airingAt } \
         externalLinks { site url type language }
         """
 
@@ -293,6 +293,7 @@ final class AniListStore {
         e.averageScore = m["averageScore"] as? Int
         e.genres = m["genres"] as? [String] ?? []
         e.malId = m["idMal"] as? Int
+        e.country = m["countryOfOrigin"] as? String
         e.nextEpisode = next?["episode"] as? Int
         e.nextAirsAt = (next?["airingAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
         if kind == .manga {
@@ -328,6 +329,14 @@ final class AniListStore {
         return await mediaId(t)
     }
 
+    /// The anime a title is, also when its id is from a catalogue of films and series. Those need the same name and year.
+    func anime(for meta: MetaItem) async -> Int? {
+        if AddonStore.isAnimeId(meta.id) { return await animeId(for: meta) }
+        guard meta.genres?.contains(where: { ["animation", "anime"].contains($0.lowercased()) }) == true, let year = meta.yearInt,
+              let hits = try? await search(meta.name, .anime) else { return nil }
+        return hits.first { $0.matches(title: meta.name) && abs(($0.year ?? 0) - year) <= 1 }?.id
+    }
+
     private func page(_ args: String, _ kind: AniListEntry.Kind, _ variables: [String: Any], _ types: String) async throws -> [AniListEntry] {
         let data = try await query("query (\(types)) { Page(perPage: 25) { media(type: \(kind.rawValue), \(args)) { \(Self.mediaFields) } } }", variables)
         return ((data["Page"] as? [String: Any])?["media"] as? [[String: Any]] ?? []).compactMap { Self.entry($0, kind) }
@@ -336,6 +345,135 @@ final class AniListStore {
 
     func search(_ text: String, _ kind: AniListEntry.Kind) async throws -> [AniListEntry] {
         try await page("search: $q, sort: SEARCH_MATCH", kind, ["q": text], "$q: String")
+    }
+
+    struct MangaPage {
+        var entries: [AniListEntry]
+        var hasMore: Bool
+        /// Names (as `AniListEntry.key`) of adult titles left out.
+        var hidden: Set<String> = []
+    }
+
+    /// One page of every manga AniList has, through a filter or matching a search.
+    func mangaPage(_ filter: MangaFilter? = nil, search: String? = nil, page: Int) async throws -> MangaPage {
+        var args = ["type: MANGA", "format_not: NOVEL"], types = ["$page: Int"]
+        var v: [String: Any] = ["page": page]
+        if let search { args += ["search: $q", "sort: SEARCH_MATCH"]; types.append("$q: String"); v["q"] = search }
+        if let filter {
+            args += ["sort: $sort", "isAdult: false"]; types.append("$sort: [MediaSort]"); v["sort"] = [filter.sort]
+            // Titles with all of the genres.
+            if !filter.genres.isEmpty { args.append("genre_in: $genres"); types.append("$genres: [String]"); v["genres"] = filter.genres }
+            if let s = filter.status { args.append("status: $status"); types.append("$status: MediaStatus"); v["status"] = s }
+            if filter.minScore > 0 { args.append("averageScore_greater: $score"); types.append("$score: Int"); v["score"] = filter.minScore - 1 }
+            if filter.sort == "START_DATE_DESC" {
+                args.append("startDate_lesser: $now"); types.append("$now: FuzzyDateInt")
+                let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
+                let y = c.year ?? 2026, m = c.month ?? 1, d = c.day ?? 1
+                v["now"] = y * 10_000 + m * 100 + d + 1
+            }
+            if let c = filter.country { args.append("countryOfOrigin: $country"); types.append("$country: CountryCode"); v["country"] = c }
+            if filter.recent {
+                args.append("startDate_greater: $since"); types.append("$since: FuzzyDateInt")
+                v["since"] = (Calendar(identifier: .gregorian).component(.year, from: Date()) - 1) * 10_000 + 600
+            }
+        }
+        let data = try await query("query (\(types.joined(separator: ", "))) { Page(page: $page, perPage: 48) { pageInfo { hasNextPage } media(\(args.joined(separator: ", "))) { \(Self.mediaFields) } } }", v)
+        let body = data["Page"] as? [String: Any]
+        let media = body?["media"] as? [[String: Any]] ?? []
+        var hidden = Set<String>()
+        if !ParentalStore.shared.allowsAdult {
+            for m in media where m["isAdult"] as? Bool == true {
+                let names = (m["title"] as? [String: Any] ?? [:]).values.compactMap { $0 as? String } + (m["synonyms"] as? [String] ?? [])
+                hidden.formUnion(names.map(AniListEntry.key))
+            }
+        }
+        return MangaPage(entries: media.compactMap { Self.entry($0, .manga) }, hasMore: (body?["pageInfo"] as? [String: Any])?["hasNextPage"] as? Bool ?? false, hidden: hidden)
+    }
+
+    // MARK: Around a title
+
+    /// Enough of a title for its card; its page asks for the rest.
+    private static let cardFields = """
+        id idMal type title { romaji english native } coverImage { extraLarge large } format status episodes chapters averageScore genres isAdult \
+        countryOfOrigin startDate { year }
+        """
+
+    /// Related titles, the anime made from it, characters, and what its readers also liked.
+    func extras(_ id: Int) async throws -> MangaExtras {
+        let key = "manga-extras-\(id)" + (ParentalStore.shared.allowsAdult ? "-all" : "")
+        if let hit = AnimeDiskCache.load(MangaExtras.self, key, maxAge: 5 * 86_400) { return hit }
+        let data = try await query("""
+            query ($id: Int) { Media(id: $id, type: MANGA) {
+              rankings { rank type allTime } tags { name rank isMediaSpoiler isAdult }
+              relations { edges { relationType(version: 2) node { \(Self.cardFields) } } }
+              recommendations(sort: RATING_DESC, perPage: 16) { nodes { mediaRecommendation { \(Self.cardFields) } } }
+              characters(sort: [ROLE, RELEVANCE], perPage: 18) { edges { role node { id name { full } image { large } siteUrl } } }
+              staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }
+            } }
+            """, ["id": id])
+        guard let m = data["Media"] as? [String: Any] else { throw TrackerError.http(404, "") }
+        var x = MangaExtras()
+        for e in (m["relations"] as? [String: Any])?["edges"] as? [[String: Any]] ?? [] {
+            guard let node = e["node"] as? [String: Any], let how = e["relationType"] as? String else { continue }
+            let kind: AniListEntry.Kind = node["type"] as? String == "ANIME" ? .anime : .manga
+            guard node["format"] as? String != "NOVEL", node["format"] as? String != "MUSIC", how != "CHARACTER", let entry = Self.entry(node, kind) else { continue }
+            x.relations.append(.init(how: how, entry: entry))
+        }
+        x.recommendations = ((m["recommendations"] as? [String: Any])?["nodes"] as? [[String: Any]] ?? [])
+            .compactMap { ($0["mediaRecommendation"] as? [String: Any]).flatMap { $0["type"] as? String == "MANGA" ? Self.entry($0, .manga) : nil } }
+        x.characters = ((m["characters"] as? [String: Any])?["edges"] as? [[String: Any]] ?? []).compactMap { e in
+            guard let n = e["node"] as? [String: Any], let id = n["id"] as? Int, let name = (n["name"] as? [String: Any])?["full"] as? String else { return nil }
+            return .init(id: id, name: name, role: (e["role"] as? String)?.capitalized ?? "", image: (n["image"] as? [String: Any])?["large"] as? String, url: n["siteUrl"] as? String)
+        }
+        x.authors = ((m["staff"] as? [String: Any])?["edges"] as? [[String: Any]] ?? []).compactMap { e in
+            guard let role = e["role"] as? String, role.contains("Story") || role.contains("Art") || role.contains("Original Creator"), !role.contains("Assistant") else { return nil }
+            return ((e["node"] as? [String: Any])?["name"] as? [String: Any])?["full"] as? String
+        }
+        x.tags = (m["tags"] as? [[String: Any]] ?? []).filter { $0["isMediaSpoiler"] as? Bool != true && $0["isAdult"] as? Bool != true && ($0["rank"] as? Int ?? 0) >= 60 }
+            .compactMap { $0["name"] as? String }.prefix(8).map { $0 }
+        let ranks = (m["rankings"] as? [[String: Any]] ?? []).filter { $0["allTime"] as? Bool == true }
+        x.ratedRank = ranks.first { $0["type"] as? String == "RATED" }?["rank"] as? Int
+        x.popularRank = ranks.first { $0["type"] as? String == "POPULAR" }?["rank"] as? Int
+        AnimeDiskCache.save(x, key)
+        return x
+    }
+
+    /// What readers of these titles also liked, the most often named first.
+    func recommended(from ids: [Int], leaving out: Set<Int>) async throws -> [AniListEntry] {
+        let data = try await query("""
+            query ($ids: [Int]) { Page(perPage: 12) { media(id_in: $ids, type: MANGA) {
+              recommendations(sort: RATING_DESC, perPage: 14) { nodes { rating mediaRecommendation { \(Self.cardFields) } } }
+            } } }
+            """, ["ids": ids])
+        var found: [Int: (entry: AniListEntry, votes: Double)] = [:]
+        for m in (data["Page"] as? [String: Any])?["media"] as? [[String: Any]] ?? [] {
+            for (i, n) in ((m["recommendations"] as? [String: Any])?["nodes"] as? [[String: Any]] ?? []).enumerated() {
+                guard let node = n["mediaRecommendation"] as? [String: Any], node["type"] as? String == "MANGA", node["format"] as? String != "NOVEL",
+                      let e = Self.entry(node, .manga), !out.contains(e.id) else { continue }
+                // A title several of them lead to counts for more than one with many votes from a single title.
+                found[e.id] = (e, (found[e.id]?.votes ?? 0) + 1 / Double(i + 3) + 0.2)
+            }
+        }
+        return found.values.sorted { ($0.votes, $0.entry.averageScore ?? 0) > ($1.votes, $1.entry.averageScore ?? 0) }.map(\.entry)
+    }
+
+    /// The manga an anime was made from.
+    func mangaSource(ofAnime id: Int) async throws -> AniListEntry? {
+        let data = try await query("query ($id: Int) { Media(id: $id, type: ANIME) { relations { edges { relationType(version: 2) node { \(Self.cardFields) } } } } }", ["id": id])
+        let edges = ((data["Media"] as? [String: Any])?["relations"] as? [String: Any])?["edges"] as? [[String: Any]] ?? []
+        let books = edges.compactMap { e -> (String, AniListEntry)? in
+            guard let node = e["node"] as? [String: Any], node["type"] as? String == "MANGA", node["format"] as? String != "NOVEL",
+                  let how = e["relationType"] as? String, let entry = Self.entry(node, .manga) else { return nil }
+            return (how, entry)
+        }
+        return (books.first { $0.0 == "SOURCE" } ?? books.first { $0.0 == "ADAPTATION" })?.1
+    }
+
+    /// Where titles come from, which says how they are laid out.
+    func countries(of ids: [Int]) async throws -> [Int: String] {
+        let data = try await query("query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: MANGA) { id countryOfOrigin } } }", ["ids": ids])
+        let media = (data["Page"] as? [String: Any])?["media"] as? [[String: Any]] ?? []
+        return media.reduce(into: [:]) { out, m in if let id = m["id"] as? Int, let c = m["countryOfOrigin"] as? String { out[id] = c } }
     }
 
     /// `country` narrows manga to one origin: "JP", "KR" (manhwa) or "CN" (manhua).

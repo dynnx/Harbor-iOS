@@ -9,6 +9,14 @@ struct SearchView: View {
     private var showsLanding: Bool { trimmed.count < SearchModel.minimumLength }
 
     var body: some View {
+        if OfflineMode.shared.isOn {
+            NeedsConnectionView(title: "Search needs a connection").harborBackground().navigationTitle("Search")
+        } else {
+            online
+        }
+    }
+
+    private var online: some View {
         ScrollView {
             VStack(spacing: 0) {
                 if showsLanding {
@@ -19,7 +27,7 @@ struct SearchView: View {
                     }
                 } else {
                     results
-                    if !ParentalStore.shared.hidesAnime { MangaSearchRail(query: trimmed).padding(.top, Spacing.section) }
+                    if !ParentalStore.shared.hidesAnime { MangaResultsRail(query: trimmed).padding(.top, Spacing.section) }
                 }
             }
             .padding(.top, 8)

@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import UIKit
 
 // Offline downloads: direct HTTP(S) video files fetched by a background URLSession, so they keep
 // going while Harbor is suspended and are picked back up after a relaunch.
@@ -24,6 +25,10 @@ struct DownloadItem: Codable, Identifiable, Hashable {
     var addedAt = Date()
     var completedAt: Date?
     var subtitles: [SubtitleTrack] = []
+    /// Subtitle address → its file in the downloads folder.
+    var subtitleFiles: [String: String]?
+    /// The poster's file in the downloads folder.
+    var posterFile: String?
 
     var fraction: Double {
         if state == .completed { return 1 }
@@ -100,10 +105,20 @@ final class DownloadStore {
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
     @ObservationIgnored private var lastSave = Date.distantPast
     @ObservationIgnored private let monitor = NWPathMonitor()
+    @ObservationIgnored private var savingExtras: Set<String> = []
+
+    /// Episodes of a season waiting for a stream to be found, by video id.
+    private(set) var preparing: Set<String> = []
+    @ObservationIgnored private var plan: [Planned] = []
+    @ObservationIgnored private var isPlanning = false
+    /// What went wrong while finding streams for a season.
+    var planProblem: String?
 
     private init() {
         wifiOnly = UserDefaults.standard.object(forKey: Self.wifiOnlyKey) as? Bool ?? true
         items = Storage.load([DownloadItem].self, from: Self.manifestName) ?? []
+        plan = Storage.load([Planned].self, from: Self.planName) ?? []
+        preparing = Set(plan.map(\.video.id))
 
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
         config.sessionSendsLaunchEvents = true
@@ -169,6 +184,24 @@ final class DownloadStore {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    func item(for route: StreamRoute) -> DownloadItem? {
+        item(metaId: route.meta.id, videoId: PlaybackBuilder.mediaRef(meta: route.meta, video: route.video).videoId)
+    }
+
+    /// The finished download of a title, when its file is really there.
+    func saved(for route: StreamRoute) -> DownloadItem? {
+        item(for: route).flatMap { fileURL(for: $0) == nil ? nil : $0 }
+    }
+
+    /// The poster kept with the file, else its address.
+    func poster(for item: DownloadItem) -> URL? {
+        if let file = item.posterFile {
+            let url = Self.directory.appendingPathComponent(file)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return item.media.poster.flatMap(URL.init(string:))
+    }
+
     // MARK: Eligibility
 
     /// Direct files only: no HLS/DASH playlists, no YouTube, and torrents only through a debrid link.
@@ -227,7 +260,145 @@ final class DownloadStore {
         items.append(item)
         start(item, resumeData: nil)
         save()
+        Task { await saveExtras(item.id) }
         return item
+    }
+
+    // MARK: Whole seasons
+
+    /// An episode still without a stream, kept on disk so a season goes on after Harbor was closed.
+    private struct Planned: Codable {
+        var meta: MetaItem
+        var video: Video
+        var resolution: Int
+    }
+    private static let planName = "download-plan.json"
+
+    /// Finds a stream near the wanted quality for each episode, one after another, and downloads it.
+    func enqueue(_ videos: [Video], of meta: MetaItem, resolution: Resolution) {
+        let wanted = videos.filter { v in
+            !preparing.contains(v.id) && item(metaId: meta.id, videoId: v.id).map { $0.state == .failed } ?? true
+        }
+        guard !wanted.isEmpty else { return }
+        planProblem = nil
+        plan += wanted.map { Planned(meta: meta, video: $0, resolution: resolution.rawValue) }
+        savePlan()
+        workThroughPlan()
+    }
+
+    func stopPreparing() {
+        plan = []
+        savePlan()
+    }
+
+    private func savePlan() {
+        preparing = Set(plan.map(\.video.id))
+        if plan.isEmpty { Storage.remove(Self.planName) } else { Storage.save(plan, to: Self.planName) }
+    }
+
+    /// Goes on where it stopped; called again whenever there is a connection.
+    func workThroughPlan() {
+        guard !isPlanning, !plan.isEmpty else { return }
+        isPlanning = true
+        // A little longer after the app is left, to get through the season.
+        var time = UIBackgroundTaskIdentifier.invalid
+        func release() {
+            if time != .invalid { UIApplication.shared.endBackgroundTask(time) }
+            time = .invalid
+        }
+        time = UIApplication.shared.beginBackgroundTask(withName: "Finding streams") { release() }
+        Task {
+            var missed: [String] = []
+            defer {
+                isPlanning = false
+                release()
+                if !missed.isEmpty { planProblem = "Nothing to download was found for " + missed.joined(separator: ", ") + "." }
+            }
+            while let next = plan.first, OfflineMode.shared.allowsFetching {
+                let ranked = await PlaybackBuilder.loadRanked(meta: next.meta, video: next.video)
+                // The connection went while asking, so an empty answer says nothing.
+                guard OfflineMode.shared.allowsFetching else { return }
+                // Cancelled while the addons were answering.
+                guard plan.first?.video.id == next.video.id else { continue }
+                let name = next.video.episodeTag ?? next.video.displayTitle
+                let near = Resolution(rawValue: next.resolution) ?? .p1080
+                if let pick = DownloadChoice.pick(from: ranked.all, near: near, minutes: DownloadChoice.minutes(next.meta, next.video)) {
+                    do {
+                        try await enqueue(meta: next.meta, video: next.video, stream: pick.stream, quality: pick.headline, sizeHint: pick.parsed.size)
+                    } catch DownloadError.noSpace(let needed, let free) {
+                        planProblem = DownloadError.noSpace(needed: needed, free: free).localizedDescription
+                        stopPreparing()
+                        return
+                    } catch DownloadError.alreadyThere {
+                    } catch { missed.append(name) }
+                } else { missed.append(name) }
+                plan.removeAll { $0.video.id == next.video.id }
+                savePlan()
+            }
+        }
+    }
+
+    // MARK: What goes with a file
+
+    /// Keeps the poster and the likeliest subtitles next to the video, since neither is reachable offline.
+    private func saveExtras(_ id: String) async {
+        guard savingExtras.insert(id).inserted else { return }
+        defer { savingExtras.remove(id) }
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        if item.posterFile == nil, let url = item.media.poster.flatMap(URL.init(string:)), let data = await Self.fetch(url) {
+            let name = "\(id)-poster"
+            if index(id) != nil, (try? data.write(to: Self.directory.appendingPathComponent(name), options: .atomic)) != nil, let i = index(id) {
+                items[i].posterFile = name
+            }
+        }
+        guard item.subtitleFiles == nil else { save(); return }
+        var tracks = item.subtitles
+        if tracks.isEmpty {
+            tracks = Array(await AddonStore.shared.subtitles(type: item.media.type, id: item.media.videoId).prefix(60))
+            if let i = index(id) { items[i].subtitles = tracks }
+        }
+        var files: [String: String] = [:], reached = tracks.isEmpty
+        for track in Self.worthKeeping(tracks) {
+            guard index(id) != nil else { break }
+            guard let url = URL(string: track.url), let data = await Self.fetch(url) else { continue }
+            reached = true
+            // Archives are for the addon's site, not for a player.
+            guard data.count < 8 << 20, !data.starts(with: [0x50, 0x4B]), !data.starts(with: [0x1F, 0x8B]) else { continue }
+            let head = String(decoding: data.prefix(400), as: UTF8.self)
+            let ext = head.contains("WEBVTT") ? "vtt" : head.contains("[Script Info]") ? "ass" : "srt"
+            let name = "\(id)-sub\(files.count).\(ext)"
+            if (try? data.write(to: Self.directory.appendingPathComponent(name), options: .atomic)) != nil { files[track.url] = name }
+        }
+        if let i = index(id) {
+            // None reached means no connection: another try comes with the next launch.
+            if reached { items[i].subtitleFiles = files }
+            save()
+        } else {
+            for name in files.values + ["\(id)-poster"] { try? FileManager.default.removeItem(at: Self.directory.appendingPathComponent(name)) }
+        }
+    }
+
+    /// Downloads made without a connection to spare, or before Harbor kept these.
+    func saveMissingExtras() async {
+        guard !OfflineMode.shared.isOn else { return }
+        for item in items where item.state != .failed && (item.subtitleFiles == nil || item.posterFile == nil && item.media.poster != nil) { await saveExtras(item.id) }
+    }
+
+    /// Three files for each language the user is likely to want.
+    private static func worthKeeping(_ tracks: [SubtitleTrack]) -> [SubtitleTrack] {
+        let s = AppSettings.shared
+        var langs: [String] = []
+        for code in [s.subtitleLanguage] + s.preferredLanguages + Locale.preferredLanguages + ["en"] where !code.isEmpty {
+            let two = LanguageNames.twoLetter(String(code.prefix { $0 != "-" }))
+            if !langs.contains(two) { langs.append(two) }
+        }
+        return langs.prefix(5).flatMap { lang in tracks.filter { LanguageNames.twoLetter($0.lang) == lang }.prefix(3) }
+    }
+
+    nonisolated private static func fetch(_ url: URL) async -> Data? {
+        guard let (data, response) = try? await HTTP.session.data(from: url), !data.isEmpty,
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
+        return data
     }
 
     private func start(_ item: DownloadItem, resumeData: Data?) {
@@ -280,11 +451,15 @@ final class DownloadStore {
         if !item.fileName.isEmpty {
             try? FileManager.default.removeItem(at: Self.directory.appendingPathComponent(item.fileName))
         }
+        for file in Array((item.subtitleFiles ?? [:]).values) + [item.posterFile].compactMap({ $0 }) {
+            try? FileManager.default.removeItem(at: Self.directory.appendingPathComponent(file))
+        }
         try? FileManager.default.removeItem(at: Self.resumeURL(id))
         save()
     }
 
     func deleteAll() {
+        stopPreparing()
         for id in items.map(\.id) { delete(id) }
     }
 
@@ -297,7 +472,16 @@ final class DownloadStore {
         req.subtitle = item.media.isEpisode ? item.displayTitle : item.year
         req.artwork = (item.media.background ?? item.media.poster).flatMap(URL.init(string:))
         req.media = item.media
-        req.externalSubtitles = item.subtitles
+        if OfflineMode.shared.isOn { req.artwork = poster(for: item) }
+        // Saved ones first; the rest only while they can be fetched.
+        let files = item.subtitleFiles ?? [:]
+        req.externalSubtitles = item.subtitles.compactMap { track in
+            guard let name = files[track.url] else { return nil }
+            var local = track
+            local.url = Self.directory.appendingPathComponent(name).absoluteString
+            return local
+        }
+        if !OfflineMode.shared.isOn { req.externalSubtitles += item.subtitles.filter { files[$0.url] == nil } }
         if AppSettings.shared.resumePlayback {
             req.resumeAt = LibraryStore.shared.resumePoint(metaId: item.media.metaId, videoId: item.media.videoId)?.position
         }

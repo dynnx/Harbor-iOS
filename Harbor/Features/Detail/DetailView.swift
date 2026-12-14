@@ -82,6 +82,8 @@ struct DetailView: View {
     @State private var autoStream: StreamRoute?
     @State private var didAutoPlay = false
     @State private var editsAniList = false
+    /// The manga an anime was made from.
+    @State private var source: AniListEntry?
     private let autoPlayVideoId: String?
     private let autoPlay: Bool
     @Environment(AppRouter.self) private var router
@@ -154,6 +156,8 @@ struct DetailView: View {
             await model.load()
             if season == nil { season = model.nextUp(library: library)?.season ?? meta.seasons.first }
             startAutoPlayIfNeeded(library)
+            guard source == nil, !ParentalStore.shared.hidesAnime, let id = await AniListStore.shared.anime(for: meta) else { return }
+            source = try? await AniListStore.shared.mangaSource(ofAnime: id)
         }
     }
 
@@ -165,10 +169,16 @@ struct DetailView: View {
         if meta.isSeries || !meta.seasons.isEmpty {
             let video = autoPlayVideoId.flatMap { id in meta.videos?.first { $0.id == id } } ?? model.nextUp(library: library)
             guard let video else { return }
-            autoStream = StreamRoute(meta: meta, video: video, autoPlay: true)
+            start(StreamRoute(meta: meta, video: video, autoPlay: true))
         } else {
-            autoStream = StreamRoute(meta: meta, video: nil, autoPlay: true)
+            start(StreamRoute(meta: meta, video: nil, autoPlay: true))
         }
+    }
+
+    private func start(_ route: StreamRoute) {
+        if TVRemoteCasting.shared.tv != nil { TVRemoteCasting.shared.play(route) }
+        else if let item = DownloadStore.shared.saved(for: route) { OfflinePlay.start(item) }
+        else { autoStream = route }
     }
 
     // MARK: Header
@@ -278,9 +288,9 @@ struct DetailView: View {
 
         VStack(spacing: 12) {
             if !(isEpisodic && nextUp == nil) && !(model.isLoading && meta.type != "movie" && meta.videos == nil) {
-                NavigationLink(value: StreamRoute(meta: meta, video: isEpisodic || meta.isSeries ? nextUp : nil, autoPlay: true)) {
+                TVPlayLink(route: StreamRoute(meta: meta, video: isEpisodic || meta.isSeries ? nextUp : nil, autoPlay: true)) {
                     HStack(spacing: 9) {
-                        Image(systemName: "play.fill")
+                        Image(systemName: TVRemoteCasting.shared.tv.map { $0.symbol + ".fill" } ?? "play.fill")
                         Text(playTitle(nextUp: nextUp, resume: resume))
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
@@ -297,6 +307,23 @@ struct DetailView: View {
                     }
                 }
                 .buttonStyle(.pressScale)
+                DownloadButton(route: StreamRoute(meta: meta, video: isEpisodic || meta.isSeries ? nextUp : nil)) { status in
+                    HStack(spacing: 8) {
+                        Image(systemName: status.symbol).foregroundStyle(status.item == nil ? Color.ink : Color.accent)
+                            .contentTransition(.symbolEffect(.replace))
+                        Text([status.title, status.item == nil ? nextUp?.episodeTag : nil].compactMap { $0 }.joined(separator: " "))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.ink)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(Color.elevated, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+                }
+                .buttonStyle(.pressScale)
+                if let problem = DownloadStore.shared.planProblem {
+                    Text(problem).font(.footnote).foregroundStyle(Color.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
+                }
             } else if model.isLoading {
                 Skeleton().frame(height: 54)
             }
@@ -329,8 +356,17 @@ struct DetailView: View {
                         }
                     }
                 }
-                if TVRemoteStore.shared.target != nil, !isEpisodic || nextUp != nil {
-                    ActionTile(symbol: "appletv", title: "Apple TV", active: false) { playOnTV(isEpisodic || meta.isSeries ? nextUp : nil) }
+                if TVRemoteCasting.shared.tv != nil, !isEpisodic || nextUp != nil {
+                    // The big button plays on the TV; this one still plays here.
+                    NavigationLink(value: StreamRoute(meta: meta, video: isEpisodic || meta.isSeries ? nextUp : nil, autoPlay: true)) {
+                        ActionTileLabel(symbol: "iphone", title: "Play here", active: false)
+                    }
+                    .buttonStyle(.pressScale)
+                } else if let tv = TVRemoteStore.shared.target, !isEpisodic || nextUp != nil {
+                    ActionTile(symbol: tv.symbol, title: tv.brand, active: false) { playOnTV(isEpisodic || meta.isSeries ? nextUp : nil) }
+                }
+                if let source {
+                    NavigationLink(value: AniListMangaRoute(entry: source)) { ActionTileLabel(symbol: "book.pages", title: "Read manga", active: false) }.buttonStyle(.pressScale)
                 }
                 if let t = trailers.first, let url = URL(string: "https://www.youtube.com/watch?v=\(t.ytId)") {
                     ActionTile(symbol: "play.rectangle", title: "Trailer", active: false) { openURL(url) }
@@ -529,20 +565,30 @@ struct ActionTile: View {
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .medium))
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(active ? Color.accent : Color.ink)
-                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.inkMuted).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 58)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+        Button(action: action) { ActionTileLabel(symbol: symbol, title: title, active: active) }.buttonStyle(.pressScale)
+    }
+}
+
+/// An action tile's look, for links and menus.
+struct ActionTileLabel: View {
+    let symbol: String
+    let title: String
+    var active: Bool
+    var working = false
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.pulse, isActive: working)
+                .foregroundStyle(active ? Color.accent : Color.ink)
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.inkMuted).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .buttonStyle(.pressScale)
+        .frame(maxWidth: .infinity)
+        .frame(height: 58)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
     }
 }
 
@@ -558,7 +604,7 @@ struct EpisodeRow: View {
         let fraction = library.fraction(metaId: meta.id, videoId: video.id)
         let aired = video.hasAired
 
-        NavigationLink(value: StreamRoute(meta: meta, video: video, autoPlay: true)) {
+        TVPlayLink(route: StreamRoute(meta: meta, video: video, autoPlay: true)) {
             HStack(alignment: .top, spacing: 12) {
                 Color.elevated
                     .overlay {
@@ -595,6 +641,7 @@ struct EpisodeRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
+                if aired { Color.clear.frame(width: 30, height: 1) }   // the download button's place
             }
             .padding(8)
             .background(Color.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
@@ -608,7 +655,7 @@ struct EpisodeRow: View {
                 Button {
                     router.sheet = .tvRemote
                     TVRemoteStore.shared.play(meta: meta, video: video)
-                } label: { Label("Play on \(tv.name)", systemImage: "appletv") }
+                } label: { Label("Play on \(tv.name)", systemImage: tv.symbol) }
             }
             Button {
                 library.setWatched(!watched, meta: meta, videoIds: [video.id])
@@ -623,5 +670,17 @@ struct EpisodeRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(video.episodeTag ?? ""), \(video.displayTitle)\(watched ? ", watched" : "")\(aired ? "" : ", not aired yet")")
         .accessibilityAddTraits(.isButton)
+        // Beside the row rather than in it: a button inside a link would open both.
+        .overlay(alignment: .trailing) {
+            if aired {
+                DownloadButton(route: StreamRoute(meta: meta, video: video)) { status in
+                    Image(systemName: status.symbol)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(status.item == nil ? Color.inkMuted : status.item?.state == .failed ? Color.danger : Color.accent)
+                        .frame(width: 44, height: 60).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }

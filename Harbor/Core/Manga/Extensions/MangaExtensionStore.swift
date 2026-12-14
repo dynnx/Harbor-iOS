@@ -183,7 +183,8 @@ final class MangaExtensionStore {
     func isInstalled(_ id: String) -> Bool { installed.contains { $0.id == id } }
 
     /// Downloads the extension's current code, checks that it runs, and adds it or replaces the older copy.
-    func install(_ listed: MangaExtensionManifest) async throws {
+    /// `makeActive` browses a newly added source straight away.
+    func install(_ listed: MangaExtensionManifest, makeActive: Bool = true) async throws {
         var m = listed
         if let uri = listed.manifestURI?.nilIfEmpty, let data = try? await Self.download(uri),
            let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let fresh = Self.manifest(o), fresh.id == listed.id {
@@ -205,7 +206,7 @@ final class MangaExtensionStore {
         _ = try await Self.script(next)     // throws when the code can't run here
         if let i = installed.firstIndex(where: { $0.id == m.id }) { installed[i] = next } else { installed.append(next) }
         changed(m.id)
-        if old == nil, !next.needsSetup { MangaStore.shared.activeServerId = next.serverId }
+        if old == nil, makeActive, !next.needsSetup { MangaStore.shared.activeServerId = next.serverId }
     }
 
     /// Settings are written into the code's `{{name}}` placeholders, as Seanime does, and offered to `$getUserPreference`.

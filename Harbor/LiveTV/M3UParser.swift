@@ -104,7 +104,7 @@ enum M3UParser {
                 name: name,
                 tvgID: tvgID,
                 logo: entry.attrs["tvg-logo"]?.m3uTrimmedOrNil ?? entry.attrs["logo"]?.m3uTrimmedOrNil,
-                group: entry.attrs["group-title"]?.m3uTrimmedOrNil ?? entry.attrs["group"]?.m3uTrimmedOrNil ?? stickyGroup,
+                group: M3UParser.firstGroup(entry.attrs["group-title"]?.m3uTrimmedOrNil ?? entry.attrs["group"]?.m3uTrimmedOrNil ?? stickyGroup),
                 url: resolve(url),
                 number: entry.attrs["tvg-chno"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) },
                 userAgent: entry.attrs["vlcopt-user-agent"] ?? entry.attrs["http-user-agent"]?.m3uTrimmedOrNil
@@ -140,6 +140,12 @@ enum M3UParser {
                 }
             }
         }
+    }
+
+    /// "Auto;Outdoor;Sports" puts a channel in several groups; the first is the one it is filed under.
+    private static func firstGroup(_ value: String?) -> String? {
+        guard let value, let cut = value.firstIndex(of: ";") else { return value }
+        return String(value[..<cut]).m3uTrimmedOrNil
     }
 
     // `catchup` usually names a type ("shift", "default"); only a URL or query template is a usable source.

@@ -4,12 +4,13 @@ import SwiftUI
 struct DownloadsView: View {
     private var store: DownloadStore { DownloadStore.shared }
     @State private var alert: String?
+    private var hasManga: Bool { !ParentalStore.shared.hidesAnime && (!MangaDownloads.shared.saved.isEmpty || MangaDownloads.shared.waiting > 0) }
 
     var body: some View {
         Group {
-            if store.items.isEmpty {
+            if store.items.isEmpty, !hasManga {
                 EmptyStateView(symbol: "arrow.down.circle", title: "No downloads yet",
-                               message: "Touch and hold a stream in the stream list and choose Download to keep it on this device for offline viewing.")
+                               message: "Tap Download on a movie, an episode or a manga to keep it on this device and watch or read it offline.")
             } else {
                 list
             }
@@ -29,6 +30,17 @@ struct DownloadsView: View {
                     StatusLine(kind: .info, text: "Waiting for Wi-Fi. Downloads continue on their own once you're connected.")
                 }
                 .listRowBackground(Color.clear)
+            }
+            if let problem = store.planProblem {
+                Section { StatusLine(kind: .info, text: problem) }.listRowBackground(Color.clear)
+            }
+            if hasManga {
+                Section {
+                    NavigationLink { MangaDownloadsView() } label: {
+                        LabeledContent { Text(MangaDownloads.shared.totalBytes.byteString) } label: { Label("Manga chapters", systemImage: "book.pages") }
+                    }
+                }
+                .listRowBackground(Color.surface)
             }
             ForEach(store.groups) { group in
                 Section {
@@ -101,7 +113,7 @@ private struct DownloadRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                RemoteImage(item.media.poster, maxPoints: 120) {
+                RemoteImage(url: DownloadStore.shared.poster(for: item), maxPoints: 120) {
                     ZStack {
                         Color.elevated
                         Image(systemName: item.media.isEpisode ? "tv" : "film")
@@ -177,10 +189,14 @@ private struct DownloadRow: View {
 /// Settings rows for downloads. Drop it into a `Form`.
 struct DownloadsSettingsSection: View {
     @Bindable private var store = DownloadStore.shared
+    @Bindable private var offline = OfflineMode.shared
     @State private var confirmDeleteAll = false
 
     var body: some View {
         Section {
+            SettingToggle(title: "Offline mode",
+                          detail: "Shows only what's saved on this device. It comes on by itself without a connection.",
+                          isOn: $offline.isForced)
             NavigationLink {
                 DownloadsView()
             } label: {
@@ -198,20 +214,20 @@ struct DownloadsSettingsSection: View {
             } label: {
                 SettingLabel(title: "Storage used", detail: "\(store.freeSpace.byteString) free on this device")
             }
-            Button("Delete all downloads", role: .destructive) { confirmDeleteAll = true }
+            Button("Delete all movies and episodes", role: .destructive) { confirmDeleteAll = true }
                 .disabled(store.items.isEmpty)
-                .confirmationDialog("Delete all downloads?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+                .confirmationDialog("Delete all movies and episodes?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                     Button("Delete all", role: .destructive) {
                         Haptics.tap()
                         withAnimation(.harbor()) { store.deleteAll() }
                     }
                 } message: {
-                    Text("Every downloaded file is removed from this device and running downloads are cancelled.")
+                    Text("Every saved movie and episode is removed from this device and running downloads are cancelled. Manga chapters stay.")
                 }
         } header: {
             Text("Downloads")
         } footer: {
-            Text("Touch and hold a stream to download it. Only direct video files can be saved, such as debrid links. Downloads carry on while Harbor is in the background.")
+            Text("Tap Download on a movie, an episode or a manga. Only direct video files can be saved, such as debrid links. Downloads carry on while Harbor is in the background.")
         }
         .listRowBackground(Color.surface)
     }

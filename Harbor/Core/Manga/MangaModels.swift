@@ -148,6 +148,21 @@ struct MangaReaderPrefs: Codable, Hashable {
     var language: String = "en"
     /// Smaller, recompressed pages from MangaDex.
     var dataSaver: Bool = false
+    /// Webtoons scroll and manga turns pages; `mode` is for when this is off.
+    var autoLayout: Bool = true
+    /// How much darker and warmer than the screen's own setting pages are shown, 0 to 1.
+    var dim: Double = 0
+    var warmth: Double = 0
+    var pageGap: Bool = false
+    var cropMargins: Bool = false
+    /// Turning the phone sideways turns the reader, and shows facing pages together.
+    var rotates: Bool = true
+    var spreads: Bool = true
+    /// Points per second.
+    var scrollSpeed: Double = 60
+    /// Unread chapters kept on the device ahead of the one being read.
+    var keepSaved: Int = 0
+    var deleteRead: Bool = false
 
     static let languages = ["en", "es", "es-la", "fr", "pt-br", "pt", "de", "it", "id", "vi", "tr", "pl", "ru", "uk", "ar", "th", "ja", "ko", "zh", "zh-hk"]
 
@@ -161,6 +176,16 @@ struct MangaReaderPrefs: Codable, Hashable {
         keepAwake = (try? c.decode(Bool.self, forKey: .keepAwake)) ?? true
         language = (try? c.decode(String.self, forKey: .language)) ?? "en"
         dataSaver = (try? c.decode(Bool.self, forKey: .dataSaver)) ?? false
+        autoLayout = (try? c.decode(Bool.self, forKey: .autoLayout)) ?? true
+        dim = (try? c.decode(Double.self, forKey: .dim)) ?? 0
+        warmth = (try? c.decode(Double.self, forKey: .warmth)) ?? 0
+        pageGap = (try? c.decode(Bool.self, forKey: .pageGap)) ?? false
+        cropMargins = (try? c.decode(Bool.self, forKey: .cropMargins)) ?? false
+        rotates = (try? c.decode(Bool.self, forKey: .rotates)) ?? true
+        spreads = (try? c.decode(Bool.self, forKey: .spreads)) ?? true
+        scrollSpeed = (try? c.decode(Double.self, forKey: .scrollSpeed)) ?? 60
+        keepSaved = (try? c.decode(Int.self, forKey: .keepSaved)) ?? 0
+        deleteRead = (try? c.decode(Bool.self, forKey: .deleteRead)) ?? false
     }
 }
 

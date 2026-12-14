@@ -196,6 +196,12 @@ struct LiveTVView: View {
     /// Error banners and "updating" lines shared by list and grid.
     @ViewBuilder
     private var statusRows: some View {
+        if !isSearching, LiveSuggestions.shared.shouldAsk {
+            LiveSuggestionsCard { showPlaylists = true }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 10, leading: Spacing.page, bottom: 6, trailing: Spacing.page))
+        }
         ForEach(store.failedPlaylists, id: \.playlist.id) { item in
             LiveTVErrorBanner(title: "Couldn't update \u{201C}\(item.playlist.name)\u{201D}", error: item.error,
                               isRetrying: store.loadingPlaylists.contains(item.playlist.id)) {
@@ -343,6 +349,7 @@ struct LiveTVView: View {
 /// Shown until the first playlist is added.
 struct LiveTVEmptyState: View {
     let add: () -> Void
+    private let suggestions = LiveSuggestions.shared
 
     @ScaledMetric(relativeTo: .largeTitle) private var headline: CGFloat = 34
 
@@ -357,6 +364,27 @@ struct LiveTVEmptyState: View {
                 }
                 .padding(.bottom, 24)
                 .accessibilityHidden(true)
+
+                if !suggestions.missing.isEmpty {
+                    Text("Want free channels?")
+                        .font(.display(min(headline, 44), weight: .medium))
+                        .foregroundStyle(Color.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.bottom, 10)
+                    Text("Pick a list to start watching. They are made by other people, and nothing is added until you say so.")
+                        .font(.body)
+                        .foregroundStyle(Color.inkMuted)
+                        .multilineTextAlignment(.center)
+                        .padding(.bottom, 20)
+                    VStack(spacing: 0) {
+                        ForEach(suggestions.missing) { suggestion in
+                            LiveSuggestionRow(suggestion: suggestion).padding(.horizontal, 14).padding(.vertical, 8)
+                            if suggestion != suggestions.missing.last { Divider().overlay(Color.edgeSoft).padding(.leading, 62) }
+                        }
+                    }
+                    .harborCard()
+                    .padding(.bottom, 40)
+                }
 
                 Text("Bring your own channels")
                     .font(.display(min(headline, 44), weight: .medium))
@@ -386,7 +414,7 @@ struct LiveTVEmptyState: View {
                 .buttonStyle(PrimaryPillStyle(tint: .accent, foreground: .onAccent))
                 .padding(.bottom, 16)
 
-                Text("Harbor doesn't include any channels or subscriptions. Only add sources you have the right to watch.")
+                Text("Harbor doesn't have channels or subscriptions of its own. Only add sources you have the right to watch.")
                     .font(.footnote)
                     .foregroundStyle(Color.inkSubtle)
                     .multilineTextAlignment(.center)

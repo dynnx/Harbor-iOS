@@ -58,13 +58,14 @@ final class MangaImageLoader: @unchecked Sendable {
         return req
     }
 
-    private func key(_ url: URL, _ width: Int) -> String { "\(url.absoluteString)#\(width)" }
+    private func key(_ url: URL, _ width: Int, _ crop: Bool) -> String { "\(url.absoluteString)#\(width)\(crop ? "c" : "")" }
 
-    func cached(_ url: URL, widthPx: Int) -> UIImage? { cache.object(forKey: key(url, widthPx) as NSString) }
+    func cached(_ url: URL, widthPx: Int, crop: Bool = false) -> UIImage? { cache.object(forKey: key(url, widthPx, crop) as NSString) }
 
     /// Loads and decodes off the main thread. `widthPx` is the widest the image will be drawn, in pixels.
-    func image(_ url: URL, widthPx: Int) async -> UIImage? {
-        let k = key(url, widthPx)
+    /// `crop` cuts the blank border off a page.
+    func image(_ url: URL, widthPx: Int, crop: Bool = false) async -> UIImage? {
+        let k = key(url, widthPx, crop)
         if let hit = cache.object(forKey: k as NSString) { return hit }
         let task: Task<UIImage?, Never> = {
             lock.lock(); defer { lock.unlock() }
@@ -75,7 +76,8 @@ final class MangaImageLoader: @unchecked Sendable {
                 let answer = try? await session.data(for: req)
                 let http = answer?.1 as? HTTPURLResponse
                 let ok = answer != nil && (http.map { (200..<300).contains($0.statusCode) } ?? true)
-                let img = ok ? answer.flatMap { Self.decode($0.0, widthPx: widthPx) } : nil
+                let whole = ok ? answer.flatMap { Self.decode($0.0, widthPx: widthPx) } : nil
+                let img = crop ? whole.map(Self.cropped) : whole
                 MangaDexClient.reportImage(url, ok: img != nil, bytes: answer?.0.count ?? 0, ms: Int(Date().timeIntervalSince(began) * 1000),
                                            cached: http?.value(forHTTPHeaderField: "X-Cache")?.hasPrefix("HIT") ?? false)
                 guard let img else { return nil }
@@ -107,9 +109,9 @@ final class MangaImageLoader: @unchecked Sendable {
     }
 
     /// Warms the cache for pages about to be shown.
-    func prefetch(_ urls: [URL], widthPx: Int) {
-        for u in urls where cached(u, widthPx: widthPx) == nil {
-            Task.detached(priority: .utility) { _ = await self.image(u, widthPx: widthPx) }
+    func prefetch(_ urls: [URL], widthPx: Int, crop: Bool = false) {
+        for u in urls where cached(u, widthPx: widthPx, crop: crop) == nil {
+            Task.detached(priority: .utility) { _ = await self.image(u, widthPx: widthPx, crop: crop) }
         }
     }
 
@@ -139,6 +141,40 @@ final class MangaImageLoader: @unchecked Sendable {
                      kCGImageSourceThumbnailMaxPixelSize: max(64, maxPixel)] as CFDictionary
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumb) else { return UIImage(data: data) }
         return UIImage(cgImage: cg)
+    }
+}
+
+extension MangaImageLoader {
+    /// The page without its blank border: rows and columns from each edge that are all the corner's colour, up to a fifth.
+    static func cropped(_ image: UIImage) -> UIImage {
+        guard let cg = image.cgImage, cg.width > 100, cg.height > 100 else { return image }
+        let w = 160, h = min(1200, max(1, cg.height * w / cg.width))
+        var px = [UInt8](repeating: 0, count: w * h)
+        let drawn = px.withUnsafeMutableBytes { raw -> Bool in
+            guard let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drawn else { return image }
+        let blank = Int(px[0])
+        // Only paper-white and black borders: anything else is art.
+        guard blank > 225 || blank < 30 else { return image }
+        func isBlank(_ i: Int) -> Bool { abs(Int(px[i]) - blank) < 22 }
+        func row(_ y: Int) -> Bool { (0..<w).allSatisfy { isBlank(y * w + $0) } }
+        func column(_ x: Int) -> Bool { (0..<h).allSatisfy { isBlank($0 * w + x) } }
+        var top = 0, bottom = 0, left = 0, right = 0
+        while top < h / 5, row(top) { top += 1 }
+        while bottom < h / 5, row(h - 1 - bottom) { bottom += 1 }
+        while left < w / 5, column(left) { left += 1 }
+        while right < w / 5, column(w - 1 - right) { right += 1 }
+        guard top + bottom + left + right > 4 else { return image }
+        let sx = CGFloat(cg.width) / CGFloat(w), sy = CGFloat(cg.height) / CGFloat(h)
+        // A hair of the border stays, so nothing touches the edge.
+        func keep(_ n: Int) -> CGFloat { CGFloat(max(0, n - 1)) }
+        let rect = CGRect(x: keep(left) * sx, y: keep(top) * sy, width: CGFloat(cg.width) - (keep(left) + keep(right)) * sx,
+                          height: CGFloat(cg.height) - (keep(top) + keep(bottom)) * sy).integral
+        return cg.cropping(to: rect).map { UIImage(cgImage: $0) } ?? image
     }
 }
 

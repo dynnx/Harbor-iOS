@@ -60,6 +60,8 @@ struct AniListEntry: Codable, Hashable, Identifiable {
     var nextAirsAt: Date?
     /// Where the publisher offers it to read, in English.
     var officialLinks: [Link] = []
+    /// Where it is from: "JP", "KR" (manhwa), "CN" or "TW" (manhua).
+    var country: String?
 
     struct Link: Codable, Hashable, Identifiable {
         var site: String

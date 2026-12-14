@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// Chapters saved on the device. Pages are plain image files in Application Support/Harbor/Manga/<chapter>,
 /// left out of backups; the reader opens them from there without touching the network.
@@ -22,7 +23,14 @@ final class MangaDownloads {
     private(set) var active: [String: Double] = [:]
     private(set) var failed: Set<String> = []
 
-    @ObservationIgnored private var queue: [(manga: MangaSummary, chapter: MangaChapter)] = []
+    private struct Job: Codable { var manga: MangaSummary; var chapter: MangaChapter }
+    /// Still to fetch, kept on disk so a download survives the app being closed.
+    @ObservationIgnored private var queue: [Job] = [] { didSet { saveQueue() } }
+    @ObservationIgnored private var running: Job?
+    @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid
+    private static let queueFile = "manga-download-queue.json"
+    /// Read chapters to delete once the reader is closed; their pages may still be on screen.
+    private static let spentKey = "manga.spentDownloads"
     @ObservationIgnored private var worker: Task<Void, Never>?
     private static let index = "manga-downloads.json"
     private static let root: URL = {
@@ -34,7 +42,27 @@ final class MangaDownloads {
         return u
     }()
 
-    private init() { saved = Storage.load([String: Saved].self, from: Self.index) ?? [:] }
+    private init() {
+        saved = Storage.load([String: Saved].self, from: Self.index) ?? [:]
+        let left = (Storage.load([Job].self, from: Self.queueFile) ?? []).filter { saved[$0.chapter.id] == nil }
+        for job in left { active[job.chapter.id] = 0 }
+        queue = left
+    }
+
+    private func saveQueue() { Storage.save((running.map { [$0] } ?? []) + queue, to: Self.queueFile) }
+
+    /// Goes on with what was left when the app was last closed, and clears out what was read.
+    func resume() {
+        sweep()
+        saveMissingCovers()
+        work()
+    }
+
+    /// The connection is back.
+    func reconnected() {
+        saveMissingCovers()
+        work()
+    }
 
     private static func folder(_ chapterId: String) -> URL {
         root.appendingPathComponent(chapterId.replacingOccurrences(of: "[^A-Za-z0-9_-]+", with: "_", options: .regularExpression), isDirectory: true)
@@ -59,6 +87,28 @@ final class MangaDownloads {
             .sorted { ($0.chapter.flatMap(Double.init) ?? -1) < ($1.chapter.flatMap(Double.init) ?? -1) }
     }
 
+    private static func coverFile(_ mangaId: String) -> URL { folder("cover-" + mangaId) }
+
+    /// The cover kept with the chapters, else its address.
+    func cover(of manga: MangaSummary) -> String? {
+        let file = Self.coverFile(manga.id)
+        return FileManager.default.fileExists(atPath: file.path) ? file.absoluteString : manga.cover
+    }
+
+    private func saveCover(of manga: MangaSummary) async {
+        let file = Self.coverFile(manga.id)
+        guard !FileManager.default.fileExists(atPath: file.path), let url = manga.cover.flatMap(URL.init(string:)),
+              let data = await MangaImageLoader.shared.file(url) else { return }
+        try? data.write(to: file, options: .atomic)
+    }
+
+    /// For chapters saved before covers were.
+    private func saveMissingCovers() {
+        guard !OfflineMode.shared.isOn else { return }
+        let all = titles.map(\.manga)
+        Task { for m in all { await saveCover(of: m) } }
+    }
+
     /// Titles with something saved, most recently saved first.
     var titles: [(manga: MangaSummary, chapters: [Saved])] {
         Dictionary(grouping: saved.values, by: \.manga.id).values
@@ -70,17 +120,71 @@ final class MangaDownloads {
         for c in chapters where !isSaved(c.id) && !isBusy(c.id) && c.externalURL == nil {
             failed.remove(c.id)
             active[c.id] = 0
-            queue.append((manga, c))
+            queue.append(Job(manga: manga, chapter: c))
         }
-        guard worker == nil else { return }
+        work()
+    }
+
+    private func work() {
+        // Without a connection every chapter would fail; `resume` is called again once there is one.
+        guard worker == nil, !queue.isEmpty, OfflineMode.shared.allowsFetching else { return }
+        // A little longer after the app is left, for the chapter under way.
+        if background == .invalid {
+            background = UIApplication.shared.beginBackgroundTask(withName: "Manga download") { [weak self] in self?.endBackground() }
+        }
         worker = Task { [weak self] in
-            while let self, !self.queue.isEmpty {
-                let job = self.queue.removeFirst()
-                guard self.active[job.chapter.id] != nil else { continue }   // cancelled while waiting
+            while let self, !self.queue.isEmpty, OfflineMode.shared.allowsFetching {
+                // Marked first: taking it off the queue saves the queue, and it has to stay in there until it is done.
+                let job = self.queue[0]
+                self.running = job
+                self.queue.removeFirst()
+                guard self.active[job.chapter.id] != nil else { self.running = nil; self.saveQueue(); continue }   // cancelled while waiting
                 await self.run(job.manga, job.chapter)
+                self.running = nil
+                self.saveQueue()
             }
             self?.worker = nil
+            self?.endBackground()
         }
+    }
+
+    private func endBackground() {
+        guard background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(background)
+        background = .invalid
+    }
+
+    var waiting: Int { active.count }
+    func cancelAll() {
+        active = [:]
+        queue = []
+    }
+
+    // MARK: Looking after itself
+
+    /// A chapter was read: the ones after it are fetched and it makes room, when those are switched on.
+    func finished(_ chapter: MangaChapter, of manga: MangaSummary) {
+        let prefs = MangaStore.shared.prefs
+        if prefs.deleteRead, isSaved(chapter.id) {
+            UserDefaults.standard.set((UserDefaults.standard.stringArray(forKey: Self.spentKey) ?? []) + [chapter.id], forKey: Self.spentKey)
+        }
+        guard let all = MangaStore.shared.cachedChapters(manga.id), let i = all.firstIndex(where: { $0.id == chapter.id }) else { return }
+        let ahead = all[(i + 1)...].filter { !MangaStore.shared.isRead(manga.id, $0) }
+        keepAhead(Array(ahead), of: manga)
+    }
+
+    /// Downloads nobody asked for one by one, so only where data is free.
+    func keepAhead(_ chapters: [MangaChapter], of manga: MangaSummary) {
+        let n = MangaStore.shared.prefs.keepSaved
+        guard n > 0, !(DownloadStore.shared.wifiOnly && DownloadStore.shared.onExpensiveNetwork) else { return }
+        download(Array(chapters.filter { $0.externalURL == nil }.prefix(n)), of: manga)
+    }
+
+    func sweep() {
+        let spent = UserDefaults.standard.stringArray(forKey: Self.spentKey) ?? []
+        guard !spent.isEmpty else { return }
+        UserDefaults.standard.removeObject(forKey: Self.spentKey)
+        spent.filter(isSaved).forEach(remove)
     }
 
     func cancel(_ chapterId: String) {
@@ -89,7 +193,8 @@ final class MangaDownloads {
     }
 
     func remove(_ chapterId: String) {
-        saved[chapterId] = nil
+        let manga = saved.removeValue(forKey: chapterId)?.manga.id
+        if let manga, !saved.values.contains(where: { $0.manga.id == manga }) { try? FileManager.default.removeItem(at: Self.coverFile(manga)) }
         try? FileManager.default.removeItem(at: Self.folder(chapterId))
         Storage.save(saved, to: Self.index)
     }
@@ -105,18 +210,20 @@ final class MangaDownloads {
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var files: [String] = [], bytes: Int64 = 0
-        for (i, url) in urls.enumerated() {
+        // Four pages at a time: quicker, and still gentle on the source.
+        for start in stride(from: 0, to: urls.count, by: 4) {
             guard active[id] != nil else { try? FileManager.default.removeItem(at: dir); return }
-            var data = await MangaImageLoader.shared.file(url)
-            if data == nil {
-                try? await Task.sleep(for: .seconds(1))
-                data = await MangaImageLoader.shared.file(url)
+            let batch = Array(urls[start..<min(start + 4, urls.count)].enumerated())
+            let got = await withTaskGroup(of: (Int, String, Int)?.self) { group in
+                for (n, url) in batch { group.addTask { await Self.fetch(url, number: start + n, into: dir) } }
+                var out: [(Int, String, Int)] = []
+                for await page in group { if let page { out.append(page) } }
+                return out.sorted { $0.0 < $1.0 }
             }
-            let name = String(format: "%04d", i) + "." + (url.pathExtension.nilIfEmpty ?? "img")
-            guard let data, (try? data.write(to: dir.appendingPathComponent(name), options: .atomic)) != nil else { fail(id, dir); return }
-            files.append(name)
-            bytes += Int64(data.count)
-            if active[id] != nil { active[id] = Double(i + 1) / Double(urls.count) }
+            guard got.count == batch.count else { fail(id, dir); return }
+            files += got.map(\.1)
+            bytes += Int64(got.reduce(0) { $0 + $1.2 })
+            if active[id] != nil { active[id] = Double(files.count) / Double(urls.count) }
         }
         guard active[id] != nil else { try? FileManager.default.removeItem(at: dir); return }
         active[id] = nil
@@ -124,10 +231,27 @@ final class MangaDownloads {
         kept.pages = files.count
         saved[id] = Saved(chapter: kept, manga: manga, files: files, bytes: bytes, savedAt: Date())
         Storage.save(saved, to: Self.index)
+        await saveCover(of: manga)
+    }
+
+    nonisolated private static func fetch(_ url: URL, number: Int, into dir: URL) async -> (Int, String, Int)? {
+        for wait in [0.0, 1, 4] {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard let data = await MangaImageLoader.shared.file(url) else { continue }
+            let name = String(format: "%04d", number) + "." + (url.pathExtension.nilIfEmpty ?? "img")
+            return (try? data.write(to: dir.appendingPathComponent(name), options: .atomic)) == nil ? nil : (number, name, data.count)
+        }
+        return nil
     }
 
     private func fail(_ id: String, _ dir: URL) {
         try? FileManager.default.removeItem(at: dir)
+        // The connection went, not the chapter: it waits in line for the next one.
+        if !OfflineMode.shared.canFetch, active[id] != nil, let job = running {
+            active[id] = 0
+            queue.insert(job, at: 0)
+            return
+        }
         if active[id] != nil { failed.insert(id) }
         active[id] = nil
     }

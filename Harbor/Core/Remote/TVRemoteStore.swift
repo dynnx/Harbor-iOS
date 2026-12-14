@@ -4,7 +4,7 @@ import NowPlaying
 import Observation
 import UIKit
 
-/// Finds Harbor on an Apple TV on the same Wi-Fi, pairs with it, follows what it plays and controls it.
+/// Finds Harbor on an Apple TV or Google TV on the same Wi-Fi, pairs with it, follows what it plays and controls it.
 ///
 /// Nothing touches the local network until the viewer opens the remote or has paired a TV: the first search makes
 /// iOS ask for local network access.
@@ -18,6 +18,7 @@ final class TVRemoteStore {
         var id: String
         var name: String
         var endpoint: NWEndpoint
+        var kind: String?
     }
 
     enum Pairing: Equatable {
@@ -47,6 +48,9 @@ final class TVRemoteStore {
 
     var player: TVRemotePlayer? { connected ? state?.player : nil }
     var opening: TVRemoteState.Opening? { connected ? state?.opening : nil }
+    /// The TV takes arrows, text and volume from here.
+    var hasKeys: Bool { connected && state?.keys == true }
+    var typing: TVRemoteState.Typing? { connected ? state?.typing : nil }
 
     private static let lockScreenKey = "tvRemoteLockScreen"
     private static let deviceKey = "tvRemoteDeviceId"
@@ -59,6 +63,8 @@ final class TVRemoteStore {
     @ObservationIgnored private var lockScreenTask: Task<Void, Never>?
     @ObservationIgnored private var lockScreenWanted: TVRemoteState?
     @ObservationIgnored private var isPrimary = false
+    @ObservationIgnored private var presses: [Press] = []
+    @ObservationIgnored private var pressing = false
 
     private init() {
         showsOnLockScreen = UserDefaults.standard.object(forKey: Self.lockScreenKey) as? Bool ?? true
@@ -79,10 +85,12 @@ final class TVRemoteStore {
         isPrimary = false
         startFollowing()
         updateBrowser()
+        if connected { TVMangaLink.shared.sync() }
     }
 
     func appDidEnterBackground() {
         active = false
+        TVMangaLink.shared.syncBeforeSleeping()
         follow?.cancel()
         follow = nil
         updateBrowser()
@@ -133,12 +141,13 @@ final class TVRemoteStore {
     private func take(_ results: Set<NWBrowser.Result>) {
         found = results.compactMap { result in
             guard case .service(let service, _, _, _) = result.endpoint else { return nil }
-            var id = service, name = service
+            var id = service, name = service, kind: String?
             if case .bonjour(let record) = result.metadata {
                 id = record["id"] ?? service
                 name = record["name"] ?? service
+                kind = record["kind"]
             }
-            return Found(id: id, name: name, endpoint: result.endpoint)
+            return Found(id: id, name: name, endpoint: result.endpoint, kind: kind)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         // The paired TV may have a new address since last time.
@@ -217,7 +226,7 @@ final class TVRemoteStore {
                     .finishPairing(deviceId: deviceId, code: code)
                 guard pairing == .checking(pending.found) else { return }
                 let paired = TVRemoteTarget(id: pending.found.id, name: pending.found.name, host: pending.host,
-                                            port: pending.port, token: token)
+                                            port: pending.port, token: token, kind: pending.found.kind)
                 target = paired
                 TVRemoteVault.save(paired)
                 pendingPair = nil
@@ -298,12 +307,24 @@ final class TVRemoteStore {
         errorMessage = message
     }
 
+    /// A command's answer can arrive after newer news from the long poll, which then stands.
+    private func takeAnswer(_ answer: TVRemoteState) {
+        if connected, let state, answer.rev < state.rev { return }
+        take(answer)
+    }
+
     private func take(_ next: TVRemoteState) {
         state = next
+        if var current = target, current.kind != next.kind {
+            current.kind = next.kind
+            target = current
+            TVRemoteVault.save(current)
+        }
         if !connected {
             connected = true
             errorMessage = nil
             updateBrowser()
+            TVMangaLink.shared.sync()
         }
         syncLockScreen()
     }
@@ -331,7 +352,7 @@ final class TVRemoteStore {
         }
         Task {
             do {
-                take(try await TVRemoteAPI(target).command(command, value: value, id: id))
+                takeAnswer(try await TVRemoteAPI(target).command(command, value: value, id: id))
             } catch {
                 errorMessage = error.localizedDescription
                 startFollowing()
@@ -339,11 +360,56 @@ final class TVRemoteStore {
         }
     }
 
+    // MARK: Keys
+
+    private struct Press { var command: String; var value: Double?; var id: String?; var text: String? }
+
+    /// up, down, left, right, select or back.
+    func press(_ key: String) { push(Press(command: "key", id: key)) }
+    func openPage(_ page: String) { push(Press(command: "page", id: page)) }
+    /// 1 louder, -1 quieter, 0 mutes or unmutes.
+    func changeVolume(_ step: Int) { push(Press(command: "volume", value: Double(step))) }
+    func type(_ text: String) { push(Press(command: "text", text: text)) }
+    func finishTyping() { push(Press(command: "textDone")) }
+
+    /// One at a time, so the TV gets them in the order they were pressed.
+    private func push(_ press: Press) {
+        errorMessage = nil
+        // A held arrow stops on the TV when the finger lifts instead of running on.
+        if press.command == "key", presses.count >= 3 { return }
+        presses.append(press)
+        guard !pressing else { return }
+        pressing = true
+        Task {
+            defer { pressing = false }
+            while !presses.isEmpty {
+                let next = presses.removeFirst()
+                guard let target else { presses = []; return }
+                do {
+                    takeAnswer(try await TVRemoteAPI(target).command(next.command, value: next.value, id: next.id, text: next.text))
+                } catch {
+                    presses = []
+                    errorMessage = error.localizedDescription
+                    startFollowing()
+                }
+            }
+        }
+    }
+
+    /// Carries on with something from this phone's Continue Watching.
+    func resume(_ entry: LibraryEntry) {
+        Haptics.tap()
+        let video = entry.progress?.videoId ?? entry.id
+        let position = LibraryStore.shared.resumePoint(metaId: entry.id, videoId: video)?.position
+        Task { await play(type: entry.type, id: entry.id, name: entry.name, poster: entry.poster, videoId: video, position: position) }
+    }
+
     /// Opens a title on the TV and plays it there. True when the TV accepted it.
     @discardableResult
     func play(type: String, id: String, name: String, poster: String?, videoId: String?, position: Double?) async -> Bool {
         guard let target else { return false }
         errorMessage = nil
+        TVRemoteCasting.shared.noteSent(type: type, id: id, name: name, poster: poster)
         do {
             try await TVRemoteAPI(target).open(type: type, id: id, name: name, poster: poster, videoId: videoId, position: position)
             return true
@@ -384,11 +450,14 @@ final class TVRemoteStore {
     private func publish(_ state: TVRemoteState?) async {
         do {
             let sessions = (try? await RemoteMediaSession<TVMediaAttributes>.sessions()) ?? []
-            guard let state, state.player != nil, let target else {
+            guard var state, state.player != nil, let target else {
                 for session in sessions { try? await session.end() }
                 isPrimary = false
                 return
             }
+            state.typing = nil
+            state.pages = nil
+            state.can = nil
             let attributes = TVMediaAttributes(id: target.id, tvName: target.name, state: state)
             for stale in sessions where stale.id != target.id { try? await stale.end() }
             let session: RemoteMediaSession<TVMediaAttributes>

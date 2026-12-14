@@ -1,0 +1,97 @@
+import Foundation
+import Observation
+import UserNotifications
+
+/// Kick-off alerts: for single games, and for every game of the teams being followed. Local notifications only.
+@MainActor
+@Observable
+final class SportsReminders {
+    static let shared = SportsReminders()
+    private static let prefix = "harbor.sports."
+    /// iOS allows 64 pending alerts per app and episodes may use 48 of them.
+    private static let limit = 14
+
+    /// Games picked one by one, by `SportsGame.uid`.
+    private(set) var picked: Set<String>
+    /// An alert for every game of a followed team.
+    private(set) var followsTeams: Bool
+    private(set) var denied = false
+    @ObservationIgnored private let d = UserDefaults.standard
+    @ObservationIgnored private var center: UNUserNotificationCenter { .current() }
+
+    private init() {
+        picked = Set(d.stringArray(forKey: "sports.reminders") ?? [])
+        followsTeams = d.bool(forKey: "sports.teamReminders")
+    }
+
+    func isSet(_ game: SportsGame) -> Bool { picked.contains(game.uid) }
+
+    private func allowed() async -> Bool {
+        let ok = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        denied = !ok
+        return ok
+    }
+
+    func isSet(_ match: SportsEsportsMatch) -> Bool { picked.contains(match.id) }
+
+    /// What an alert needs, from a game or an esports match.
+    private struct Alert { var id: String; var title: String; var start: Date; var place: String }
+    private func alert(_ game: SportsGame) -> Alert? {
+        guard game.timeSet, let start = game.start else { return nil }
+        return Alert(id: game.uid, title: game.title, start: start, place: [game.leagueDef?.name, SportsFormat.broadcasts(game, limit: 2)].compactMap { $0 }.joined(separator: " · "))
+    }
+    private func alert(_ match: SportsEsportsMatch) -> Alert {
+        Alert(id: match.id, title: match.teams.map(\.name).joined(separator: " vs "), start: match.start, place: [match.title.name, match.eventName].filter { !$0.isEmpty }.joined(separator: " · "))
+    }
+
+    func toggle(_ game: SportsGame) async { await toggle(game.uid, alert(game)) }
+    func toggle(_ match: SportsEsportsMatch) async { await toggle(match.id, alert(match)) }
+    private func toggle(_ uid: String, _ alert: Alert?) async {
+        if picked.remove(uid) != nil {
+            let id = Self.prefix + uid
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+        } else {
+            guard await allowed() else { return }
+            picked.insert(uid)
+            if let alert { await schedule(alert) }
+            Haptics.success()
+        }
+        d.set(Array(picked), forKey: "sports.reminders")
+    }
+
+    func setFollowsTeams(_ on: Bool) async {
+        if on { guard await allowed() else { return } }
+        followsTeams = on
+        d.set(on, forKey: "sports.teamReminders")
+        await sync(SportsBoardStore.shared.all)
+    }
+
+    /// Brings the queue in line with the board: moved kick-offs move, unfollowed teams go quiet.
+    func sync(_ games: [SportsGame]) async {
+        guard followsTeams || !picked.isEmpty else { return }
+        let favorites = SportsFavoritesStore.shared
+        let esports = SportsEsportsStore.shared
+        let wanted = (games.filter { $0.state == .pre && (picked.contains($0.uid) || (followsTeams && favorites.involvesFollowedTeam($0))) }.compactMap(alert)
+            + esports.matches(nil).filter { $0.state == .upcoming && (picked.contains($0.id) || (followsTeams && esports.follows($0))) }.map(alert))
+            .filter { $0.start > Date() }.sorted { $0.start < $1.start }
+        let keep = Set(wanted.prefix(Self.limit).map { Self.prefix + $0.id } + picked.map { Self.prefix + $0 })
+        let stale = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.prefix) && !keep.contains($0) }
+        center.removePendingNotificationRequests(withIdentifiers: stale)
+        for alert in wanted.prefix(Self.limit) { await schedule(alert) }
+    }
+
+    private func schedule(_ alert: Alert) async {
+        let start = alert.start, place = alert.place
+        guard start > Date() else { return }
+        let content = UNMutableNotificationContent()
+        content.title = alert.title
+        let soon = start.timeIntervalSinceNow > 11 * 60
+        content.body = (soon ? "Starts in 10 minutes." : "Starting now.") + (place.isEmpty ? "" : " \(place)")
+        content.sound = .default
+        content.threadIdentifier = "harbor.sports"
+        let fire = soon ? start.addingTimeInterval(-600) : start
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+        try? await center.add(UNNotificationRequest(identifier: Self.prefix + alert.id, content: content,
+                                                    trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+    }
+}

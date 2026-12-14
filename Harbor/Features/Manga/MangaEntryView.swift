@@ -1,71 +1,83 @@
 import SwiftUI
 
 struct MangaDownloadsRoute: Hashable {}
+struct MangaSourceRoute: Hashable { var server: MangaServer }
+/// Looks for a title in every source by a name that can be changed.
+struct MangaNameRoute: Hashable { var title: String }
 
-/// A manga picked from AniList. Finds the same title in a source and shows its page; when no source has it,
-/// shows what AniList knows and where the publisher offers it.
-struct MangaEntryView: View {
-    let entry: AniListEntry
-    @State private var found: MangaSummary?
-    @State private var searched = false
-    @State private var editing: AniListEntry?
+/// Where to read a title: every source, whether it has it, and how far it goes. Tapping one switches to its chapters.
+struct MangaSourcesSection: View {
+    let model: MangaSourcesModel
+    let picked: String?
+    let pick: (MangaSummary) -> Void
+    /// nil where there is no room to go looking for more.
+    let addSources: (() -> Void)?
+    let title: String
 
     var body: some View {
-        if let found {
-            MangaDetailView(manga: found)
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack(alignment: .top, spacing: 14) {
-                        MangaCover(url: entry.cover, title: entry.title).frame(width: 118, height: 177)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(entry.title).font(.display(22, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(4)
-                            Text([entry.year.map(String.init), entry.total.map { "\($0) chapters" }, entry.averageScore.map { "\($0)%" }]
-                                .compactMap { $0 }.joined(separator: " · "))
-                                .font(.system(size: 14)).foregroundStyle(Color.inkMuted)
-                            if let status = entry.status { Badge(text: status == .planning ? status.title(.manga) : entry.progressText) }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    if !searched {
-                        HStack(spacing: 10) { ProgressView(); Text("Finding it in your sources…").font(.callout).foregroundStyle(Color.inkMuted) }
-                            .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    } else {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label("None of your manga sources has this title.", systemImage: "books.vertical")
-                                .font(.callout).foregroundStyle(Color.inkMuted)
-                            if AppSettings.shared.hideAdult, !ParentalStore.shared.locksAdult {
-                                Text("Some titles are hidden because adult content is off in Settings.")
-                                    .font(.footnote).foregroundStyle(Color.inkSubtle)
-                            }
-                            NavigationLink { MangaView() } label: { Label("Search by another name", systemImage: "magnifyingglass") }
-                                .font(.callout.weight(.semibold)).frame(minHeight: 44)
-                        }
-                    }
-                    if !entry.officialLinks.isEmpty { OfficialMangaLinks(links: entry.officialLinks) }
-                    if let text = entry.synopsis { Text(text).font(.system(size: 15)).foregroundStyle(Color.inkMuted) }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Sources").font(.display(21, weight: .medium)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                if !model.isSettled { ProgressView().controlSize(.small) }
+                Spacer()
+                if let addSources { Menu {
+                    NavigationLink(value: MangaNameRoute(title: title)) { Label("Search by another name", systemImage: "magnifyingglass") }
+                    Button(action: addSources) { Label("Add sources", systemImage: "plus") }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.inkMuted)
+                        .frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
                 }
-                .padding(.horizontal, Spacing.page)
-                .padding(.vertical, 12)
+                .accessibilityLabel("Source options") }
             }
-            .harborBackground()
-            .navigationTitle(entry.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if AniListStore.shared.isConnected {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { editing = entry } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Edit on AniList")
+            if MangaStore.shared.servers.isEmpty {
+                if let addSources { Button("Add a source", action: addSources).buttonStyle(.bordered) }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(model.rows) { row in
+                        if row.id != model.rows.first?.id { Rectangle().fill(Color.edgeSoft).frame(height: 1).padding(.leading, 46) }
+                        line(row)
                     }
                 }
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+                if model.isSettled, !model.rows.isEmpty, !model.rows.contains(where: { $0.hit != nil }) {
+                    Text("None of your sources has this one under its usual names." + (addSources == nil ? "" : " Add another source, or search by another name from the ⋯ menu."))
+                        .font(.footnote).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .sheet(item: $editing) { AniListEditor(entry: $0) }
-            .task {
-                guard !searched else { return }
-                let hit = await MangaTracking.shared.readable(entry)
-                guard !Task.isCancelled else { return }
-                found = hit
-                searched = true
+        }
+        .padding(.horizontal, Spacing.page)
+    }
+
+    private func line(_ row: MangaSourcesModel.Row) -> some View {
+        let isPicked = row.server.id == picked
+        return Button { if let hit = row.hit { pick(hit) } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18)).foregroundStyle(isPicked ? Color.accent : Color.inkSubtle).opacity(row.hit == nil && !isPicked ? 0.35 : 1)
+                Text(row.server.name).font(.system(size: 16, weight: .medium)).foregroundStyle(row.hit == nil && !isPicked ? Color.inkSubtle : Color.ink).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(status(row)).font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.inkMuted).lineLimit(1)
             }
+            .padding(.horizontal, 14).frame(minHeight: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(row.hit == nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(row.server.name), \(status(row))")
+        .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func status(_ row: MangaSourcesModel.Row) -> String {
+        switch row.state {
+        case .looking: "Looking…"
+        case .missing: "Doesn't have it"
+        case .failed: "Not answering"
+        case .found where MangaStore.shared.shuffledServers.contains(row.id): "Pages out of order"
+        case .found(_, let count, let latest, let code) where MangaStore.shared.prefs.language != "en":
+            MangaFormat.languageName(code) + " · \(count) ch." + (latest > 0 ? " · up to \(MangaFormat.number(String(latest)) ?? "")" : "")
+        case .found(_, let count, let latest, _):
+            count == 1 ? "1 chapter" : "\(count) chapters" + (latest > 0 ? " · up to \(MangaFormat.number(String(latest)) ?? "")" : "")
         }
     }
 }
@@ -97,13 +109,37 @@ struct OfficialMangaLinks: View {
     }
 }
 
-/// Manga hits under the search tab's film and series results.
+/// Manga under the search tab's film and series results.
+struct MangaResultsRail: View {
+    let query: String
+    @State private var items: [MangaItem] = []
+
+    var body: some View {
+        Group {
+            if items.isEmpty { Color.clear.frame(height: 1) } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionHeader(title: "Manga")
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: Spacing.rail) { ForEach(items.prefix(30)) { MangaItemLink(item: $0, width: 118) } }
+                            .padding(.horizontal, Spacing.page)
+                    }
+                    .scrollClipDisabled()
+                }
+            }
+        }
+        .task(id: query) {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            let asked = query
+            do { try await MangaCatalog.search(asked) { if asked == query { items = $0 } } } catch { if !Task.isCancelled { items = [] } }
+        }
+    }
+}
+
+/// What one source answers to a search, said in words when that is nothing.
 struct MangaSearchRail: View {
     let query: String
-    /// The source to search; the one being browsed when nil.
-    var source: MangaServer?
-    /// Says so when the source is still searching, has nothing, or failed. Otherwise the row just stays away.
-    var showsStatus = false
+    let source: MangaServer
     @State private var status: String?
     @State private var items: [MangaSummary] = []
 
@@ -111,7 +147,7 @@ struct MangaSearchRail: View {
         Group {
             if !items.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    SectionHeader(title: source?.name ?? "Manga")
+                    SectionHeader(title: source.name)
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: Spacing.rail) {
                             ForEach(items) { m in
@@ -122,9 +158,9 @@ struct MangaSearchRail: View {
                     }
                     .scrollClipDisabled()
                 }
-            } else if showsStatus, let status {
+            } else if let status {
                 VStack(alignment: .leading, spacing: 6) {
-                    SectionHeader(title: source?.name ?? "Manga")
+                    SectionHeader(title: source.name)
                     Text(status).font(.footnote).foregroundStyle(Color.inkMuted).padding(.horizontal, Spacing.page)
                 }
             } else {
@@ -134,13 +170,14 @@ struct MangaSearchRail: View {
         .task(id: query) {
             if items.isEmpty { status = "Searching…" }
             try? await Task.sleep(for: .milliseconds(450))
-            guard !Task.isCancelled, let server = source ?? MangaStore.shared.activeServer, let client = MangaStore.shared.client(for: server.id) else { return }
+            guard !Task.isCancelled, let client = MangaStore.shared.client(for: source.id) else { return }
             let asked = query
-            let box = MangaRailHits()
+            let box = MangaHits()
             var failure: String?
             do {
                 try await client.searchEverySource(asked) { chunk in
-                    let all = await box.add(chunk)
+                    await box.add(chunk)
+                    let all = await box.items
                     await MainActor.run { if asked == query { items = Array(all.prefix(24)) } }
                 }
             } catch { failure = error.localizedDescription }
@@ -151,10 +188,9 @@ struct MangaSearchRail: View {
     }
 }
 
-/// The same title in every other source, for when one is missing chapters or is down.
+/// Every source searched by a name of the reader's choosing, for titles filed under an unusual one.
 struct MangaOtherSourcesView: View {
     @State var title: String
-    let besides: String
     private let store = MangaStore.shared
 
     var body: some View {
@@ -162,20 +198,15 @@ struct MangaOtherSourcesView: View {
             LazyVStack(alignment: .leading, spacing: Spacing.section) {
                 Text("Your place on AniList and MyAnimeList carries over. Chapters marked as read only on this phone don't.")
                     .font(.footnote).foregroundStyle(Color.inkMuted).padding(.horizontal, Spacing.page)
-                ForEach(store.servers.filter { $0.id != besides }) { MangaSearchRail(query: title, source: $0, showsStatus: true) }
+                ForEach(store.servers) { MangaSearchRail(query: title, source: $0) }
             }
             .padding(.vertical, 12)
         }
         .harborBackground()
-        .navigationTitle("Other sources")
+        .navigationTitle("Search by name")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $title, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title")
     }
-}
-
-private actor MangaRailHits {
-    private(set) var items: [MangaSummary] = []
-    func add(_ more: [MangaSummary]) -> [MangaSummary] { items += more; return items }
 }
 
 /// Everything saved for offline reading, by title.
@@ -184,7 +215,27 @@ struct MangaDownloadsView: View {
     @State private var reading: MangaReaderRequest?
 
     var body: some View {
+        @Bindable var store = MangaStore.shared
         List {
+            if downloads.waiting > 0 {
+                Section {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("Downloading \(downloads.waiting) \(downloads.waiting == 1 ? "chapter" : "chapters")")
+                        Spacer()
+                        Button("Stop", role: .destructive) { downloads.cancelAll() }.buttonStyle(.borderless)
+                    }
+                }
+            }
+            Section {
+                Picker("Save ahead", selection: $store.prefs.keepSaved) {
+                    Text("Off").tag(0)
+                    ForEach([1, 3, 5, 10], id: \.self) { Text($0 == 1 ? "Next chapter" : "Next \($0) chapters").tag($0) }
+                }
+                Toggle("Delete once read", isOn: $store.prefs.deleteRead)
+            } footer: {
+                Text("Saving ahead fetches the next chapters of what you're reading whenever you finish one" + (DownloadStore.shared.wifiOnly ? ", on Wi-Fi only." : "."))
+            }
             ForEach(downloads.titles, id: \.manga.id) { title in
                 Section(title.manga.title) {
                     ForEach(title.chapters.sorted { ($0.chapter.chapter.flatMap(Double.init) ?? 0) < ($1.chapter.chapter.flatMap(Double.init) ?? 0) }) { s in
@@ -198,9 +249,10 @@ struct MangaDownloadsView: View {
         }
         .harborList()
         .overlay {
-            if downloads.titles.isEmpty {
+            if downloads.titles.isEmpty, downloads.waiting == 0 {
                 EmptyStateView(symbol: "arrow.down.circle", title: "No saved chapters",
                                message: "Use the download button on a manga's page to read it without a connection.")
+                    .allowsHitTesting(false)
             }
         }
         .navigationTitle("Downloaded chapters")

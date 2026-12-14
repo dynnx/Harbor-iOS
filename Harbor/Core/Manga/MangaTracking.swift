@@ -15,6 +15,8 @@ final class MangaTracking {
         var title: String?
         /// Picked by hand, so a source's own id never replaces it.
         var chosen = false
+        /// The entry's country of origin, which says how it is laid out.
+        var country: String?
     }
 
     private(set) var links: [String: Link]
@@ -23,6 +25,7 @@ final class MangaTracking {
     private static let linksFile = "manga-links.json"
     private static let pendingFile = "manga-pending.json"
     @ObservationIgnored private var isRetrying = false
+    @ObservationIgnored private var isFilling = false
     @ObservationIgnored private var pushes: [String: Task<Void, Never>] = [:]
 
     private init() {
@@ -35,14 +38,35 @@ final class MangaTracking {
     func entry(for mangaId: String) -> AniListEntry? {
         links[mangaId]?.anilistId.flatMap { AniListLibrary.shared.entry($0, .manga) }
     }
-    /// Chapters read according to the list.
+    /// Chapters read according to the list, or to the same series read from another source.
     func listProgress(_ mangaId: String) -> Int? {
-        guard let e = entry(for: mangaId), e.status != .repeating, e.progress > 0 else { return nil }
-        return e.progress
+        guard let id = links[mangaId]?.anilistId else { return nil }
+        let e = entry(for: mangaId)
+        guard e?.status != .repeating else { return nil }
+        var done = e?.progress ?? 0
+        done = max(done, carried["a:\(id)"] ?? 0)
+        for p in MangaStore.shared.progress where p.id != mangaId && links[p.id]?.anilistId == id {
+            let n = Int(p.chapterNumber.flatMap(Double.init) ?? 0)
+            done = max(done, p.completed == true ? n : n - 1)
+        }
+        return done > 0 ? done : nil
+    }
+
+    /// How far a series was read in a source it has since been moved from.
+    private var carried: [String: Int] = UserDefaults.standard.dictionary(forKey: "manga.carried") as? [String: Int] ?? [:]
+    func noteRead(_ n: Int, series: String) {
+        guard n > carried[series] ?? 0 else { return }
+        carried[series] = n
+        UserDefaults.standard.set(carried, forKey: "manga.carried")
+    }
+    /// Reading starts over: what another source had read no longer counts.
+    func forgetCarried(_ series: String) {
+        carried[series] = nil
+        UserDefaults.standard.set(carried, forKey: "manga.carried")
     }
 
     func choose(_ entry: AniListEntry?, for mangaId: String) {
-        links[mangaId] = Link(anilistId: entry?.id, malId: entry?.malId, title: entry?.title, chosen: true)
+        links[mangaId] = Link(anilistId: entry?.id, malId: entry?.malId, title: entry?.title, chosen: true, country: entry?.country)
         Storage.save(links, to: Self.linksFile)
     }
 
@@ -64,7 +88,7 @@ final class MangaTracking {
         } else {
             let hits = try await AniListStore.shared.search(manga.title, .manga)
             if let hit = hits.first(where: { manga.malId != nil ? $0.malId == manga.malId : $0.matches(title: manga.title) }) {
-                found = Link(anilistId: hit.id, malId: hit.malId, title: hit.title)
+                found = Link(anilistId: hit.id, malId: hit.malId, title: hit.title, country: hit.country)
             } else if let mal = manga.malId {
                 found = Link(anilistId: nil, malId: mal, title: manga.title)
             }
@@ -75,37 +99,58 @@ final class MangaTracking {
         return found
     }
 
-    /// The title to read for a list entry: one already linked, MangaDex's own cross-reference, else the same name
-    /// on the user's extensions and servers. The source being browsed is asked first.
-    func readable(_ e: AniListEntry) async -> MangaSummary? {
+    /// The same series in the sources it was already read, saved or favourited from; the latest read first.
+    func known(_ anilistId: Int) -> [MangaSummary] {
         let store = MangaStore.shared
-        let linked = links.filter { $0.value.anilistId == e.id }.map(\.key)
-        let known = store.progress.map(\.summary) + store.favorites.map(\.summary) + MangaDownloads.shared.titles.map(\.manga)
-        if let hit = known.first(where: { linked.contains($0.id) && (store.server($0.serverId) != nil) }) { return hit }
-        let names = [e.title] + e.altTitles
-        func search(_ server: MangaServer) async -> MangaSummary? {
-            guard let client = store.client(for: server.id) else { return nil }
-            // Sources file titles under their English or their romaji name.
-            for name in names.filter({ $0.allSatisfy(\.isASCII) }).prefix(2) {
-                let box = MangaHits()
-                try? await client.searchEverySource(name) { await box.add($0) }
-                if let hit = await box.items.first(where: { hit in e.matches(title: hit.title) || (hit.altTitles ?? []).contains { e.matches(title: $0) } }) {
-                    choose(e, for: hit.id)
-                    return hit
-                }
-            }
-            return nil
+        let all = store.progress.map(\.summary) + store.favorites.map(\.summary) + MangaDownloads.shared.titles.map(\.manga)
+        return all.filter { links[$0.id]?.anilistId == anilistId && store.server($0.serverId) != nil }
+    }
+
+    /// Ties a source's title to the AniList entry it was found for.
+    func attach(_ e: AniListEntry, to mangaId: String) {
+        if let held = links[mangaId], held.chosen || held.anilistId != nil {
+            guard held.anilistId == e.id, held.country == nil, e.country != nil else { return }
+            links[mangaId]?.country = e.country
+            Storage.save(links, to: Self.linksFile)
+            return
         }
-        let active = store.activeServer.flatMap { $0.id == MangaDexClient.serverId ? nil : $0 }
-        if let active, let hit = await search(active) { return hit }
-        if store.usesMangaDex, let hit = try? await MangaDexClient.shared.find(anilistId: e.id, titles: names) {
-            await link(hit)
-            return hit
-        }
-        for server in store.servers where server.id != MangaDexClient.serverId && server.id != active?.id {
-            if let hit = await search(server) { return hit }
-        }
-        return nil
+        guard e.id > 0 else { return }
+        links[mangaId] = Link(anilistId: e.id, malId: e.malId, title: e.title, country: e.country)
+        Storage.save(links, to: Self.linksFile)
+    }
+
+    /// The Apple TV's match for a title, unless there is one here.
+    func adopt(_ anilistId: Int, malId: Int?, title: String, for mangaId: String) {
+        if let held = links[mangaId], held.chosen || held.anilistId != nil { return }
+        links[mangaId] = Link(anilistId: anilistId, malId: malId, title: title)
+        Storage.save(links, to: Self.linksFile)
+    }
+
+    /// One name for a series whichever source it is read from.
+    func series(_ mangaId: String) -> String { links[mangaId]?.anilistId.map { "a:\($0)" } ?? mangaId }
+    func country(_ mangaId: String) -> String? { links[mangaId]?.country }
+
+    /// Titles matched before countries were kept, or by id alone, don't have one yet.
+    func fillCountries() async {
+        let ids = Array(Set(links.values.filter { $0.country == nil }.compactMap(\.anilistId)).prefix(50))
+        guard !ids.isEmpty, !isFilling else { return }
+        isFilling = true
+        defer { isFilling = false }
+        guard let found = try? await AniListStore.shared.countries(of: ids), !found.isEmpty else { return }
+        for (id, link) in links where link.country == nil { links[id]?.country = link.anilistId.flatMap { found[$0] } }
+        Storage.save(links, to: Self.linksFile)
+    }
+
+    /// AniList's page for a source's title, when it has one.
+    func listing(for manga: MangaSummary) async -> AniListEntry? {
+        guard let id = await link(manga)?.anilistId else { return nil }
+        return await Self.full(id)
+    }
+
+    /// Everything AniList says about a title, from the user's list when it is there.
+    static func full(_ id: Int) async -> AniListEntry? {
+        if let mine = AniListLibrary.shared.entry(id, .manga) { return mine }
+        return try? await AniListStore.shared.media(id, .manga)
     }
 
     // MARK: Progress
@@ -161,9 +206,4 @@ final class MangaTracking {
         pending = [:]
         Storage.remove(Self.pendingFile)
     }
-}
-
-private actor MangaHits {
-    private(set) var items: [MangaSummary] = []
-    func add(_ more: [MangaSummary]) { items += more }
 }

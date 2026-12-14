@@ -205,7 +205,7 @@ enum ReadingItem: Identifiable {
 }
 
 struct ContinueReadingRail: View {
-    @State private var reading: MangaReaderRequest?
+    @Environment(AppRouter.self) private var router
     @State private var editing: AniListEntry?
     private let store = MangaStore.shared
 
@@ -234,19 +234,23 @@ struct ContinueReadingRail: View {
                 }
                 .scrollClipDisabled()
             }
-            .fullScreenCover(item: $reading) { MangaReaderView(request: $0) }
             .sheet(item: $editing) { AniListEditor(entry: $0) }
         }
     }
 
     private func local(_ e: MangaProgressEntry) -> some View {
-        Button {
-            Haptics.tap()
-            reading = MangaReaderRequest(manga: e.summary, chapterId: nil)
-        } label: {
-            MangaCard(manga: e.summary, width: 118,
-                      caption: e.completed == true ? "\(e.chapterLabel) · read" : "\(e.chapterLabel) · p. \(e.page)/\(max(e.totalPages, e.page))",
-                      fraction: e.fraction)
+        let card = MangaCard(manga: e.summary, width: 118,
+                             caption: e.completed == true ? "\(e.chapterLabel) · read" : "\(e.chapterLabel) · p. \(e.page)/\(max(e.totalPages, e.page))",
+                             fraction: e.fraction)
+        return Group {
+            if TVMangaLink.needsSource(e.id) {
+                NavigationLink(value: e.summary) { card }
+            } else {
+                Button {
+                    Haptics.tap()
+                    router.reading = MangaReaderRequest(manga: e.summary, chapterId: nil)
+                } label: { card }
+            }
         }
         .buttonStyle(.pressScale)
         .contextMenu {

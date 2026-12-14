@@ -571,6 +571,7 @@ final class PlayerViewModel {
             showControls()
         } else {
             scheduleHide()
+            if isLive, isBuffering { bufferingChanged() }
         }
     }
 

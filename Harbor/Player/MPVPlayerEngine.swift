@@ -141,7 +141,8 @@ final class MPVPlayerEngine {
             ("demuxer-max-bytes", c.isLive ? "48MiB" : ["64MiB", "150MiB", "400MiB"][min(max(c.bufferLevel, 0), 2)]),
             ("demuxer-max-back-bytes", c.isLive ? "16MiB" : ["24MiB", "50MiB", "100MiB"][min(max(c.bufferLevel, 0), 2)]),
             ("demuxer-readahead-secs", c.isLive ? "12" : ["20", "60", "180"][min(max(c.bufferLevel, 0), 2)]),
-            ("network-timeout", "30"),
+            // A live server that went quiet is asked again soon: waiting longer only empties the buffer.
+            ("network-timeout", c.isLive ? "10" : "30"),
             ("hls-bitrate", "max"),
             ("keep-open", "yes"),
             ("idle", "yes"),

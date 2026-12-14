@@ -407,7 +407,7 @@ private struct MorePanel: View {
                 Task {
                     let sent = await TVRemoteStore.shared.play(type: media.type, id: media.metaId, name: media.name, poster: media.poster,
                                                                videoId: media.videoId, position: vm.position)
-                    if sent { vm.close() } else { vm.showToast(TVRemoteStore.shared.errorMessage ?? "The Apple TV isn't answering") }
+                    if sent { vm.close() } else { vm.showToast(TVRemoteStore.shared.errorMessage ?? "The TV isn't answering") }
                 }
             }
         }

@@ -17,8 +17,31 @@ struct HomeView: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
+        Group {
+            if OfflineMode.shared.isOn { OfflineView() } else { online }
+        }
+        .harborBackground()
+        .navigationDestination(for: TMDBGridRoute.self) { TMDBGridView(route: $0) }
+        .navigationDestination(for: AnimeGridRoute.self) { AnimeGridView(route: $0) }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { HarborWordmark() }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { router.sheet = .tvRemote } label: { Image(systemName: "av.remote") }
+                    .accessibilityLabel("TV remote")
+                TogetherButton()
+                Button { router.sheet = .addons } label: { Image(systemName: "puzzlepiece.extension") }
+                    .accessibilityLabel("Addons")
+                Button { router.sheet = .settings } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Settings")
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
+    }
+
+    private var online: some View {
         let signature = model.signature(for: filter)
-        ScrollView {
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.section) {
                 filterBar
                 if model.failed && !model.isLoading {
@@ -26,6 +49,10 @@ struct HomeView: View {
                                    message: "Harbor couldn't reach the catalog servers. Check your connection and try again.",
                                    actionTitle: "Try again") { Task { await model.load(filter: filter, force: true) } }
                         .frame(minHeight: 420)
+                    // Connected to something that leads nowhere, like a plane's Wi-Fi.
+                    Button("Use offline mode") { withAnimation(.harbor()) { OfflineMode.shared.isForced = true } }
+                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 } else {
                     if !model.hero.isEmpty {
                         HeroCarousel(items: model.hero)
@@ -40,6 +67,7 @@ struct HomeView: View {
                         if !items.isEmpty { ContinueWatchingRail(items: Array(items.prefix(20))) }
                         if !ParentalStore.shared.hidesAnime { ContinueReadingRail() }
                     }
+                    if filter == .all { SportsHomeRail() }
                     if filter == .anime { AniListAnimeShelves() }
                     if filter == .all, !TraktStore.shared.recommendations.isEmpty {
                         PosterRail<Int>(title: "Recommended by Trakt", metas: Array(TraktStore.shared.recommendations.prefix(20)), destination: nil)
@@ -62,31 +90,12 @@ struct HomeView: View {
             .padding(.bottom, 28)
             .animation(.harbor(0.35), value: model.hero.count)
         }
-        .harborBackground()
         .refreshable {
             async let lists: Void = AniListLibrary.shared.refresh()
             await model.load(filter: filter, force: true)
             await lists
         }
         .task(id: signature) { await model.load(filter: filter) }
-        .navigationDestination(for: TMDBGridRoute.self) { TMDBGridView(route: $0) }
-        .navigationDestination(for: AnimeGridRoute.self) { AnimeGridView(route: $0) }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { HarborWordmark() }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if TVRemoteStore.shared.target != nil {
-                    Button { router.sheet = .tvRemote } label: { Image(systemName: "appletvremote.gen4") }
-                        .accessibilityLabel("Apple TV remote")
-                }
-                TogetherButton()
-                Button { router.sheet = .addons } label: { Image(systemName: "puzzlepiece.extension") }
-                    .accessibilityLabel("Addons")
-                Button { router.sheet = .settings } label: { Image(systemName: "gearshape") }
-                    .accessibilityLabel("Settings")
-            }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarTitleDisplayMode(.inline)
     }
 
     private var filterBar: some View {

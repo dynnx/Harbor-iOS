@@ -127,23 +127,47 @@ final class MangaBrowseModel {
     }
 }
 
-/// Manga tab.
+/// Manga tab: the reader's own shelves, then every manga there is. Where to read one is chosen on its page.
 struct MangaView: View {
-    @State private var model = MangaBrowseModel()
+    @State private var model = MangaCatalogModel()
     @State private var searchTask: Task<Void, Never>?
+    @State private var showFilters = false
+    @State private var isRolling = false
+    @Environment(AppRouter.self) private var router
     private let store = MangaStore.shared
+    private let lists = AniListLibrary.shared
+
+    private let columns = [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: Spacing.rail, alignment: .top)]
 
     var body: some View {
-        @Bindable var model = model
-        ScrollView {
-            MangaRoom(model: model).padding(.top, 8).padding(.bottom, 40)
+        Group {
+            if OfflineMode.shared.isOn { OfflineView(part: .manga) } else { online }
         }
-        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search manga")
+        .harborBackground()
+        .navigationTitle("Manga")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { MangaMenu() } }
+    }
+
+    private var online: some View {
+        @Bindable var model = model
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                if model.query.isEmpty {
+                    MangaRecommendedCard()
+                    shelves
+                    filters
+                }
+                grid
+            }
+            .padding(.top, 8).padding(.bottom, 40)
+        }
+        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search all manga")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .onSubmit(of: .search) { searchTask?.cancel(); model.reload() }
         .onChange(of: model.query) {
-            // Search as you type, but only once typing pauses: every search hits each source.
+            // Search as you type, but only once typing pauses: every search asks each source.
             searchTask?.cancel()
             searchTask = Task {
                 try? await Task.sleep(for: .milliseconds(model.query.isEmpty ? 0 : 500))
@@ -152,106 +176,40 @@ struct MangaView: View {
             }
         }
         .refreshable {
-            model.reload(refresh: true)
-            await AniListLibrary.shared.refresh()
+            model.reload()
+            async let news: Void = MangaUpdates.shared.check()
+            await lists.refresh()
+            await news
         }
-        .harborBackground()
-        .navigationTitle("Manga")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { MangaSourceMenu() } }
-    }
-}
-
-/// Source picker and reading options.
-struct MangaSourceMenu: View {
-    @State private var showServers = false
-    @State private var showExtensions = false
-    private let store = MangaStore.shared
-
-    var body: some View {
-        Menu {
-            if store.servers.count > 1 {
-                Picker("Source", selection: Binding(get: { store.activeServer?.id ?? "" }, set: { store.activeServerId = $0 })) {
-                    ForEach(store.servers) { s in Text(s.name).tag(s.id) }
-                }
-            }
-            NavigationLink(value: MangaDownloadsRoute()) { Label("Downloaded chapters", systemImage: "arrow.down.circle") }
-            Button { showExtensions = true } label: { Label("Extensions", systemImage: "puzzlepiece.extension") }
-            Button { showServers = true } label: { Label("Sources & language", systemImage: "slider.horizontal.3") }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-        }
-        .accessibilityLabel("Manga options")
-        .sheet(isPresented: $showExtensions) { MangaExtensionsSheet().presentationBackground(Color.canvas) }
-        .sheet(isPresented: $showServers) {
-            NavigationStack { MangaServersView() }.presentationBackground(Color.canvas)
-        }
-    }
-}
-
-/// The tab's content: the reader's own shelves, then the source to browse.
-struct MangaRoom: View {
-    @Bindable var model: MangaBrowseModel
-    @State private var showServers = false
-    @State private var trending: [AniListEntry] = []
-    @State private var manhwa: [AniListEntry] = []
-    private let store = MangaStore.shared
-    private let lists = AniListLibrary.shared
-
-    private let columns = [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: Spacing.rail, alignment: .top)]
-
-    var body: some View {
-        LazyVStack(alignment: .leading, spacing: Spacing.section) {
-            if model.query.isEmpty { shelves }
-            if store.servers.isEmpty {
-                EmptyStateView(symbol: "book.pages", title: "No manga source",
-                               message: "Turn MangaDex back on, or add an extension or your own server.",
-                               actionTitle: "Choose sources") { showServers = true }
-                    .padding(.top, 30)
-            } else {
-                tagChips
-                grid
-                if !model.query.isEmpty {
-                    ForEach(store.servers.filter { $0.id != store.activeServer?.id }) { MangaSearchRail(query: model.query, source: $0) }
-                }
-            }
-        }
-        .sheet(isPresented: $showServers) {
-            NavigationStack { MangaServersView() }.presentationBackground(Color.canvas)
-        }
-        .task(id: "\(store.activeServer?.id ?? "")|\(store.prefs.language)") {
-            if let id = store.activeServer?.id { model.use(server: id, language: store.prefs.language) }
-        }
-        .task { await lists.refreshIfStale() }
         .task {
-            guard trending.isEmpty else { return }
-            trending = await AniListCharts.manga("TRENDING_DESC")
-            manhwa = await AniListCharts.manga("TRENDING_DESC", country: "KR")
+            TVMangaLink.shared.sync()
+            model.loadIfNeeded()
+            await lists.refreshIfStale()
+            await MangaPicks.shared.refresh()
+            await MangaUpdates.shared.checkIfStale()
+            #if DEBUG
+            let n = UserDefaults.standard.integer(forKey: "debugMangaNews")
+            if n > 0 { MangaUpdates.shared.debugForget(n); await MangaUpdates.shared.check() }
+            #endif
         }
+        .sheet(isPresented: $showFilters) { MangaFilterSheet(model.filter) { model.select($0) } }
     }
 
     @ViewBuilder
     private var shelves: some View {
+        MangaUpdatesRail()
         ContinueReadingRail()
-        if !store.favorites.isEmpty {
-            rail("Favourites", store.favorites.map(\.summary))
-        }
+        if !store.favorites.isEmpty { rail("Favourites", store.favorites.map(\.summary)) }
         let saved = MangaDownloads.shared.titles
         if !saved.isEmpty { rail("On this device", saved.map(\.manga)) }
         if lists.isActive {
             let plan = lists.entries(.manga, .planning)
             if !plan.isEmpty { AniListRail(title: "Plan to read", subtitle: "From your AniList", entries: Array(plan.prefix(30))) }
         }
-        if !trending.isEmpty { AniListRail(title: "Trending on AniList", entries: trending) { listed($0) } }
-        if !manhwa.isEmpty { AniListRail(title: "Trending manhwa", entries: manhwa) { listed($0) } }
-    }
-
-    /// Where a chart title stands on the user's own list, else its score.
-    private func listed(_ e: AniListEntry) -> String? {
-        if let mine = lists.entry(e.id, .manga), let status = mine.status {
-            return status == .current ? "Reading · ch. \(mine.progress)" : status.title(.manga)
+        let picks = MangaPicks.shared.entries
+        if !picks.isEmpty {
+            AniListRail(title: "Picked for you", subtitle: "Liked by readers of what you read", entries: Array(picks.prefix(24))) { e in e.averageScore.map { "\($0)%" } }
         }
-        return e.averageScore.map { "\($0)%" }
     }
 
     private func rail(_ title: String, _ items: [MangaSummary]) -> some View {
@@ -267,6 +225,153 @@ struct MangaRoom: View {
             }
             .scrollClipDisabled()
         }
+    }
+
+    /// Opens a well-liked title that isn't on the reader's lists, from what the filter covers.
+    private func surprise() {
+        isRolling = true
+        Task {
+            defer { isRolling = false }
+            var f = model.filter
+            f.minScore = max(f.minScore, 73)
+            f.sort = "POPULARITY_DESC"
+            let mine = Set(lists.manga.map(\.id) + store.progress.compactMap { MangaTracking.shared.links[$0.id]?.anilistId })
+            // A narrow filter may have a single page.
+            for page in [Int.random(in: 1...12), 1] {
+                let found = (try? await AniListStore.shared.mangaPage(f, page: page))?.entries.filter { !mine.contains($0.id) && $0.mediaStatus != "NOT_YET_RELEASED" } ?? []
+                if let pick = found.randomElement() {
+                    Haptics.success()
+                    router.mangaPath.append(AniListMangaRoute(entry: pick))
+                    return
+                }
+            }
+            Haptics.warn()
+        }
+    }
+
+    private var filters: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "All manga")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    let n = model.filter.isCustom ? model.filter.customCount : 0
+                    Chip(title: n > 0 ? "Filters · \(n)" : "Filters", systemImage: "slider.horizontal.3", isSelected: model.filter.isCustom) { showFilters = true }
+                    Chip(title: isRolling ? "Picking…" : "Surprise me", systemImage: "dice", isSelected: false) { surprise() }.disabled(isRolling)
+                    ForEach(MangaFilter.all) { f in
+                        Chip(title: f.title, systemImage: f.symbol, isSelected: model.filter == f) { model.select(f) }
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var grid: some View {
+        if !model.items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+                    ForEach(model.items) { item in
+                        MangaItemLink(item: item).onAppear { model.loadMoreIfNeeded(after: item) }
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+                if model.isLoadingMore || (model.isLoading && !model.query.isEmpty) { ProgressView().frame(maxWidth: .infinity).padding(.top, 8) }
+            }
+        } else if model.isLoading {
+            ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+        } else if let error = model.error {
+            EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load", message: error, actionTitle: "Try again") { model.reload() }
+                .padding(.top, 30)
+        } else {
+            EmptyStateView(symbol: "books.vertical", title: model.query.isEmpty ? "Nothing here yet" : "No results",
+                           message: model.query.isEmpty ? "Pull down to load the list again." : "No title matched your search. Try its original name.")
+                .padding(.top, 30)
+        }
+    }
+}
+
+/// A catalogue title's card, opening its page.
+struct MangaItemLink: View {
+    let item: MangaItem
+    var width: CGFloat? = nil
+    @State private var editing: AniListEntry?
+
+    var body: some View {
+        switch item {
+        case .listed(let e):
+            AniListLink(entry: e) { AniListCard(entry: AniListLibrary.shared.entry(e.id, .manga) ?? e, width: width, caption: caption(e)) }
+                .contextMenu { AniListMenu(entry: AniListLibrary.shared.entry(e.id, .manga) ?? e) { editing = e } }
+                .sheet(item: $editing) { AniListEditor(entry: $0) }
+        case .title(let m):
+            NavigationLink(value: m) { MangaCard(manga: m, width: width) }.buttonStyle(.pressScale)
+        }
+    }
+
+    /// Where the title stands on the user's own list, else its score.
+    private func caption(_ e: AniListEntry) -> String? {
+        if let mine = AniListLibrary.shared.entry(e.id, .manga), let status = mine.status {
+            return status == .current ? "Reading · ch. \(mine.progress)" : status.title(.manga)
+        }
+        return e.averageScore.map { "\($0)%" }
+    }
+}
+
+/// Downloads, sources and reading options.
+struct MangaMenu: View {
+    @State private var showServers = false
+    @State private var showExtensions = false
+
+    var body: some View {
+        Menu {
+            NavigationLink(value: MangaHistoryRoute()) { Label("Your reading", systemImage: "clock") }
+            NavigationLink(value: MangaDownloadsRoute()) { Label("Downloaded chapters", systemImage: "arrow.down.circle") }
+            Button { showExtensions = true } label: { Label("Extensions", systemImage: "puzzlepiece.extension") }
+            Button { showServers = true } label: { Label("Sources & language", systemImage: "slider.horizontal.3") }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Manga options")
+        .sheet(isPresented: $showExtensions) { MangaExtensionsSheet().presentationBackground(Color.canvas) }
+        .sheet(isPresented: $showServers) {
+            NavigationStack { MangaServersView().harborDestinations() }.presentationBackground(Color.canvas)
+        }
+    }
+}
+
+/// One source's own lists: MangaDex's latest updates and tags, or a Suwayomi server's categories.
+struct MangaSourceBrowseView: View {
+    let server: MangaServer
+    @State private var model = MangaBrowseModel()
+    @State private var searchTask: Task<Void, Never>?
+
+    private let columns = [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: Spacing.rail, alignment: .top)]
+
+    var body: some View {
+        @Bindable var model = model
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                tagChips
+                grid
+            }
+            .padding(.top, 8).padding(.bottom, 40)
+        }
+        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(server.name)")
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .onChange(of: model.query) {
+            searchTask?.cancel()
+            searchTask = Task {
+                try? await Task.sleep(for: .milliseconds(model.query.isEmpty ? 0 : 500))
+                guard !Task.isCancelled else { return }
+                model.reload()
+            }
+        }
+        .refreshable { model.reload(refresh: true) }
+        .task { model.use(server: server.id, language: MangaStore.shared.prefs.language) }
+        .harborBackground()
+        .navigationTitle(server.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder
@@ -294,10 +399,6 @@ struct MangaRoom: View {
                 EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load", message: error,
                                actionTitle: "Try again") { model.reload(refresh: true) }
                     .padding(.top, 30)
-            } else if model.query.isEmpty, let source = store.activeServer, source.id.hasPrefix(MangaExtensionStore.prefix) {
-                EmptyStateView(symbol: "puzzlepiece.extension", title: "Search \(source.name)",
-                               message: "Extensions don't offer a list to browse. Search by name, or tap a title above to find it here.")
-                    .padding(.top, 10)
             } else {
                 EmptyStateView(symbol: "books.vertical", title: model.query.isEmpty ? "Nothing here yet" : "No results",
                                message: model.query.isEmpty
@@ -308,7 +409,7 @@ struct MangaRoom: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: model.query.isEmpty ? (model.selectedTag?.name ?? "Popular") : "Results",
-                              subtitle: model.isLoading ? "Searching…" : !model.query.isEmpty && store.servers.count > 1 ? store.activeServer?.name : nil)
+                              subtitle: model.isLoading && !model.query.isEmpty ? "Searching…" : nil)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                     ForEach(model.items) { item in
                         NavigationLink(value: item) { MangaCard(manga: item) }
@@ -463,20 +564,11 @@ struct MangaServersView: View {
         List {
             Section {
                 ForEach(store.servers) { s in
-                    Button {
-                        Haptics.select()
-                        store.activeServerId = s.id
-                    } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(s.name).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink)
-                                Text(MangaExtensionStore.shared.installed.first { $0.serverId == s.id }.map { "Extension · v" + $0.manifest.version } ?? s.baseUrl).font(.system(size: 13)).foregroundStyle(Color.inkSubtle).lineLimit(1)
-                            }
-                            Spacer(minLength: 8)
-                            if store.activeServer?.id == s.id {
-                                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.accent)
-                            }
-                        }
+                    let version = MangaExtensionStore.shared.installed.first { $0.serverId == s.id }?.manifest.version
+                    Group {
+                        // Extensions can be searched but have no lists of their own.
+                        if version != nil { sourceRow(s, "Extension · v" + (version ?? "")) }
+                        else { NavigationLink(value: MangaSourceRoute(server: s)) { sourceRow(s, s.baseUrl) } }
                     }
                     .swipeActions {
                         if s.id != MangaDexClient.serverId {
@@ -488,7 +580,9 @@ struct MangaServersView: View {
                     }
                 }
             } header: {
-                Text("Browse")
+                Text("Your sources")
+            } footer: {
+                Text("Every title's page shows which of these have it. The one you pick there is tried first next time.")
             }
             Section {
                 Toggle("MangaDex", isOn: $store.usesMangaDex)
@@ -502,7 +596,7 @@ struct MangaServersView: View {
                 }
                 Button { showAdd = true } label: { Label("Add a Suwayomi server", systemImage: "plus") }
             } header: {
-                Text("Sources")
+                Text("Add or remove")
             } footer: {
                 Text("MangaDex is a community site run by volunteers; chapters come from its scanlation groups and publishers, who are credited on each one. Removing a source keeps your favourites and reading history.")
             }
@@ -510,11 +604,18 @@ struct MangaServersView: View {
                 Picker("Chapter language", selection: $store.prefs.language) {
                     ForEach(MangaReaderPrefs.languages, id: \.self) { Text(MangaFormat.languageName($0)).tag($0) }
                 }
+                Picker("Layout", selection: Binding(get: { store.prefs.autoLayout ? MangaReaderMode?.none : store.prefs.mode }, set: {
+                    store.prefs.autoLayout = $0 == nil
+                    if let mode = $0 { store.prefs.mode = mode }
+                })) {
+                    Text("Automatic").tag(MangaReaderMode?.none)
+                    ForEach(MangaReaderMode.allCases) { Text($0.title).tag(MangaReaderMode?.some($0)) }
+                }
                 Toggle("Data saver", isOn: $store.prefs.dataSaver)
             } header: {
                 Text("Reading")
             } footer: {
-                Text("The language applies to MangaDex and to extensions that offer several. Data saver loads smaller, recompressed pages from MangaDex.")
+                Text("The language applies to MangaDex and to extensions that offer several. Automatic layout scrolls webtoons and turns pages for manga; a title can have its own in the reader. Data saver loads smaller, recompressed pages from MangaDex.")
             }
         }
         .harborList()
@@ -527,6 +628,13 @@ struct MangaServersView: View {
         .sheet(isPresented: $showAdd) {
             NavigationStack { MangaAddServerView() }
                 .presentationBackground(Color.canvas)
+        }
+    }
+
+    private func sourceRow(_ s: MangaServer, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(s.name).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink)
+            Text(detail).font(.system(size: 13)).foregroundStyle(Color.inkSubtle).lineLimit(1)
         }
     }
 }

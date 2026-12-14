@@ -1,0 +1,166 @@
+import SwiftUI
+
+/// How pages look and turn. Layout is kept per title, the rest for every title.
+struct MangaReaderSettingsSheet: View {
+    @Bindable var model: MangaReaderModel
+    @Environment(\.dismiss) private var dismiss
+    private let store = MangaStore.shared
+
+    var body: some View {
+        @Bindable var store = store
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Layout", selection: Binding(get: { store.layout(for: model.manga.id) }, set: { store.setLayout($0, for: model.manga.id) })) {
+                        Text("Auto").tag(MangaReaderMode?.none)
+                        Text("Scroll").tag(MangaReaderMode?.some(.long))
+                        Text("Pages").tag(MangaReaderMode?.some(.paged))
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                } header: {
+                    Text("Layout for this title")
+                } footer: {
+                    Text(store.layout(for: model.manga.id) == nil ? "Auto scrolls webtoons and turns pages for manga. Now: \(model.mode.title.lowercased())." : "Remembered for this title.")
+                }
+                Section("Comfort") {
+                    LabeledContent("Dim") { Slider(value: $store.prefs.dim, in: 0...1).frame(maxWidth: 200).accessibilityLabel("Dim") }
+                    LabeledContent("Warmth") { Slider(value: $store.prefs.warmth, in: 0...1).frame(maxWidth: 200).accessibilityLabel("Warmth") }
+                    Picker("Background", selection: $store.prefs.bg) {
+                        ForEach(MangaReaderBackground.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+                Section("Pages") {
+                    if model.mode == .paged { Toggle("Crop blank borders", isOn: $store.prefs.cropMargins) }
+                    if model.mode == .long {
+                        Toggle("Gap between pages", isOn: $store.prefs.pageGap)
+                        LabeledContent("Auto-scroll speed") {
+                            Slider(value: $store.prefs.scrollSpeed, in: 20...260).frame(maxWidth: 160).accessibilityLabel("Auto-scroll speed")
+                        }
+                    } else {
+                        Toggle("Read right to left", isOn: $store.prefs.rtl)
+                        Toggle("Two pages when sideways", isOn: $store.prefs.spreads)
+                    }
+                    Toggle("Go on to the next chapter", isOn: $store.prefs.autoNextChapter)
+                }
+                Section {
+                    if UIDevice.current.userInterfaceIdiom == .phone { Toggle("Turn with the phone", isOn: $store.prefs.rotates) }
+                    Toggle("Keep screen awake", isOn: $store.prefs.keepAwake)
+                    Toggle("Private reading", isOn: $model.isPrivate)
+                } footer: {
+                    Text("Private reading lasts until you close the reader. What you read isn't kept here or sent to AniList or MyAnimeList.")
+                }
+            }
+            .formStyle(.grouped)
+            .harborList()
+            .navigationTitle("Reader")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationBackground(Color.canvas)
+    }
+}
+
+/// Every chapter, opened at the one being read.
+struct MangaReaderChaptersSheet: View {
+    let model: MangaReaderModel
+    var changeSource: () -> Void
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+    private let store = MangaStore.shared
+
+    var body: some View {
+        let words = query.trimmingCharacters(in: .whitespaces)
+        let rows = Array(model.chapters.enumerated().reversed()).filter { MangaChapterSearch.matches($0.element, words) }
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List {
+                    if store.servers.count > 1 {
+                        Button { changeSource() } label: {
+                            HStack {
+                                Label("Source", systemImage: "books.vertical").foregroundStyle(Color.ink)
+                                Spacer()
+                                Text(store.server(model.manga.serverId)?.name ?? "").foregroundStyle(Color.inkMuted)
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
+                            }
+                        }
+                        .listRowBackground(Color.surface)
+                    }
+                    ForEach(rows, id: \.element.id) { i, c in
+                        let here = c.id == model.chapter?.id
+                        Button {
+                            dismiss()
+                            if !here { Task { await model.open(i) } }
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c.label).font(.system(size: 16, weight: here ? .semibold : .regular))
+                                        .foregroundStyle(here ? Color.accent : store.isRead(model.manga.id, c) ? Color.inkSubtle : Color.ink)
+                                    if let name = c.subtitle { Text(name).font(.system(size: 13)).foregroundStyle(Color.inkMuted).lineLimit(1) }
+                                }
+                                Spacer()
+                                if MangaDownloads.shared.isSaved(c.id) { Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.inkSubtle).accessibilityLabel("Saved") }
+                                if here { Image(systemName: "book.fill").foregroundStyle(Color.accent).accessibilityLabel("Reading") }
+                            }
+                        }
+                        .listRowBackground(Color.surface)
+                        .id(c.id)
+                    }
+                }
+                .harborList()
+                .onAppear { if let id = model.chapter?.id { proxy.scrollTo(id, anchor: .center) } }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Number or name")
+            .keyboardType(.default)
+            .navigationTitle("Chapters")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Color.canvas)
+    }
+}
+
+enum MangaChapterSearch {
+    /// "12" finds 12 and 12.5, not 112; anything else is looked for in the chapter's name.
+    static func matches(_ c: MangaChapter, _ text: String) -> Bool {
+        guard !text.isEmpty else { return true }
+        if Double(text) != nil, let n = c.chapter.map(MangaFormat.number) { return n == text || n.hasPrefix(text + ".") || (text.contains(".") && n.hasPrefix(text)) }
+        return (c.label + " " + (c.title ?? "")).localizedCaseInsensitiveContains(text)
+    }
+}
+
+/// Goes on reading the same chapter from another source.
+struct MangaReaderSourcesSheet: View {
+    let model: MangaReaderModel
+    @State private var sources = MangaSourcesModel()
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                MangaSourcesSection(model: sources, picked: model.manga.serverId, pick: { m in
+                    dismiss()
+                    guard m.id != model.manga.id else { return }
+                    Task { await model.move(to: m) }
+                }, addSources: nil, title: model.manga.title)
+                .padding(.vertical, 12)
+            }
+            .harborBackground()
+            .navigationTitle("Read from")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Color.canvas)
+        .task {
+            let tracking = MangaTracking.shared, manga = model.manga
+            let listing = await tracking.listing(for: manga) ?? AniListEntry(id: 0, kind: .manga, title: manga.title, altTitles: manga.altTitles ?? [])
+            await sources.load(listing, known: [manga] + (listing.id > 0 ? tracking.known(listing.id) : []))
+            if listing.id > 0 { for row in sources.rows { if let hit = row.hit { tracking.attach(listing, to: hit.id) } } }
+        }
+    }
+}

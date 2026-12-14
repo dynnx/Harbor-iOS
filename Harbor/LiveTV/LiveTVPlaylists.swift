@@ -397,7 +397,7 @@ struct LiveTVPlaylistsView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("No playlists").font(.headline).foregroundStyle(Color.ink)
-                        Text("Add an M3U link, an Xtream Codes account or a playlist file. Harbor doesn't include any channels.")
+                        Text("Add an M3U link, an Xtream Codes account or a playlist file, or pick free channels below.")
                             .font(.subheadline)
                             .foregroundStyle(Color.inkMuted)
                     }
@@ -436,6 +436,7 @@ struct LiveTVPlaylistsView: View {
                 }
                 .listRowBackground(Color.surface)
             }
+            LiveSuggestionsSection()
         }
         .scrollContentBackground(.hidden)
         .harborBackground()

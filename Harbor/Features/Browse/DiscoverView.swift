@@ -21,12 +21,25 @@ struct DiscoverView: View {
     }
 
     var body: some View {
+        Group {
+            if OfflineMode.shared.isOn { NeedsConnectionView(title: "Discover needs a connection") } else { online }
+        }
+        .harborBackground()
+        .navigationTitle("Discover")
+    }
+
+    private var online: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 DiscoverQuickActions()
                 HStack(spacing: 10) {
                     NavigationLink(value: AwardsRoute()) {
                         Label("Awards", systemImage: "trophy.fill").font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+                    }
+                    NavigationLink(value: SportsRoute.hub) {
+                        Label("Sports", systemImage: "sportscourt.fill").font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
                     }
@@ -69,8 +82,6 @@ struct DiscoverView: View {
             }
             .padding(.bottom, 28)
         }
-        .harborBackground()
-        .navigationTitle("Discover")
     }
 
     // MARK: Type

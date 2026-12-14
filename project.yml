@@ -79,6 +79,9 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIBackgroundModes:
           - audio
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - io.github.dynnx.harbor.manga-refresh
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: Harbor connects to streaming and media servers on your network, and finds TVs to cast to or control.

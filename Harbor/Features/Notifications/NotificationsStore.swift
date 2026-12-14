@@ -45,6 +45,10 @@ final class NotificationsStore {
             if oldValue != leadTime { reschedule() }
         }
     }
+    /// A notification when a manga being read has a new chapter.
+    private(set) var mangaEnabled: Bool { didSet { d.set(mangaEnabled, forKey: "notifications.manga") } }
+    /// The title of a tapped manga notification, until the app has opened it.
+    var openedManga: MangaSummary?
     private(set) var permission: Permission = .unknown
     /// Reminders currently queued with the system.
     private(set) var scheduledCount = 0
@@ -62,6 +66,7 @@ final class NotificationsStore {
 
     private init() {
         isEnabled = d.bool(forKey: "notifications.enabled")
+        mangaEnabled = d.bool(forKey: "notifications.manga")
         leadTime = LeadTime(rawValue: d.object(forKey: "notifications.leadMinutes") as? Int ?? 0) ?? .atAirTime
         // Banners are suppressed while the app is open unless a delegate asks for them.
         if center.delegate == nil { center.delegate = presenter }
@@ -88,6 +93,31 @@ final class NotificationsStore {
         await CalendarModel.shared.load()
         reschedule()
         return true
+    }
+
+    @discardableResult
+    func setMangaEnabled(_ on: Bool) async -> Bool {
+        guard on else { mangaEnabled = false; return true }
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        await refreshPermission()
+        mangaEnabled = granted
+        return granted
+    }
+
+    /// One notification per title with chapters that just came out.
+    func announce(_ updates: [MangaUpdates.Update]) {
+        guard mangaEnabled else { return }
+        for u in updates.prefix(8) {
+            let numbers = u.chapters.compactMap { $0.chapter.flatMap(Double.init) }.sorted()
+            let content = UNMutableNotificationContent()
+            content.title = u.manga.title
+            let last = numbers.last.map { MangaFormat.number(String($0)) ?? "" } ?? ""
+            content.body = u.chapters.count == 1 ? "\(u.chapters[0].label) is out." : "\(u.chapters.count) new chapters, up to \(last)."
+            content.sound = .default
+            content.threadIdentifier = u.manga.id
+            if let data = try? JSONEncoder().encode(u.manga) { content.userInfo = ["manga": data] }
+            center.add(UNNotificationRequest(identifier: "harbor.manga." + u.manga.id, content: content, trigger: nil))
+        }
     }
 
     func refreshPermission() async {
@@ -213,5 +243,16 @@ final class NotificationsStore {
 private final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
+    }
+
+    /// Not the async form: that one reports back off the main thread, which UIKit doesn't allow.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let manga = (response.notification.request.content.userInfo["manga"] as? Data)
+            .flatMap { try? JSONDecoder().decode(MangaSummary.self, from: $0) }
+        DispatchQueue.main.async {
+            if let manga { NotificationsStore.shared.openedManga = manga }
+            completionHandler()
+        }
     }
 }

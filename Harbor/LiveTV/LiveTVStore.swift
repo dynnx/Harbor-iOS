@@ -193,6 +193,12 @@ final class LiveTVStore {
 
     func playlist(_ id: String) -> LivePlaylist? { playlists.first { $0.id == id } }
 
+    /// Whether an M3U link is already among the playlists.
+    func hasPlaylist(at url: String) -> Bool {
+        let host = URL(string: url)?.host
+        return playlists.contains { $0.kind == .m3uURL && $0.host == host && secret(for: $0.id) == url }
+    }
+
     /// Playlists whose last refresh failed, in display order.
     var failedPlaylists: [(playlist: LivePlaylist, error: LiveTVError)] {
         playlists.compactMap { p in playlistErrors[p.id].map { (p, $0) } }
@@ -685,6 +691,7 @@ final class LiveTVStore {
     /// Starts playback. `list` is what the user is browsing; up to 200 channels around the tapped one
     /// are handed to the player so it can zap up and down.
     func play(_ channel: LiveChannel, in list: [LiveChannel]) {
+        if TVRemoteCasting.shared.play(channel) { return noteWatched(channel) }
         guard let url = streamURL(for: channel) else {
             playbackError = channel.streamID != nil ? .missingCredentials : .invalidURL
             return

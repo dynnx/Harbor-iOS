@@ -34,6 +34,7 @@ struct MangaExtensionsView: View {
                     }
                 }
             }
+            if !store.isBlocked { MangaRecommendedSection() }
             Section {
                 Button { showAdd = true } label: { Label("Add from a link", systemImage: "plus") }
                 if !store.installed.isEmpty {
