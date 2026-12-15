@@ -6,7 +6,7 @@
 
 Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, in a native app.
 
-[**Install**](#install) · [**Harbor for Apple TV**](https://github.com/dynnx/HarborTV) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
+[**Install**](#install) · [**Harbor for Apple TV**](https://github.com/dynnx/HarborTV) · [**Harbor for Google TV**](https://github.com/dynnx/HarborGoogleTV) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
 
 <img src="docs/images/home.jpg" width="23%" alt="Home"> <img src="docs/images/discover.jpg" width="23%" alt="Discover"> <img src="docs/images/manga.jpg" width="23%" alt="Manga"> <img src="docs/images/detail.jpg" width="23%" alt="A movie page">
 
@@ -21,9 +21,10 @@ Movies, shows, anime, manga, sports and live TV from the Stremio addons you choo
 | --- | --- | --- |
 | iPhone, iPad | **Harbor for iPhone and iPad** (you are here) | [Install](#install) |
 | Apple TV | [Harbor for Apple TV](https://github.com/dynnx/HarborTV) | [Install](https://github.com/dynnx/HarborTV#install) |
+| Google TV, Android TV | [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) | [Install](https://github.com/dynnx/HarborGoogleTV#install) |
 | Mac, Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
 
-Have both Apple apps? Your iPhone becomes the [remote for your Apple TV](#use-it-as-your-apple-tv-remote).
+Have Harbor on a TV too? Your iPhone becomes the [remote for it](#use-it-as-your-tv-remote).
 
 ## Install
 
@@ -87,10 +88,10 @@ Every step is optional.
 - **Your servers and lists:** Plex, Jellyfin, Emby, Trakt, Simkl, AniList and MyAnimeList.
 - **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on.
 
-## Use it as your Apple TV remote
+## Use it as your TV remote
 
-1. Install [Harbor for Apple TV](https://github.com/dynnx/HarborTV) and open it.
-2. On the iPhone, on the same Wi-Fi, open Harbor's **Settings > Apple TV remote** and choose your TV.
+1. Install [Harbor for Apple TV](https://github.com/dynnx/HarborTV) or [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) and open it.
+2. On the iPhone, on the same Wi-Fi, open Harbor's **Settings > TV remote** and choose your TV.
 3. Type the code the TV shows. You only do this once.
 
 The remote moves around Harbor, types in Search and controls what is playing. Harbor has to be open on the TV.
