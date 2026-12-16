@@ -152,7 +152,10 @@ final class SportsBoardStore {
             // Upstream's 60 s cadence applies while something is live or about to start; an idle board waits longer.
             let soon = Date().addingTimeInterval(15 * 60)
             let active = today.contains { $0.isLive || ($0.state == .pre && ($0.start.map { $0 <= soon } ?? false)) }
-            try? await Task.sleep(for: active ? Self.liveInterval : Self.idleInterval)
+            // A schedule that was still on its way is picked up shortly after.
+            let late = !failedLeagues.isEmpty ? await SportsScheduleFeeds.shared.isBusy : false
+            if late { sideLoadedAt = nil }
+            try? await Task.sleep(for: late ? .seconds(12) : active ? Self.liveInterval : Self.idleInterval)
         }
     }
 

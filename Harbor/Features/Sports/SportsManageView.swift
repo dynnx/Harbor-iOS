@@ -14,6 +14,14 @@ struct SportsSearchView: View {
         return SportsBoardStore.shared.esportsTitles.flatMap(esports.clubs).filter { $0.name.localizedStandardContains(query) }
     }
 
+    private var query: String { text.trimmingCharacters(in: .whitespaces) }
+    private var foundGames: [SportsGame] {
+        query.count < 2 ? [] : Array(SportsFightCards.collapsed(SportsBoardStore.shared.all).filter { SportsScheduleView.matches($0, query) }.prefix(8))
+    }
+    private var foundLeagues: [SportsLeague] {
+        query.count < 2 ? [] : Array(SportsLeagueCatalog.leagues.filter { $0.name.localizedStandardContains(query) }.prefix(6))
+    }
+
     private static let ideas = [("soccer", "Arsenal"), ("soccer", "Real Madrid"), ("soccer", "Barcelona"), ("basketball", "Lakers"), ("basketball", "Celtics"), ("football", "Chiefs"), ("football", "Cowboys"),
                                 ("baseball", "Yankees"), ("baseball", "Dodgers"), ("hockey", "Maple Leafs"), ("hockey", "Rangers")]
 
@@ -26,8 +34,9 @@ struct SportsSearchView: View {
                         LazyHStack(spacing: 10) { ForEach(esportsClubs.prefix(30)) { SportsEsportsFollowTile(club: $0).frame(width: 108) } }.padding(.horizontal, Spacing.page)
                     }
                 }
+                if !text.isEmpty { SportsSearchExtras(games: foundGames, leagues: foundLeagues) }
                 if let r = results, !text.isEmpty {
-                    if r.isEmpty, !searching, esportsClubs.isEmpty {
+                    if r.isEmpty, !searching, esportsClubs.isEmpty, foundGames.isEmpty, foundLeagues.isEmpty {
                         EmptyStateView(symbol: failed ? "wifi.exclamationmark" : "magnifyingglass", title: failed ? "Search didn't answer" : "Nothing found",
                                        message: failed ? "Check your connection and try again." : "Try the full name of a team or player.").frame(minHeight: 300)
                     }
@@ -69,9 +78,9 @@ struct SportsSearchView: View {
             .padding(.top, 10).padding(.bottom, 40)
         }
         .harborBackground()
-        .navigationTitle("Find teams")
+        .navigationTitle("Search sports")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Team or player")
+        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Team, player, game or league")
         .autocorrectionDisabled()
         .task { for title in SportsBoardStore.shared.esportsTitles { await esports.loadRanking(title) } }
         .task(id: text) {
@@ -115,11 +124,18 @@ struct SportsManageView: View {
                 .listRowBackground(Color.surface)
                 Section {
                     Toggle("Alerts before my teams play", isOn: Binding(get: { reminders.followsTeams }, set: { on in Task { await reminders.setFollowsTeams(on) } }))
+                    Picker("Remind me", selection: Binding(get: { reminders.defaultLead }, set: { lead in Task { await reminders.setDefaultLead(lead) } })) {
+                        ForEach(SportsReminderLead.allCases) { Text($0.name).tag($0) }
+                    }
+                    NavigationLink(value: SportsRoute.liveAlerts) { LabeledContent("Twitch live alerts", value: SportsLiveAlerts.shared.followed.isEmpty ? "Off" : "\(SportsLiveAlerts.shared.followed.count)") }
                     Toggle("Hide scores until I tap", isOn: $settings.hidesScores)
-                    if !ParentalStore.shared.hasPin { Toggle("Show betting odds", isOn: $settings.showsOdds) }
+                    if !ParentalStore.shared.hasPin { 
+                        Toggle("Show betting odds", isOn: $settings.showsOdds)
+                        Toggle("Show prediction market odds", isOn: $settings.showsMarketOdds)
+                    }
                 } footer: {
                     Text(reminders.denied ? "Notifications are off for Harbor. You can allow them in the Settings app."
-                         : "Alerts come ten minutes before the start. Harbor queues the next two weeks each time you open Sports.")
+                         : "A single game can have its own reminder time. Harbor queues the next two weeks each time you open Sports. Prediction market odds come from Polymarket and are for information only.")
                 }
                 .listRowBackground(Color.surface)
                 if !favorites.teams.isEmpty {

@@ -109,6 +109,8 @@ final class SportsSettings {
     var hidesScores: Bool { didSet { d.set(hidesScores, forKey: "sports.hidesScores") } }
     /// Betting odds stay off unless asked for, and never show while a parental PIN is set.
     var showsOdds: Bool { didSet { d.set(showsOdds, forKey: "sports.showsOdds") } }
+    /// Percentages from a public prediction market, as information only. Its own choice, off unless asked for.
+    var showsMarketOdds: Bool { didSet { d.set(showsMarketOdds, forKey: "sports.showsMarketOdds") } }
     var esportsTitles: [String] { didSet { d.set(esportsTitles, forKey: "sports.esportsTitles") } }
 
     /// Games whose hidden score was tapped open.
@@ -117,7 +119,10 @@ final class SportsSettings {
 
     var oddsVisible: Bool { showsOdds && !ParentalStore.shared.hasPin }
 
+    var marketOddsVisible: Bool { showsMarketOdds && !ParentalStore.shared.hasPin }
+
     private init() {
+        showsMarketOdds = d.bool(forKey: "sports.showsMarketOdds")
         hidesScores = d.bool(forKey: "sports.hidesScores")
         showsOdds = d.bool(forKey: "sports.showsOdds")
         esportsTitles = d.stringArray(forKey: "sports.esportsTitles") ?? SportsEsportsTitle.allCases.map(\.rawValue)

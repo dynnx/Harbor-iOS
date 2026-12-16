@@ -17,6 +17,20 @@ enum SportsDebug {
         if parts[0] == "skating" { push(.skating); return }
         if parts[0] == "playoffs" { push(.playoffs); return }
         if parts[0] == "snow" { push(.snow); return }
+        // `sports:page:schedule`, `events`, `alerts`, `manage`, `search`; `sports:card:<tag>:<day>` opens a night of fights.
+        // `-sportsTab Meetings` on the command line picks the tab of a game or team.
+        if parts[0] == "page" {
+            let pages: [String: SportsRoute] = ["schedule": .schedule, "events": .events, "alerts": .liveAlerts, "manage": .manage, "search": .search, "hub": .hub]
+            if let route = pages[parts[1]] { push(route) }
+            return
+        }
+        if parts[0] == "card" || parts[0] == "first", parts.count >= 3, let league = SportsLeagueCatalog.league(tag: parts[1]) {
+            Task {
+                guard let game = try? await SportsESPNClient.shared.scoreboard(league, dates: parts[2]).first else { return }
+                push(parts[0] == "card" ? .fightCard(game) : .game(game))
+            }
+            return
+        }
         Task {
             // `sports:esports:hub`, `ranking`, `schedule`, `picker`, `team`, `event` or `match`, then a game: `sports:esports:match:lol`.
             if parts[0] == "esports" {
@@ -44,3 +58,12 @@ enum SportsDebug {
     }
 }
 #endif
+
+/// Screenshots can ask for a tab at launch with `-sportsTab Meetings`.
+enum SportsDebugTab {
+    #if DEBUG
+    static var name: String? { UserDefaults.standard.string(forKey: "sportsTab") }
+    #else
+    static let name: String? = nil
+    #endif
+}

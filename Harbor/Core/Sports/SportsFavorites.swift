@@ -24,7 +24,7 @@ enum SportsPageRow: String, CaseIterable, Identifiable, Sendable {
     #if os(tvOS)
     case watch, esports, highlights, live, upcoming, results, channels, news
     #else
-    case watch, esports, highlights, scores, news
+    case watch, esports, events, highlights, scores, news
     #endif
 
     var id: String { rawValue }
@@ -40,6 +40,7 @@ enum SportsPageRow: String, CaseIterable, Identifiable, Sendable {
         case .results: "Latest results"
         case .channels: "Your sports channels"
         #else
+        case .events: "Big events"
         case .scores: "Scores by day"
         #endif
         }
@@ -90,7 +91,8 @@ final class SportsFavoritesStore {
         var keys: [String] = []
         for group in SportsLeagueCatalog.populatedGroups.map(\.key) where groups.contains(group) {
             let all = SportsLeagueCatalog.leagues(in: group).map(\.key)
-            let kept = current.filter(all.contains), main = SportsLeagueCatalog.defaultLeagueKeys.filter(all.contains)
+            let kept = current.filter(all.contains)
+            let main = (SportsLeagueCatalog.defaultLeagueKeys + SportsLeagueCatalogMore.starters).filter(all.contains)
             keys += kept.isEmpty ? (main.isEmpty ? all : main) : kept
             keys += favorites.teams.map(\.leagueKey).filter { all.contains($0) && !keys.contains($0) }
         }

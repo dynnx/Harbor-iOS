@@ -57,6 +57,7 @@ struct SportsView: View {
         .navigationTitle("Sports")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink(value: SportsRoute.schedule) { Label("Schedule", systemImage: "calendar") }
                 NavigationLink(value: SportsRoute.search) { Label("Search teams and players", systemImage: "magnifyingglass") }
                 NavigationLink(value: SportsRoute.manage) { Label("Leagues, teams and options", systemImage: "slider.horizontal.3") }
             }
@@ -112,6 +113,7 @@ struct SportsView: View {
         if picking || (favorites.teams.isEmpty && esports.teams.isEmpty), !board.esportsTitles.isEmpty { SportsEsportsTeamsRail(title: nil, isPicking: true) }
         let watchable = home.watchable.filter { !favorites.showsOnlyMine || favorites.involvesFollowedTeam($0.game) }
         if favorites.shows(.watch), !watchable.isEmpty { SportsWatchRail(items: watchable) }
+        if favorites.shows(.events) { SportsBigEventsRow() }
         if SportsSpecials.showsChristmasGames(), favorites.groups.contains("basketball") || favorites.groups.contains("football") { SportsChristmasGamesSection() }
         if SportsSpecials.showsPlayoffs(), favorites.groups.contains("football") { SportsPlayoffsCard() }
         if favorites.shows(.esports) { SportsEsportsHomeSection() }

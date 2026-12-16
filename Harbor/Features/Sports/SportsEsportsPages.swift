@@ -137,7 +137,7 @@ struct SportsEsportsMatchView: View {
                 Text(note(m, channel: channel, onAir: onAir)).font(.system(size: 12.5)).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
                 if m.state == .upcoming, m.start > Date() {
                     let on = SportsReminders.shared.isSet(m)
-                    Button(on ? "Reminder set" : "Remind me 10 minutes before", systemImage: on ? "bell.fill" : "bell") { Task { await SportsReminders.shared.toggle(m) } }.buttonStyle(GlassPillStyle())
+                    Button(on ? "Reminder set" : "Remind me", systemImage: on ? "bell.fill" : "bell") { Task { await SportsReminders.shared.toggle(m) } }.buttonStyle(GlassPillStyle())
                 }
             } else if let first = details?.games.first(where: { $0.video != nil })?.video {
                 big("Watch replay") { video = .youtube(first, title: m.teams.map(\.name).joined(separator: " vs ")) }

@@ -24,6 +24,7 @@ struct SportsWatchProvider: Identifiable, Hashable {
     var name: String
     /// True when the game's own broadcast list names it; false for the league's customary rights holder.
     var listed: Bool
+    var url: URL? { SportsWatchFinder.page(id) }
 }
 
 /// The Sports room's seams to Live TV and to the app. Live TV is wired to `LiveTVStore` by default (`SportsLiveTV`).
@@ -130,9 +131,18 @@ actor SportsWatchFinder {
         ("mlb", "MLB.TV", ["mlb.tv", "mlb tv"]), ("ufc", "UFC Fight Pass", ["ufc fight pass"]),
         ("one", "ONE Championship", ["one championship"]), ("sky", "Sky Sports", ["sky sports"]), ("tnt", "TNT Sports", ["tnt sports"]),
     ]
-    private static let suggested: [String: [String]] = [
-        "F1": ["f1tv"], "UFC": ["paramount", "ufc"], "NBA": ["nba"], "WNBA": ["wnba"], "MLB": ["mlb"], "MLS": ["apple"], "NWSL": ["nwsl"],
+    /// Each service's own front page. Nothing plays from here.
+    private static let pages: [String: String] = [
+        "nwsl": "https://www.nwslsoccer.com/plus", "dazn": "https://www.dazn.com/", "f1tv": "https://f1tv.formula1.com/", "espn": "https://www.espn.com/watch/", "apple": "https://tv.apple.com/",
+        "prime": "https://www.primevideo.com/", "peacock": "https://www.peacocktv.com/sports", "paramount": "https://www.paramountplus.com/sports/", "nba": "https://www.nba.com/watch/league-pass-stream",
+        "wnba": "https://www.wnba.com/leaguepass", "mlb": "https://www.mlb.com/live-stream-games/subscribe", "ufc": "https://ufcfightpass.com/", "one": "https://www.onefc.com/how-to-watch/",
+        "sky": "https://www.skysports.com/watch", "tnt": "https://www.tntsports.co.uk/",
     ]
+    private static let suggested: [String: [String]] = [
+        "BOXING": ["dazn"], "ONE": ["one"], "F1": ["f1tv"], "UFC": ["paramount", "ufc"], "NBA": ["nba"], "WNBA": ["wnba"], "MLB": ["mlb"], "MLS": ["apple"], "NWSL": ["nwsl"],
+    ]
+
+    nonisolated static func page(_ id: String) -> URL? { pages[id].flatMap(URL.init(string:)) }
 
     /// Streaming services for a game: the ones its broadcast list names, then the league's usual home.
     /// A channel name is a token, not a substring: WNBA TV is not NBA TV and NBC is not CNBC.

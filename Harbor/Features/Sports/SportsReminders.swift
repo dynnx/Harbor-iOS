@@ -16,12 +16,42 @@ final class SportsReminders {
     /// An alert for every game of a followed team.
     private(set) var followsTeams: Bool
     private(set) var denied = false
+    /// How long before the start alerts come, unless a game has its own choice.
+    private(set) var defaultLead: SportsReminderLead
+    /// Own choices by `SportsGame.uid`, in minutes.
+    private(set) var leads: [String: Int]
     @ObservationIgnored private let d = UserDefaults.standard
     @ObservationIgnored private var center: UNUserNotificationCenter { .current() }
 
     private init() {
         picked = Set(d.stringArray(forKey: "sports.reminders") ?? [])
         followsTeams = d.bool(forKey: "sports.teamReminders")
+        defaultLead = SportsReminderLead(rawValue: d.integer(forKey: "sports.reminderLead")) ?? .ten
+        leads = d.dictionary(forKey: "sports.reminderLeads") as? [String: Int] ?? [:]
+    }
+
+    func lead(for uid: String) -> SportsReminderLead { leads[uid].flatMap(SportsReminderLead.init) ?? defaultLead }
+
+    func setDefaultLead(_ lead: SportsReminderLead) async {
+        defaultLead = lead
+        d.set(lead.rawValue, forKey: "sports.reminderLead")
+        await sync(SportsBoardStore.shared.all)
+    }
+
+    /// Sets a reminder with its own lead time, or moves the one there is.
+    func set(_ game: SportsGame, lead: SportsReminderLead) async {
+        guard await allowed() else { return }
+        picked.insert(game.uid)
+        leads[game.uid] = lead.rawValue
+        saveLeads()
+        d.set(Array(picked), forKey: "sports.reminders")
+        if let alert = alert(game) { await schedule(alert) }
+        Haptics.success()
+    }
+
+    private func saveLeads() {
+        leads = leads.filter { picked.contains($0.key) }
+        d.set(leads, forKey: "sports.reminderLeads")
     }
 
     func isSet(_ game: SportsGame) -> Bool { picked.contains(game.uid) }
@@ -37,7 +67,7 @@ final class SportsReminders {
     /// What an alert needs, from a game or an esports match.
     private struct Alert {
         var id: String; var title: String; var start: Date; var place: String
-        /// Set for whole-day events: the alert comes at `start` with this text instead of 10 minutes before.
+        /// Set for whole-day events: the alert comes at `start` with this text instead of ahead of it.
         var note: String? = nil
     }
     private func alert(_ game: SportsGame) -> Alert? {
@@ -63,6 +93,7 @@ final class SportsReminders {
         if picked.remove(uid) != nil {
             let id = Self.prefix + uid
             center.removePendingNotificationRequests(withIdentifiers: [id])
+            saveLeads()
         } else {
             guard await allowed() else { return }
             picked.insert(uid)
@@ -98,11 +129,11 @@ final class SportsReminders {
         guard start > Date() else { return }
         let content = UNMutableNotificationContent()
         content.title = alert.title
-        let soon = alert.note == nil && start.timeIntervalSinceNow > 11 * 60
-        content.body = alert.note ?? ((soon ? "Starts in 10 minutes." : "Starting now.") + (place.isEmpty ? "" : " \(place)"))
+        let lead = alert.note == nil ? SportsReminderLead.fitting(lead(for: alert.id), start: start) : nil
+        content.body = alert.note ?? ((lead?.text(start) ?? "Starting now.") + (place.isEmpty ? "" : " \(place)"))
         content.sound = .default
         content.threadIdentifier = "harbor.sports"
-        let fire = soon ? start.addingTimeInterval(-600) : start
+        let fire = start.addingTimeInterval(-(lead?.seconds ?? 0))
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
         try? await center.add(UNNotificationRequest(identifier: Self.prefix + alert.id, content: content,
                                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
