@@ -5,6 +5,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>io.github.dynnx.harbor.manga-refresh</string>
+		<string>io.github.dynnx.harbor.sports-live</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
@@ -56,6 +57,8 @@
 	<string>Harbor connects to streaming and media servers on your network, and finds TVs to cast to or control.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Harbor saves video frames you capture to your photo library.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

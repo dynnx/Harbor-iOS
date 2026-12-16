@@ -81,11 +81,6 @@ final class AppRouter {
         case "manga" where parts.count >= 2:
             // `manga:<MangaDex uuid>` opens a title page.
             homePath.append(MangaSummary(id: SuwayomiID.manga(MangaDexClient.serverId, parts[1]), title: "", serverId: MangaDexClient.serverId))
-        case "tvlock":
-            Task {
-                try? await Task.sleep(for: .seconds(1))
-                await TVRemoteStore.shared.debugLockScreenCheck()
-            }
         case "subling":
             // `subling` shows Settings → Subling; `subling:home|words|cards|reader|settings` one of its pages.
             Task {
@@ -153,6 +148,12 @@ struct HarborApp: App {
                 .onOpenURL { url in
                     guard let scheme = url.scheme?.lowercased(), ["stremio", "harbor"].contains(scheme) else { return }
                     if url.host == "mal" { _ = MALStore.shared.handleCallback(url); return }
+                    // From the Home Screen widget and the lock screen score.
+                    if scheme == "harbor", url.host == "sports" {
+                        router.tab = .discover
+                        if router.discoverPath.isEmpty { router.discoverPath.append(SportsRoute.hub) }
+                        return
+                    }
                     if TogetherStore.shared.handleDeepLink(url) { return }
                     router.sheet = .install(url.absoluteString)
                 }
@@ -161,10 +162,16 @@ struct HarborApp: App {
             await MangaUpdates.shared.scheduleBackground()
             await MangaUpdates.shared.check()
         }
+        .backgroundTask(.appRefresh(SportsLiveAlerts.taskId)) {
+            await SportsLiveAlerts.shared.scheduleBackground()
+            await SportsLiveAlerts.shared.check()
+            await SportsLiveActivities.shared.refreshAll()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { LibraryStore.shared.flush() }
             if phase == .background {
                 MangaUpdates.shared.scheduleBackground()
+                SportsLiveAlerts.shared.scheduleBackground()
                 ParentalStore.shared.appDidEnterBackground()
                 TVRemoteStore.shared.appDidEnterBackground()
             }
@@ -178,6 +185,9 @@ struct HarborApp: App {
                 MangaStore.shared.mergeSources()
                 Task { await MangaTracking.shared.fillCountries() }
                 Task { await MangaUpdates.shared.checkIfStale() }
+                Task { await SportsLiveAlerts.shared.check() }
+                SportsWidgetSync.push()
+                Task { await SportsLiveActivities.shared.keepUpdated() }
             }
         }
     }
@@ -193,6 +203,9 @@ struct RootView: View {
 
         ZStack {
             Color.canvas.ignoresSafeArea()
+                // A tapped "is live" alert opens the stream over whatever is on screen.
+                .sportsWebPlayer(Binding(get: { NotificationsStore.shared.openedStream.flatMap { URL(string: "https://www.twitch.tv/\($0)") }.map { SportsWebVideo(url: $0) } },
+                                         set: { if $0 == nil { NotificationsStore.shared.openedStream = nil } }))
             if settings.hasOnboarded {
                 TabView(selection: $router.tab) {
                     Tab("Home", systemImage: "house.fill", value: AppTab.home) {
@@ -239,6 +252,8 @@ struct RootView: View {
                 }
                 .transition(.opacity)
             }
+            if FestiveStore.shared.snowOn { SnowfallView() }
+            if FestiveStore.shared.sleighOn, settings.hasOnboarded { SantaSleighFlyover() }
         }
         .sheet(item: $router.sheet) { sheet in
             switch sheet {

@@ -44,13 +44,14 @@ extension Color {
     /// Live accent colour: the theme's own accent, unless the user has picked one in the accent picker since.
     @MainActor static var accent: Color {
         let store = ThemeStore.shared
+        if FestiveStore.shared.themeOn { return store.palette.accent }
         let chosen = AppSettings.shared.accent
         if store.preset == .harbor || chosen.rawValue != store.accentBaseline { return chosen.color }
         return store.palette.accent
     }
     @MainActor static var accentSoft: Color { accent.opacity(0.18) }
     /// Text colour that reads on top of the accent.
-    static let onAccent = oklch(0.2, 0.02, 60)
+    static var onAccent: Color { FestiveStore.shared.themeOn ? .white : oklch(0.2, 0.02, 60) }
 }
 
 enum Radius {
@@ -265,7 +266,9 @@ final class ThemeStore: @unchecked Sendable {
 
     /// Selected preset, persisted under "themePreset".
     private(set) var preset: ThemePreset
-    private(set) var palette: ThemePalette
+    private var presetPalette: ThemePalette
+    /// The preset's colours, or Christmas's while the season is on (`FestiveStore`).
+    var palette: ThemePalette { FestiveStore.shared.themeOn ? FestiveStore.palette : presetPalette }
     /// The accent-picker value at the moment the theme was chosen. While the picker still shows it, the theme's
     /// own accent is used; picking a different accent afterwards overrides the theme.
     private(set) var accentBaseline: String
@@ -274,7 +277,7 @@ final class ThemeStore: @unchecked Sendable {
         let d = UserDefaults.standard
         let p = ThemePreset(rawValue: d.string(forKey: Self.presetKey) ?? "") ?? .harbor
         preset = p
-        palette = p.palette
+        presetPalette = p.palette
         accentBaseline = d.string(forKey: Self.baselineKey) ?? ""
     }
 
@@ -284,7 +287,7 @@ final class ThemeStore: @unchecked Sendable {
         accentBaseline = AppSettings.shared.accent.rawValue
         d.set(accentBaseline, forKey: Self.baselineKey)
         preset = new
-        palette = new.palette
+        presetPalette = new.palette
         d.set(new.rawValue, forKey: Self.presetKey)
     }
 

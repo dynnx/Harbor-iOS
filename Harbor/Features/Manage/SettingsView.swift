@@ -52,6 +52,7 @@ struct SettingsView: View {
             Section {
                 SettingsPageLink(title: "Appearance", detail: "Accent colour, pure black, home, haptics",
                                  symbol: "paintpalette.fill") {
+                    FestiveSettingsSection()
                     ThemePickerSection()
                     SettingsAppearanceSection(settings: settings)
                     SettingsInterfaceSection(settings: settings)

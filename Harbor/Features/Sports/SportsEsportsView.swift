@@ -1,50 +1,9 @@
-import SafariServices
 import SwiftUI
 
 // Esports: the hub, its cards, and Twitch and YouTube inside the app.
 
 extension SportsEsportsTitle {
     var accent: Color { SportsRGB(hex: accentHex)?.color ?? .white }
-}
-
-// MARK: - Watching
-
-/// A stream or replay on its own site, shown over the app. Twitch and YouTube only allow their own players.
-struct SportsWebVideo: Identifiable, Hashable {
-    var url: URL
-    var id: URL { url }
-
-    static func twitch(_ channel: SportsTwitchChannel) -> SportsWebVideo { .init(url: channel.url) }
-    static func youtube(_ video: SportsEsportsGame.Video) -> SportsWebVideo? {
-        URL(string: "https://www.youtube.com/watch?v=\(video.youtubeID)" + (video.start > 0 ? "&t=\(video.start)s" : "")).map { .init(url: $0) }
-    }
-}
-
-private struct SportsWebPlayer: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let config = SFSafariViewController.Configuration()
-        config.barCollapsingEnabled = true
-        let page = SFSafariViewController(url: url, configuration: config)
-        page.dismissButtonStyle = .close
-        page.preferredControlTintColor = UIColor(Color.accent)
-        return page
-    }
-    func updateUIViewController(_ page: SFSafariViewController, context: Context) {}
-}
-
-extension View {
-    func sportsWebPlayer(_ video: Binding<SportsWebVideo?>) -> some View {
-        fullScreenCover(item: video) { SportsWebPlayer(url: $0.url).ignoresSafeArea() }
-    }
-}
-
-/// Opens the Twitch app on a channel, for anyone signed in there. Falls back to the page.
-@MainActor
-func openTwitchApp(_ channel: SportsTwitchChannel) {
-    UIApplication.shared.open(channel.appURL) { opened in
-        if !opened { Task { @MainActor in await UIApplication.shared.open(channel.url) } }
-    }
 }
 
 // MARK: - Hub
@@ -100,6 +59,9 @@ struct SportsEsportsHubView: View {
         .task { await board.autoRefreshEsports() }
         .task(id: board.esportsTitles) { await store.keepFresh(board.esportsTitles) }
         .sportsWebPlayer($video)
+        #if DEBUG
+        .task { if let debug = SportsDebug.video { SportsDebug.video = nil; try? await Task.sleep(for: .seconds(1)); video = debug } }
+        #endif
     }
 
     private func banner(live: [SportsEsportsMatch], next: SportsEsportsMatch?) -> some View {

@@ -82,12 +82,13 @@ struct DetailView: View {
     @State private var autoStream: StreamRoute?
     @State private var didAutoPlay = false
     @State private var editsAniList = false
+    /// The trailer playing over the page, in YouTube's embedded player.
+    @State private var trailer: SportsWebVideo?
     /// The manga an anime was made from.
     @State private var source: AniListEntry?
     private let autoPlayVideoId: String?
     private let autoPlay: Bool
     @Environment(AppRouter.self) private var router
-    @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var hSize
 
     init(meta: MetaItem, autoPlay: Bool = false, videoId: String? = nil) {
@@ -150,6 +151,7 @@ struct DetailView: View {
             }
         }
         .navigationDestination(item: $autoStream) { StreamPickerView(route: $0) }
+        .sportsWebPlayer($trailer)
         .metadataDestinations()
         .refreshable { await model.load() }
         .task {
@@ -369,7 +371,9 @@ struct DetailView: View {
                     NavigationLink(value: AniListMangaRoute(entry: source)) { ActionTileLabel(symbol: "book.pages", title: "Read manga", active: false) }.buttonStyle(.pressScale)
                 }
                 if let t = trailers.first, let url = URL(string: "https://www.youtube.com/watch?v=\(t.ytId)") {
-                    ActionTile(symbol: "play.rectangle", title: "Trailer", active: false) { openURL(url) }
+                    ActionTile(symbol: "play.rectangle", title: "Trailer", active: false) {
+                        trailer = SportsWebVideo(url: url, title: meta.name)
+                    }
                 }
             }
         }

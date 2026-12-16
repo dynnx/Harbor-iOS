@@ -1,6 +1,5 @@
 import Foundation
 import Network
-import NowPlaying
 import Observation
 import UIKit
 
@@ -38,21 +37,12 @@ final class TVRemoteStore {
     /// The last thing that went wrong, for the remote and the pairing screen.
     var errorMessage: String?
 
-    /// Show the TV's player on the lock screen (iOS 27 and later).
-    var showsOnLockScreen: Bool {
-        didSet {
-            UserDefaults.standard.set(showsOnLockScreen, forKey: Self.lockScreenKey)
-            syncLockScreen()
-        }
-    }
-
     var player: TVRemotePlayer? { connected ? state?.player : nil }
     var opening: TVRemoteState.Opening? { connected ? state?.opening : nil }
     /// The TV takes arrows, text and volume from here.
     var hasKeys: Bool { connected && state?.keys == true }
     var typing: TVRemoteState.Typing? { connected ? state?.typing : nil }
 
-    private static let lockScreenKey = "tvRemoteLockScreen"
     private static let deviceKey = "tvRemoteDeviceId"
 
     @ObservationIgnored private var browser: NWBrowser?
@@ -60,14 +50,10 @@ final class TVRemoteStore {
     @ObservationIgnored private var active = false
     @ObservationIgnored private var follow: Task<Void, Never>?
     @ObservationIgnored private var pendingPair: (found: Found, host: String, port: Int)?
-    @ObservationIgnored private var lockScreenTask: Task<Void, Never>?
-    @ObservationIgnored private var lockScreenWanted: TVRemoteState?
-    @ObservationIgnored private var isPrimary = false
     @ObservationIgnored private var presses: [Press] = []
     @ObservationIgnored private var pressing = false
 
     private init() {
-        showsOnLockScreen = UserDefaults.standard.object(forKey: Self.lockScreenKey) as? Bool ?? true
         target = TVRemoteVault.load()
     }
 
@@ -82,7 +68,6 @@ final class TVRemoteStore {
 
     func appDidBecomeActive() {
         active = true
-        isPrimary = false
         startFollowing()
         updateBrowser()
         if connected { TVMangaLink.shared.sync() }
@@ -261,7 +246,6 @@ final class TVRemoteStore {
         state = nil
         connected = false
         errorMessage = nil
-        syncLockScreen()
         updateBrowser()
     }
 
@@ -326,7 +310,6 @@ final class TVRemoteStore {
             updateBrowser()
             TVMangaLink.shared.sync()
         }
-        syncLockScreen()
     }
 
     // MARK: Commands
@@ -428,78 +411,4 @@ final class TVRemoteStore {
             await play(type: meta.type, id: meta.id, name: meta.name, poster: meta.poster, videoId: stream.id, position: resume?.position)
         }
     }
-
-    // MARK: Lock screen
-
-    /// Mirrors the TV's player into the system's remote session, one change at a time.
-    private func syncLockScreen() {
-        guard #available(iOS 27.0, *) else { return }
-        lockScreenWanted = showsOnLockScreen && target != nil ? state : nil
-        guard lockScreenTask == nil else { return }
-        lockScreenTask = Task { [weak self] in
-            while let self {
-                let wanted = self.lockScreenWanted
-                await self.publish(wanted)
-                if self.lockScreenWanted == wanted { break }
-            }
-            self?.lockScreenTask = nil
-        }
-    }
-
-    @available(iOS 27.0, *)
-    private func publish(_ state: TVRemoteState?) async {
-        do {
-            let sessions = (try? await RemoteMediaSession<TVMediaAttributes>.sessions()) ?? []
-            guard var state, state.player != nil, let target else {
-                for session in sessions { try? await session.end() }
-                isPrimary = false
-                return
-            }
-            state.typing = nil
-            state.pages = nil
-            state.can = nil
-            let attributes = TVMediaAttributes(id: target.id, tvName: target.name, state: state)
-            for stale in sessions where stale.id != target.id { try? await stale.end() }
-            let session: RemoteMediaSession<TVMediaAttributes>
-            if let running = sessions.first(where: { $0.id == target.id }) {
-                session = running
-                try await running.update(attributes)
-            } else {
-                session = try await .start(attributes: attributes)
-                isPrimary = false
-            }
-            // Something playing on the phone itself keeps the lock screen.
-            if !isPrimary, active, PlayerPresenter.shared.current == nil {
-                try await session.requestToBecomeSystemPrimary()
-                isPrimary = true
-            }
-        } catch {
-            #if DEBUG
-            print("[TVRemote] lock screen: \(error)")
-            #endif
-        }
-    }
-
-    #if DEBUG
-    /// `-debugRoute tvlock`: shows a made-up player on the lock screen for a few seconds and prints what the system
-    /// said. The simulator has no support for these sessions, so this is for a real iPhone.
-    func debugLockScreenCheck() async {
-        guard #available(iOS 27.0, *) else { return }
-        let player = TVRemotePlayer(sessionId: "check", title: "Harbor check", subtitle: "Goes away by itself",
-                                    paused: false, position: 60, duration: 1200, rate: 1)
-        let attributes = TVMediaAttributes(id: "debug-tv", tvName: "Debug TV",
-                                           state: TVRemoteState(rev: 1, player: player, sampled: .now))
-        do {
-            let session = try await RemoteMediaSession<TVMediaAttributes>.start(attributes: attributes)
-            print("[TVRemote] check: started \(session.id)")
-            do { try await session.requestToBecomeSystemPrimary() } catch { print("[TVRemote] check: primary failed \(error)") }
-            try? await Task.sleep(for: .seconds(6))
-            print("[TVRemote] check: primary=\(session.isSystemPrimary)")
-            try await session.end()
-            print("[TVRemote] check: ended")
-        } catch {
-            print("[TVRemote] check: failed \(error)")
-        }
-    }
-    #endif
 }

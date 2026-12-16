@@ -140,7 +140,7 @@ struct SportsEsportsMatchView: View {
                     Button(on ? "Reminder set" : "Remind me 10 minutes before", systemImage: on ? "bell.fill" : "bell") { Task { await SportsReminders.shared.toggle(m) } }.buttonStyle(GlassPillStyle())
                 }
             } else if let first = details?.games.first(where: { $0.video != nil })?.video {
-                big("Watch replay") { video = .youtube(first) }
+                big("Watch replay") { video = .youtube(first, title: m.teams.map(\.name).joined(separator: " vs ")) }
             }
         }
         .padding(.horizontal, Spacing.page)
@@ -163,7 +163,7 @@ struct SportsEsportsMatchView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Spacing.rail) {
                     ForEach(games) { game in
-                        Button { if let v = game.video { video = .youtube(v) } } label: {
+                        Button { if let v = game.video { video = .youtube(v, title: "\(m.teams.map(\.name).joined(separator: " vs ")) · \(m.title.gameWord) \(game.number)") } } label: {
                             RemoteImage(url: game.video.flatMap { URL(string: "https://i.ytimg.com/vi/\($0.youtubeID)/hqdefault.jpg") }, maxPoints: 220) { Color.elevated }
                                 .frame(width: 190, height: 107)
                                 .overlay { LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom) }

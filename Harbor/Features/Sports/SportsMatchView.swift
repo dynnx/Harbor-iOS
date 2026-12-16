@@ -96,7 +96,10 @@ struct SportsMatchView: View {
 
     private func load() async {
         do {
-            if let fresh = try await SportsESPNClient.shared.summary(for: game) { detail = fresh }
+            if let fresh = try await SportsESPNClient.shared.summary(for: game) {
+                detail = fresh
+                await SportsLiveActivities.shared.update(fresh.game)
+            }
             failure = nil
         } catch is CancellationError {
             return
@@ -121,7 +124,8 @@ struct SportsMatchView: View {
     @ViewBuilder
     private func actions(_ g: SportsGame) -> some View {
         let remind = g.state == .pre && g.start != nil && g.timeSet
-        if remind || sources?.isEmpty == false {
+        let lockScreen = SportsLiveActivities.shared.offers(g)
+        if remind || lockScreen || sources?.isEmpty == false {
             HStack(spacing: 10) {
                 if let sources, let first = sources.first {
                     if sources.count == 1 {
@@ -142,6 +146,17 @@ struct SportsMatchView: View {
                     }
                     .buttonStyle(GlassPillStyle())
                 }
+                if lockScreen {
+                    let on = SportsLiveActivities.shared.isOn(g)
+                    Button { Task { await SportsLiveActivities.shared.toggle(g) } } label: {
+                        Label(on ? "On Lock Screen" : "Lock Screen", systemImage: on ? "lock.iphone" : "iphone.badge.play")
+                    }
+                    .buttonStyle(GlassPillStyle())
+                    .accessibilityHint(on ? "Takes the score off the Lock Screen" : "Shows the score on the Lock Screen and in the Dynamic Island")
+                }
+            }
+            if let failure = SportsLiveActivities.shared.failure {
+                Text(failure).font(.system(size: 13)).foregroundStyle(Color.inkMuted)
             }
             if SportsReminders.shared.denied {
                 Text("Notifications are off for Harbor. You can allow them in the Settings app.").font(.system(size: 13)).foregroundStyle(Color.inkMuted)

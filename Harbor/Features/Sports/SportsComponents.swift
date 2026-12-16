@@ -67,6 +67,9 @@ enum SportsRoute: Hashable {
     case esportsSchedule(SportsEsportsTitle)
     case esportsEvent(SportsEsportsTournament)
     case esportsPicker(SportsEsportsTitle?)
+    case skating
+    case playoffs
+    case snow
 
     @MainActor @ViewBuilder
     var destination: some View {
@@ -85,6 +88,9 @@ enum SportsRoute: Hashable {
         case .esportsRanking(let title): SportsEsportsRankingView(title: title)
         case .esportsSchedule(let title): SportsEsportsScheduleView(title: title)
         case .esportsEvent(let event): SportsEsportsEventView(event: event)
+        case .skating: SportsSkatingView()
+        case .playoffs: SportsPlayoffsView()
+        case .snow: SportsSkatingView(sport: .snow)
         case .esportsPicker(let title): SportsEsportsPickerView(title: title ?? SportsBoardStore.shared.esportsTitles.first ?? .valorant)
         }
     }

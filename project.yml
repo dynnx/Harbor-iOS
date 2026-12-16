@@ -26,6 +26,7 @@ targets:
     platform: iOS
     sources:
       - path: Shared
+      - path: SportsWidgetShared
       - path: Harbor
         excludes:
           - "Subling/SublingWeb"
@@ -42,7 +43,7 @@ targets:
     dependencies:
       - package: MPVKit
         product: MPVKit
-      - target: HarborTVMedia
+      - target: HarborWidgets
     entitlements:
       path: Harbor/Resources/Harbor.entitlements
       properties:
@@ -82,6 +83,7 @@ targets:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
           - io.github.dynnx.harbor.manga-refresh
+          - io.github.dynnx.harbor.sports-live
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: Harbor connects to streaming and media servers on your network, and finds TVs to cast to or control.
@@ -90,6 +92,7 @@ targets:
           - _harbor-link._tcp
         HarborSharedKeychainGroup: $(AppIdentifierPrefix)$(HARBOR_BUNDLE_ID).shared
         NSFaceIDUsageDescription: Harbor uses Face ID to unlock the app and its parental controls.
+        NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIStatusBarStyle: UIStatusBarStyleLightContent
         UIUserInterfaceStyle: Dark
@@ -98,36 +101,32 @@ targets:
             CFBundleURLSchemes:
               - stremio
               - harbor
-  # What the Apple TV plays, on the iPhone's lock screen. Needs iOS 27; older systems ignore it.
-  HarborTVMedia:
-    type: extensionkit-extension
+  # The Home Screen "Next game" widget and the lock screen score.
+  HarborWidgets:
+    type: app-extension
     platform: iOS
-    deploymentTarget: "27.0"
     sources:
-      - path: HarborTVMedia
-      - path: Shared
+      - path: HarborWidgets
+      - path: SportsWidgetShared
     entitlements:
-      path: HarborTVMedia/HarborTVMedia.entitlements
+      path: HarborWidgets/HarborWidgets.entitlements
       properties:
         keychain-access-groups:
           - $(AppIdentifierPrefix)$(HARBOR_BUNDLE_ID).shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(HARBOR_BUNDLE_ID).tvmedia
+        PRODUCT_BUNDLE_IDENTIFIER: $(HARBOR_BUNDLE_ID).widgets
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: "YES"
         GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_FILE: HarborTVMedia/Info.plist
+        INFOPLIST_FILE: HarborWidgets/Info.plist
     info:
-      path: HarborTVMedia/Info.plist
+      path: HarborWidgets/Info.plist
       properties:
         CFBundleDisplayName: Harbor
-        EXAppExtensionAttributes:
-          EXExtensionPointIdentifier: com.apple.nowplaying.remote-media
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
         HarborSharedKeychainGroup: $(AppIdentifierPrefix)$(HARBOR_BUNDLE_ID).shared
-        NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: Harbor sends the lock screen's play and pause to your Apple TV.
 schemes:
   Harbor:
     build:

@@ -141,7 +141,8 @@ final class AppSettings {
         hdrPassthrough = d.object(forKey: "hdrPassthrough") as? Bool ?? true
         gestureControls = d.object(forKey: "gestureControls") as? Bool ?? true
         defaultSpeed = d.object(forKey: "defaultSpeed") as? Double ?? 1.0
-        backgroundAudio = d.bool(forKey: "backgroundAudio")
+        // On unless turned off: with it off, locking the phone paused the video and left nothing on the lock screen.
+        backgroundAudio = d.object(forKey: "backgroundAudio") as? Bool ?? true
         resumePlayback = d.object(forKey: "resumePlayback") as? Bool ?? true
         nextEpisodeCountdown = d.object(forKey: "nextEpisodeCountdown") as? Int ?? 10
         keepSameSource = d.object(forKey: "keepSameSource") as? Bool ?? true

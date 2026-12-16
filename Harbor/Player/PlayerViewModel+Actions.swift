@@ -14,6 +14,7 @@ extension PlayerViewModel {
             seek(to: 0)
         }
         isPaused = false
+        pausedWhileAway = false
         engine?.set("pause", false)
         syncPiP()
         scheduleHide()

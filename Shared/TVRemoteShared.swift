@@ -1,8 +1,7 @@
 import Foundation
 import Security
 
-// Shared by the app and the HarborTVMedia extension: what the phone knows about Harbor on an Apple TV or a
-// Google TV, and the calls it makes to it. The TV side of this API is HarborTV/Services/PhoneLink and, on Google TV,
+// What the phone knows about Harbor on an Apple TV or a Google TV, and the calls it makes to it. The TV side of this API is HarborTV/Services/PhoneLink and, on Google TV,
 // src/lib/tv-link.
 
 /// A paired TV. The token is the secret the TV handed out when its code was typed in.

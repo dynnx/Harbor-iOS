@@ -319,7 +319,7 @@ extension AppSettings {
         seekStep = 10; autoPlayNext = true; autoSkipIntro = false; showSkipButton = true
         audioLanguage = language; subtitleLanguage = ""; subtitleScale = 1.0; subtitleBackground = false
         hardwareDecoding = true; hdrPassthrough = true; gestureControls = true
-        defaultSpeed = 1.0; backgroundAudio = false
+        defaultSpeed = 1.0; backgroundAudio = true
         autoNextOnStall = true; stallSeconds = 15; subtitleOutline = 3.0; subtitlesOffByDefault = false; secondSubtitleLanguage = ""
         sublingEnabled = false
         resumePlayback = true; nextEpisodeCountdown = 10; keepSameSource = true; tryNextSourceOnFail = true; holdSpeed = 2.0; startInLandscape = true; defaultAspect = "fit"; bufferSize = "normal"; subtitleColor = "white"; subtitleBold = false; subtitlePosition = 100.0; minQuality = "any"; requirePreferredLanguage = false; allowSeasonPacks = true; cachedOnly = false; addonTimeout = 25; blurUnwatchedEpisodes = false; showContinueWatching = true; startTab = "home"; haptics = true

@@ -454,7 +454,10 @@ extension PlayerViewModel {
     /// What the player does in the background when PiP is not carrying the picture.
     func applyBackgroundPolicy() {
         guard inBackground, !pipActive else { return }
-        if !settings.backgroundAudio { pause() }
+        if !settings.backgroundAudio {
+            pause()
+            pausedWhileAway = true
+        }
         engine?.setVideoEnabled(false)
     }
 }

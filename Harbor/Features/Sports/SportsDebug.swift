@@ -4,8 +4,19 @@ import Foundation
 /// Opens one sports page at launch, for screenshots.
 @MainActor
 enum SportsDebug {
+    /// `sports:watch:https://www.twitch.tv/lck` opens the esports hub with that stream playing.
+    static var video: SportsWebVideo?
+
     static func open(_ parts: [String], push: @escaping (SportsRoute) -> Void) {
         guard parts.count >= 2 else { return }
+        if parts[0] == "watch", let url = URL(string: parts[1...].joined(separator: ":")) {
+            video = SportsWebVideo(url: url)
+            push(.esportsHub)
+            return
+        }
+        if parts[0] == "skating" { push(.skating); return }
+        if parts[0] == "playoffs" { push(.playoffs); return }
+        if parts[0] == "snow" { push(.snow); return }
         Task {
             // `sports:esports:hub`, `ranking`, `schedule`, `picker`, `team`, `event` or `match`, then a game: `sports:esports:match:lol`.
             if parts[0] == "esports" {

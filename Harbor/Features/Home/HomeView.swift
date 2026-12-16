@@ -67,6 +67,10 @@ struct HomeView: View {
                         if !items.isEmpty { ContinueWatchingRail(items: Array(items.prefix(20))) }
                         if !ParentalStore.shared.hidesAnime { ContinueReadingRail() }
                     }
+                    if filter == .all, FestiveStore.shared.homeOn {
+                        ChristmasBanner()
+                        PosterRail<Int>(title: "Christmas films", metas: ChristmasMovies.metas, destination: nil)
+                    }
                     if filter == .all { SportsHomeRail() }
                     if filter == .anime { AniListAnimeShelves() }
                     if filter == .all, !TraktStore.shared.recommendations.isEmpty {
@@ -127,6 +131,7 @@ struct HarborWordmark: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(height: 20)
                 .foregroundStyle(Color.harborGold)
+                .overlay(alignment: .topLeading) { if FestiveStore.shared.themeOn { SantaHat().rotationEffect(.degrees(-18)).offset(x: -6, y: -9) } }
             Text("Harbor")
                 .font(.display(22, weight: .semibold))
                 .foregroundStyle(Color.ink)

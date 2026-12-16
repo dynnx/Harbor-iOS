@@ -64,6 +64,14 @@ extension PlayerViewModel {
                         try? text.write(toFile: dir + "/state-\(Int(self.position)).json", atomically: true, encoding: .utf8)
                     }
                 case "state": break
+                case "background":
+                    // As if iOS had just suspended and woken the app.
+                    self.enteredBackground()
+                    self.enteringForeground()
+                case "fakeend":
+                    // What mpv reports when the connection broke: the end of the file, long before the end.
+                    self.playbackEnded()
+                    NSLog("[pip] debug fakeend -> ended %d ready %d", self.hasEnded ? 1 : 0, self.isReady ? 1 : 0)
                 default: break
                 }
                 NSLog("[pip] debug %@ -> pos %.1f paused %d pipActive %d starting %d possible %d surfaceHidden %d frameOutput %d preview %d bg %d",

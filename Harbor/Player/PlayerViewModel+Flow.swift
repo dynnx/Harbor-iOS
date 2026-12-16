@@ -116,6 +116,7 @@ extension PlayerViewModel {
             reconnectLive(reason: "The stream ended.")
             return
         }
+        if reloadAfterEarlyEnd() { return }
         hasEnded = true
         isPaused = true
         if duration > 0 { position = duration }
@@ -136,6 +137,27 @@ extension PlayerViewModel {
         } else if upNext == nil {
             upNext = UpNext(remaining: nil)
         }
+    }
+
+    /// mpv reports the end of the file when the connection breaks too, most often after the app slept in the
+    /// background (iOS closes its sockets). A film that "ends" well before its last minute did not finish: load
+    /// it again where it stood instead of jumping to the end, marking it watched or starting the next episode.
+    private func reloadAfterEarlyEnd() -> Bool {
+        guard !isLive, duration > 120 else { return false }
+        let recentlyBack = Date().timeIntervalSince(returnedAt) < 45
+        var spot = position
+        // Back from the background, mpv may move the position to the end before reporting it: use where it was.
+        if recentlyBack, let away = backgroundPosition, duration - spot < 30 { spot = away }
+        guard duration - spot > 30 else { return false }
+        if Date().timeIntervalSince(lastEarlyEnd) > 180 { earlyEndReloads = 0 }
+        guard earlyEndReloads < 3 else { return false }
+        earlyEndReloads += 1
+        lastEarlyEnd = Date()
+        backgroundPosition = nil
+        let staysPaused = recentlyBack && pausedWhileAway
+        pip?.log("stream ended early at \(Int(spot))s of \(Int(duration))s, reloading (paused: \(staysPaused))")
+        beginLoad(url: currentURL, headers: currentHeaders, start: max(spot - 2, 0), paused: staysPaused)
+        return true
     }
 
     // MARK: Next episode

@@ -40,6 +40,9 @@ struct SportsSetupView: View {
                 ForEach(SportsLeagueCatalog.populatedGroups) { group in
                     tile(group.name, group.symbol, Color.accent, on: groups.contains(group.key)) { groups.formSymmetricDifference([group.key]) }
                 }
+                ForEach(SportsCalendarSport.allCases) { sport in
+                    tile(sport.title, sport.symbol, Color.accent, on: groups.contains(sport.groupKey)) { groups.formSymmetricDifference([sport.groupKey]) }
+                }
             }
         }
         .padding(.horizontal, Spacing.page)

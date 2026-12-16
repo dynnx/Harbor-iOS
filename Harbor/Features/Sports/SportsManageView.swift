@@ -102,7 +102,7 @@ struct SportsManageView: View {
                     NavigationLink(value: SportsRoute.choose) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Sports you watch")
-                            Text((SportsBoardStore.shared.esportsTitles.map(\.shortName) + SportsLeagueCatalog.populatedGroups.filter { favorites.groups.contains($0.key) }.map(\.name)).joined(separator: ", "))
+                            Text((SportsBoardStore.shared.esportsTitles.map(\.shortName) + SportsLeagueCatalog.populatedGroups.filter { favorites.groups.contains($0.key) }.map(\.name) + favorites.watchedCalendars.map(\.title)).joined(separator: ", "))
                                 .font(.footnote).foregroundStyle(Color.inkMuted)
                         }
                     }

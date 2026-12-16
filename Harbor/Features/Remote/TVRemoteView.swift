@@ -484,15 +484,12 @@ struct TVRemoteSettingsView: View {
             }
             .listRowBackground(Color.surface)
             if store.target != nil { TVMangaSettings() }
-            if #available(iOS 27.0, *) {
-                Section {
-                    Toggle("Show on the Lock Screen", isOn: Binding(get: { store.showsOnLockScreen }, set: { store.showsOnLockScreen = $0 }))
-                        .tint(Color.accent)
-                } footer: {
-                    Text("Shows what the TV plays on the Lock Screen and in the Dynamic Island. Open Harbor here once after starting something on the TV and it appears.")
-                }
-                .listRowBackground(Color.surface)
+            Section {
+                Label("Apple TV on the Lock Screen", systemImage: "lock.iphone")
+            } footer: {
+                Text("While Harbor plays on an Apple TV, your iPhone shows it on the Lock Screen and in Control Center by itself, with pause, skip and the progress bar. Harbor here doesn't need to be open. If it isn't there, tap the AirPlay button on the Control Center player, then Control Other Speakers & TVs, and pick the Apple TV.")
             }
+            .listRowBackground(Color.surface)
         }
         .formStyle(.grouped)
         .harborList()

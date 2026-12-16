@@ -143,6 +143,9 @@ final class MPVPlayerEngine {
             ("demuxer-readahead-secs", c.isLive ? "12" : ["20", "60", "180"][min(max(c.bufferLevel, 0), 2)]),
             // A live server that went quiet is asked again soon: waiting longer only empties the buffer.
             ("network-timeout", c.isLive ? "10" : "30"),
+            // iOS closes the connection while the app sleeps in the background. Without these, FFmpeg takes the
+            // dropped connection for the end of the file and mpv jumps to the end.
+            ("stream-lavf-o", c.isLive ? "" : "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=8"),
             ("hls-bitrate", "max"),
             ("keep-open", "yes"),
             ("idle", "yes"),
@@ -233,14 +236,17 @@ final class MPVPlayerEngine {
     // MARK: Commands
 
     /// Loads a URL, replacing whatever is playing. `start` resumes at that many seconds.
-    func load(url: URL, start: Double? = nil, headers: [String: String] = [:]) {
+    func load(url: URL, start: Double? = nil, headers: [String: String] = [:], paused: Bool = false) {
         applyHeaders(headers)
         aspectPinned = false
         var args = ["loadfile", url.absoluteString, "replace"]
-        if let start, start > 1 {
+        var fileOptions: [String] = []
+        if let start, start > 1 { fileOptions.append(String(format: "start=%.3f", start)) }
+        if paused { fileOptions.append("pause=yes") }
+        if !fileOptions.isEmpty {
             // mpv ≥ 0.38 takes an insertion index before the per-file options.
             if mpv_client_api_version() >= (2 << 16 | 3) { args.append("-1") }
-            args.append(String(format: "start=%.3f", start))
+            args.append(fileOptions.joined(separator: ","))
         }
         command(args)
     }

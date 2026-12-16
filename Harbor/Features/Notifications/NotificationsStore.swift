@@ -49,6 +49,8 @@ final class NotificationsStore {
     private(set) var mangaEnabled: Bool { didSet { d.set(mangaEnabled, forKey: "notifications.manga") } }
     /// The title of a tapped manga notification, until the app has opened it.
     var openedManga: MangaSummary?
+    /// The Twitch channel of a tapped "is live" alert, until the app has opened it.
+    var openedStream: String?
     private(set) var permission: Permission = .unknown
     /// Reminders currently queued with the system.
     private(set) var scheduledCount = 0
@@ -250,8 +252,10 @@ private final class ForegroundPresenter: NSObject, UNUserNotificationCenterDeleg
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let manga = (response.notification.request.content.userInfo["manga"] as? Data)
             .flatMap { try? JSONDecoder().decode(MangaSummary.self, from: $0) }
+        let stream = response.notification.request.content.userInfo["twitch"] as? String
         DispatchQueue.main.async {
             if let manga { NotificationsStore.shared.openedManga = manga }
+            if let stream { NotificationsStore.shared.openedStream = stream }
             completionHandler()
         }
     }

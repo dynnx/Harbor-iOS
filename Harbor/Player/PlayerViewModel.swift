@@ -180,6 +180,14 @@ final class PlayerViewModel {
     @ObservationIgnored var speedBeforeBoost = 1.0
     @ObservationIgnored var originalBrightness: CGFloat?
     @ObservationIgnored var inBackground = false
+    /// Where playback stood when the app went to the background, and when it came back.
+    @ObservationIgnored var backgroundPosition: Double?
+    @ObservationIgnored var returnedAt = Date.distantPast
+    /// Paused when the app left (by the viewer or by the background policy) and not played since.
+    @ObservationIgnored var pausedWhileAway = false
+    /// Reloads after a stream broke off early, to stop a link that really is short from looping.
+    @ObservationIgnored var earlyEndReloads = 0
+    @ObservationIgnored var lastEarlyEnd = Date.distantPast
     @ObservationIgnored var autoSubtitleDone = false
     @ObservationIgnored var feedbackToken = 0
     @ObservationIgnored var lastChapterIndex: Int?
@@ -382,6 +390,9 @@ final class PlayerViewModel {
         pip?.log("entered background (pipActive=\(pipActive))")
         endScrub(commit: false)
         seekPreview?.suspend()
+        backgroundPosition = isReady && !isLive && !hasEnded ? position : nil
+        pausedWhileAway = isPaused
+        updateNowPlaying(force: true)
         if pipActive { return }
         if PlayerPiPController.autoStartEnabled, canUsePiP, isReady, !isPaused {
             // The system opens picture in picture around this moment. Only fall back to the plain
@@ -397,6 +408,7 @@ final class PlayerViewModel {
 
     func enteringForeground() {
         inBackground = false
+        returnedAt = Date()
         pip?.log("entering foreground (pipActive=\(pipActive))")
         if pipActive {
             // Back in Harbor: the picture returns to the full player once the app is active.
@@ -415,7 +427,7 @@ final class PlayerViewModel {
     }
 
     /// Starts (or restarts) loading a URL and puts the UI back into its loading state.
-    func beginLoad(url: URL, headers: [String: String], start: Double?) {
+    func beginLoad(url: URL, headers: [String: String], start: Double?, paused: Bool = false) {
         retryTask?.cancel()
         currentURL = url
         currentHeaders = headers
@@ -424,7 +436,8 @@ final class PlayerViewModel {
         hasEnded = false
         isBuffering = false
         isSeeking = false
-        isPaused = false
+        // mpv sends no change when the file starts paused and the last one was paused too.
+        isPaused = paused
         bufferPercent = 0
         cachedUntil = 0
         awaitingStart = true
@@ -432,7 +445,7 @@ final class PlayerViewModel {
         requestedStart = start
         if let start, start > 1 { position = start } else { position = 0 }
         if seekPreview?.url != url { discardSeekPreview() }
-        engine?.load(url: url, start: start, headers: headers)
+        engine?.load(url: url, start: start, headers: headers, paused: paused)
         updateSubling()     // a channel after a film (or the other way round)
         showControls()
     }

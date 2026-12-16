@@ -34,7 +34,7 @@ You need iOS or iPadOS 26 or newer. Harbor isn't on the App Store, so pick one o
 | --- | --- | --- |
 | [**A. AltStore**](#a-altstore) | A Mac or PC, once | You want updates on the phone |
 | [**B. Sideloadly**](#b-sideloadly) | A Mac or PC, and a cable | You want it quick |
-| [**C. One command**](#c-one-command-on-a-mac) | A Mac with Xcode 27 | You want everything, lock screen controls included |
+| [**C. One command**](#c-one-command-on-a-mac) | A Mac with Xcode 27 | You have a Mac with Xcode anyway |
 
 A free Apple account is enough for all three. Apple makes apps signed with a free account stop opening after 7 days. AltStore can renew Harbor for you; with the others, install it again and your data stays.
 
@@ -96,7 +96,7 @@ Every step is optional.
 
 The remote moves around Harbor, types in Search and controls what is playing. Harbor has to be open on the TV.
 
-Lock screen controls for the TV need iOS 27 and install option C.
+While Harbor plays on an Apple TV, the iPhone shows it on the Lock Screen and in Control Center by itself, with pause, skip and the progress bar, because the Apple TV app reports what it plays to the system. Harbor on the phone doesn't need to be open for that.
 
 ## If something goes wrong
 

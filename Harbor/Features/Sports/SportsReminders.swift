@@ -35,7 +35,11 @@ final class SportsReminders {
     func isSet(_ match: SportsEsportsMatch) -> Bool { picked.contains(match.id) }
 
     /// What an alert needs, from a game or an esports match.
-    private struct Alert { var id: String; var title: String; var start: Date; var place: String }
+    private struct Alert {
+        var id: String; var title: String; var start: Date; var place: String
+        /// Set for whole-day events: the alert comes at `start` with this text instead of 10 minutes before.
+        var note: String? = nil
+    }
     private func alert(_ game: SportsGame) -> Alert? {
         guard game.timeSet, let start = game.start else { return nil }
         return Alert(id: game.uid, title: game.title, start: start, place: [game.leagueDef?.name, SportsFormat.broadcasts(game, limit: 2)].compactMap { $0 }.joined(separator: " · "))
@@ -43,6 +47,15 @@ final class SportsReminders {
     private func alert(_ match: SportsEsportsMatch) -> Alert {
         Alert(id: match.id, title: match.teams.map(\.name).joined(separator: " vs "), start: match.start, place: [match.title.name, match.eventName].filter { !$0.isEmpty }.joined(separator: " · "))
     }
+
+    func isSet(_ event: SportsSkatingEvent) -> Bool { picked.contains(event.id) }
+    /// Skating sessions have no published times here, so the alert comes at 9 in the morning of the first day.
+    private func alert(_ event: SportsSkatingEvent) -> Alert {
+        let morning = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: event.startDate()) ?? event.startDate()
+        return Alert(id: event.id, title: "\(event.fullName) \(event.flag)", start: morning, place: "",
+                     note: "\(event.discipline.name) starts today in \(event.city).")
+    }
+    func toggle(_ event: SportsSkatingEvent) async { await toggle(event.id, alert(event)) }
 
     func toggle(_ game: SportsGame) async { await toggle(game.uid, alert(game)) }
     func toggle(_ match: SportsEsportsMatch) async { await toggle(match.id, alert(match)) }
@@ -85,8 +98,8 @@ final class SportsReminders {
         guard start > Date() else { return }
         let content = UNMutableNotificationContent()
         content.title = alert.title
-        let soon = start.timeIntervalSinceNow > 11 * 60
-        content.body = (soon ? "Starts in 10 minutes." : "Starting now.") + (place.isEmpty ? "" : " \(place)")
+        let soon = alert.note == nil && start.timeIntervalSinceNow > 11 * 60
+        content.body = alert.note ?? ((soon ? "Starts in 10 minutes." : "Starting now.") + (place.isEmpty ? "" : " \(place)"))
         content.sound = .default
         content.threadIdentifier = "harbor.sports"
         let fire = soon ? start.addingTimeInterval(-600) : start

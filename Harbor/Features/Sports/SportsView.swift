@@ -31,7 +31,7 @@ struct SportsView: View {
 
     var body: some View {
         // With only esports picked, this page is the esports hub.
-        if !favorites.needsSetup, favorites.leagues.isEmpty, !board.esportsTitles.isEmpty { SportsEsportsHubView(isHome: true) }
+        if !favorites.needsSetup, favorites.leagues.isEmpty, favorites.watchedCalendars.isEmpty, !board.esportsTitles.isEmpty { SportsEsportsHubView(isHome: true) }
         else if favorites.needsSetup {
             SportsSetupView { withAnimation { picking = true } }.navigationTitle("Sports").navigationBarTitleDisplayMode(.inline)
         } else { page }
@@ -112,7 +112,11 @@ struct SportsView: View {
         if picking || (favorites.teams.isEmpty && esports.teams.isEmpty), !board.esportsTitles.isEmpty { SportsEsportsTeamsRail(title: nil, isPicking: true) }
         let watchable = home.watchable.filter { !favorites.showsOnlyMine || favorites.involvesFollowedTeam($0.game) }
         if favorites.shows(.watch), !watchable.isEmpty { SportsWatchRail(items: watchable) }
+        if SportsSpecials.showsChristmasGames(), favorites.groups.contains("basketball") || favorites.groups.contains("football") { SportsChristmasGamesSection() }
+        if SportsSpecials.showsPlayoffs(), favorites.groups.contains("football") { SportsPlayoffsCard() }
         if favorites.shows(.esports) { SportsEsportsHomeSection() }
+        ForEach(favorites.watchedCalendars) { SportsSkatingCard(sport: $0) }
+        if let offer = SportsCalendarSport.allCases.first(where: favorites.shouldOffer) { SportsSkatingOffer(sport: offer) }
         if favorites.shows(.highlights) { SportsClipRail(title: favorites.teams.isEmpty ? "Highlights" : "Highlights for you", clips: home.clips) }
         if favorites.shows(.watch), home.hasChannels == false, !ParentalStore.shared.hidesLiveTV { SportsChannelsPrompt() }
     }
@@ -126,6 +130,18 @@ struct SportsView: View {
                 if count > 0 { Chip(title: "Live \(count)", systemImage: "dot.radiowaves.left.and.right", isSelected: group == Self.live) { group = Self.live } }
                 if !board.esportsTitles.isEmpty {
                     Chip(title: "Esports", systemImage: "gamecontroller.fill", isSelected: false) { opensEsports = true }
+                }
+                ForEach(favorites.watchedCalendars) { sport in
+                    NavigationLink(value: sport.route) {
+                        HStack(spacing: 6) {
+                            Image(systemName: sport.symbol).font(.system(size: 13, weight: .semibold))
+                            Text(sport.title).font(.system(size: 14.5, weight: .semibold))
+                        }
+                        .foregroundStyle(Color.ink).padding(.horizontal, 15).frame(height: 36)
+                        .background(Color.elevated, in: Capsule()).overlay(Capsule().strokeBorder(Color.edgeSoft, lineWidth: 1))
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressScale)
                 }
                 ForEach(SportsLeagueCatalog.groups.filter { used.contains($0.key) }) { g in
                     Chip(title: g.name, systemImage: g.symbol, isSelected: group == g.key) { group = g.key }
