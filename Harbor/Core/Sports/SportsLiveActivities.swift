@@ -105,7 +105,7 @@ enum SportsWidgetSync {
     @MainActor
     static func push() {
         let teams = SportsFavoritesStore.shared.teams.compactMap { team -> SportsWidgetTeam? in
-            guard let def = SportsLeagueCatalog.league(key: team.leagueKey) else { return nil }
+            guard let def = SportsLeagueCatalog.league(key: team.leagueKey), !def.isScheduleOnly else { return nil }
             return SportsWidgetTeam(id: team.id, path: def.path, league: def.name, name: team.name, abbr: team.abbr, logo: team.logo)
         }
         let before = SportsWidgetVault.load()

@@ -16,12 +16,46 @@ final class SportsReminders {
     /// An alert for every game of a followed team.
     private(set) var followsTeams: Bool
     private(set) var denied = false
+    /// How long before the start alerts come, unless a game has its own choice.
+    private(set) var defaultLead: SportsReminderLead
+    /// When each alert was set to come, by id. Kept three days past that moment.
+    private var queued: [String: Double] { didSet { d.set(queued, forKey: "sports.reminderTimes") } }
+    /// Own choices by `SportsGame.uid`, in minutes.
+    private(set) var leads: [String: Int]
     @ObservationIgnored private let d = UserDefaults.standard
     @ObservationIgnored private var center: UNUserNotificationCenter { .current() }
 
     private init() {
         picked = Set(d.stringArray(forKey: "sports.reminders") ?? [])
         followsTeams = d.bool(forKey: "sports.teamReminders")
+        defaultLead = SportsReminderLead(rawValue: d.integer(forKey: "sports.reminderLead")) ?? .ten
+        leads = d.dictionary(forKey: "sports.reminderLeads") as? [String: Int] ?? [:]
+        let recent = Date().addingTimeInterval(-3 * 86400).timeIntervalSince1970
+        queued = (d.dictionary(forKey: "sports.reminderTimes") as? [String: Double] ?? [:]).filter { $0.value > recent }
+    }
+
+    func lead(for uid: String) -> SportsReminderLead { leads[uid].flatMap(SportsReminderLead.init) ?? defaultLead }
+
+    func setDefaultLead(_ lead: SportsReminderLead) async {
+        defaultLead = lead
+        d.set(lead.rawValue, forKey: "sports.reminderLead")
+        await sync(SportsBoardStore.shared.all)
+    }
+
+    /// Sets a reminder with its own lead time, or moves the one there is.
+    func set(_ game: SportsGame, lead: SportsReminderLead) async {
+        guard await allowed() else { return }
+        picked.insert(game.uid)
+        leads[game.uid] = lead.rawValue
+        saveLeads()
+        d.set(Array(picked), forKey: "sports.reminders")
+        if let alert = alert(game) { await schedule(alert) }
+        Haptics.success()
+    }
+
+    private func saveLeads() {
+        leads = leads.filter { picked.contains($0.key) }
+        d.set(leads, forKey: "sports.reminderLeads")
     }
 
     func isSet(_ game: SportsGame) -> Bool { picked.contains(game.uid) }
@@ -37,11 +71,16 @@ final class SportsReminders {
     /// What an alert needs, from a game or an esports match.
     private struct Alert {
         var id: String; var title: String; var start: Date; var place: String
-        /// Set for whole-day events: the alert comes at `start` with this text instead of 10 minutes before.
+        /// Set for whole-day events: the alert comes at `start` with this text instead of ahead of it.
         var note: String? = nil
     }
     private func alert(_ game: SportsGame) -> Alert? {
-        guard game.timeSet, let start = game.start else { return nil }
+        guard let start = game.start else { return nil }
+        guard game.timeSet else {
+            // No time published: an alert in the morning, for games picked by hand only.
+            guard picked.contains(game.uid), let morning = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: start) else { return nil }
+            return Alert(id: game.uid, title: game.title, start: morning, place: "", note: "This is today. The start time wasn't published.")
+        }
         return Alert(id: game.uid, title: game.title, start: start, place: [game.leagueDef?.name, SportsFormat.broadcasts(game, limit: 2)].compactMap { $0 }.joined(separator: " · "))
     }
     private func alert(_ match: SportsEsportsMatch) -> Alert {
@@ -55,18 +94,19 @@ final class SportsReminders {
         return Alert(id: event.id, title: "\(event.fullName) \(event.flag)", start: morning, place: "",
                      note: "\(event.discipline.name) starts today in \(event.city).")
     }
-    func toggle(_ event: SportsSkatingEvent) async { await toggle(event.id, alert(event)) }
+    func toggle(_ event: SportsSkatingEvent) async { await toggle(event.id) { alert(event) } }
 
-    func toggle(_ game: SportsGame) async { await toggle(game.uid, alert(game)) }
-    func toggle(_ match: SportsEsportsMatch) async { await toggle(match.id, alert(match)) }
-    private func toggle(_ uid: String, _ alert: Alert?) async {
+    func toggle(_ game: SportsGame) async { await toggle(game.uid) { alert(game) } }
+    func toggle(_ match: SportsEsportsMatch) async { await toggle(match.id) { alert(match) } }
+    private func toggle(_ uid: String, _ alert: () -> Alert?) async {
         if picked.remove(uid) != nil {
             let id = Self.prefix + uid
             center.removePendingNotificationRequests(withIdentifiers: [id])
+            saveLeads()
         } else {
             guard await allowed() else { return }
             picked.insert(uid)
-            if let alert { await schedule(alert) }
+            if let alert = alert() { await schedule(alert) }
             Haptics.success()
         }
         d.set(Array(picked), forKey: "sports.reminders")
@@ -90,7 +130,12 @@ final class SportsReminders {
         let keep = Set(wanted.prefix(Self.limit).map { Self.prefix + $0.id } + picked.map { Self.prefix + $0 })
         let stale = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.prefix) && !keep.contains($0) }
         center.removePendingNotificationRequests(withIdentifiers: stale)
-        for alert in wanted.prefix(Self.limit) { await schedule(alert) }
+        for alert in wanted.prefix(Self.limit) {
+            // Once its alert has come, a game gets no second, later one, unless it moved.
+            let lead = lead(for: alert.id)
+            if alert.note == nil, let fired = queued[alert.id], fired <= Date().timeIntervalSince1970, SportsReminderLead.fitting(lead, start: alert.start) != lead { continue }
+            await schedule(alert)
+        }
     }
 
     private func schedule(_ alert: Alert) async {
@@ -98,11 +143,12 @@ final class SportsReminders {
         guard start > Date() else { return }
         let content = UNMutableNotificationContent()
         content.title = alert.title
-        let soon = alert.note == nil && start.timeIntervalSinceNow > 11 * 60
-        content.body = alert.note ?? ((soon ? "Starts in 10 minutes." : "Starting now.") + (place.isEmpty ? "" : " \(place)"))
+        let lead = alert.note == nil ? SportsReminderLead.fitting(lead(for: alert.id), start: start) : nil
+        content.body = alert.note ?? ((lead?.text(start) ?? "Starting now.") + (place.isEmpty ? "" : " \(place)"))
         content.sound = .default
         content.threadIdentifier = "harbor.sports"
-        let fire = soon ? start.addingTimeInterval(-600) : start
+        let fire = start.addingTimeInterval(-(lead?.seconds ?? 0))
+        queued[alert.id] = fire.timeIntervalSince1970
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
         try? await center.add(UNNotificationRequest(identifier: Self.prefix + alert.id, content: content,
                                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))

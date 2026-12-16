@@ -70,6 +70,8 @@ enum SportsRoute: Hashable {
     case skating
     case playoffs
     case snow
+    case schedule, events, liveAlerts
+    case fightCard(SportsGame)
 
     @MainActor @ViewBuilder
     var destination: some View {
@@ -91,6 +93,10 @@ enum SportsRoute: Hashable {
         case .skating: SportsSkatingView()
         case .playoffs: SportsPlayoffsView()
         case .snow: SportsSkatingView(sport: .snow)
+        case .schedule: SportsScheduleView()
+        case .events: SportsEventsView()
+        case .liveAlerts: SportsLiveAlertsView()
+        case .fightCard(let game): SportsFightCardView(game: game)
         case .esportsPicker(let title): SportsEsportsPickerView(title: title ?? SportsBoardStore.shared.esportsTitles.first ?? .valorant)
         }
     }
@@ -211,7 +217,7 @@ struct SportsGameRow: View {
             Text(side.name).font(.system(size: 15, weight: .medium)).lineLimit(1)
             Spacer(minLength: 6)
             if game.state != .pre {
-                Text(settings.shows(game) ? side.score : "•").font(.system(size: 16, weight: .bold)).monospacedDigit()
+                Text(settings.shows(game) ? SportsCricket.short(side.score) : "•").font(.system(size: 16, weight: .bold)).monospacedDigit()
             } else if let record = side.record {
                 Text(record).font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.inkSubtle)
             }
@@ -227,11 +233,17 @@ struct SportsGameList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(games, id: \.uid) { game in
-                NavigationLink(value: SportsRoute.game(game)) { SportsGameRow(game: game, showsLeague: showsLeague) }
-                    .buttonStyle(.plain)
-                    .contextMenu { SportsGameMenu(game: game) }
-                if game.uid != games.last?.uid { Divider().overlay(Color.edgeSoft).padding(.leading, 14) }
+            // A night of fights is one row that opens the card.
+            let rows = SportsFightCards.grouped(games)
+            ForEach(rows, id: \.first?.uid) { bouts in
+                if bouts.count > 1 {
+                    NavigationLink(value: SportsRoute.fightCard(bouts[0])) { SportsFightNightRow(bouts: bouts, showsLeague: showsLeague) }.buttonStyle(.plain)
+                } else if let game = bouts.first {
+                    NavigationLink(value: SportsRoute.game(game)) { SportsGameRow(game: game, showsLeague: showsLeague) }
+                        .buttonStyle(.plain)
+                        .contextMenu { SportsGameMenu(game: game) }
+                }
+                if bouts.first?.uid != rows.last?.first?.uid { Divider().overlay(Color.edgeSoft).padding(.leading, 14) }
             }
         }
         .harborCard()
@@ -245,9 +257,7 @@ struct SportsGameMenu: View {
     var body: some View {
         if game.state == .pre, game.start != nil, game.timeSet {
             let on = SportsReminders.shared.isSet(game)
-            Button { Task { await SportsReminders.shared.toggle(game) } } label: {
-                Label(on ? "Cancel reminder" : "Remind me", systemImage: on ? "bell.slash" : "bell")
-            }
+            Menu { SportsReminderChoices(game: game) } label: { Label(on ? "Reminder on" : "Remind me", systemImage: on ? "bell.fill" : "bell") }
         }
         if let group = SportsLeagueCatalog.group(game.group) {
             Button { withAnimation { SportsFavoritesStore.shared.choose(groups: SportsFavoritesStore.shared.groups.subtracting([group.key])) } } label: { Label("Stop showing \(group.name.lowercased())", systemImage: "eye.slash") }

@@ -3,14 +3,17 @@ import SwiftUI
 /// A team: next game, form, results and fixtures, squad, injuries, news, ground.
 struct SportsTeamView: View {
     let team: SportsTeam
-    enum Tab: String, CaseIterable, Identifiable { case overview = "Overview", games = "Games", squad = "Squad", table = "Table", news = "News"; var id: String { rawValue } }
+    enum Tab: String, CaseIterable, Identifiable { case overview = "Overview", games = "Games", squad = "Squad", stats = "Stats", injuries = "Injuries", table = "Table", about = "About", news = "News"; var id: String { rawValue }
+        static var start: Tab { SportsDebugTab.name.flatMap(Tab.init) ?? .overview }
+    }
 
     @State private var profile: SportsTeamProfile?
     @State private var games: [SportsGame] = []
     @State private var table: SportsStandingsTable?
     @State private var failure: String?
     @State private var loaded = false
-    @State private var tab = Tab.overview
+    @State private var tab = Tab.start
+    @State private var squadSearch = ""
     @State private var favorites = SportsFavoritesStore.shared
 
     private var league: SportsLeague? { SportsLeagueCatalog.league(key: team.leagueKey) }
@@ -23,6 +26,7 @@ struct SportsTeamView: View {
         return g
     }
 
+    private var hidesResults: Bool { SportsSettings.shared.hidesScores && !SportsSettings.shared.revealed.contains("team:\(team.uid)") }
     private var past: [SportsGame] { games.filter { $0.state == .post }.sorted { $0.startMs > $1.startMs } }
     private var next: [SportsGame] { games.filter { $0.state != .post }.sorted { $0.startMs < $1.startMs } }
 
@@ -32,6 +36,9 @@ struct SportsTeamView: View {
             case .overview: true
             case .games: !games.isEmpty
             case .squad: profile?.squad.isEmpty == false
+            case .stats: league.map { !$0.isScheduleOnly && ["football", "basketball", "baseball", "hockey"].contains($0.group) } ?? false
+            case .injuries: profile?.injuries.isEmpty == false
+            case .about: league != nil
             case .table: table != nil
             case .news: profile?.news.isEmpty == false
             }
@@ -52,6 +59,9 @@ struct SportsTeamView: View {
                     case .overview: overview
                     case .games: gameLists
                     case .squad: squad
+                    case .stats: SportsTeamStatsTab(team: profile?.team ?? team)
+                    case .injuries: SportsBlock(title: "Injuries") { SportsInjuryRows(rows: profile?.injuries ?? []) }
+                    case .about: SportsTeamAboutTab(team: profile?.team ?? team)
                     case .table: if let table { SportsTableView(table: table, marked: [team.id], onlyMarked: true) }
                     case .news: if let news = profile?.news { SportsBlock(title: "News") { SportsNewsList(articles: news) } }
                     }
@@ -84,8 +94,8 @@ struct SportsTeamView: View {
         return VStack(spacing: 10) {
             SportsLogo(url: team.logoURL, name: team.name, size: 92)
             Text(team.name).font(.display(27)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
-            Text([profile?.standing, league?.name].compactMap { $0?.isEmpty == false ? $0 : nil }.first ?? "").font(.system(size: 14)).foregroundStyle(Color.inkMuted)
-            if let records = profile?.records, !records.isEmpty {
+            Text([hidesResults ? nil : profile?.standing, league?.name].compactMap { $0?.isEmpty == false ? $0 : nil }.first ?? "").font(.system(size: 14)).foregroundStyle(Color.inkMuted)
+            if let records = profile?.records.filter({ $0.value != "0-0" && $0.value != "0-0-0" }), !records.isEmpty, !hidesResults {
                 HStack(spacing: 22) {
                     ForEach(records) { r in
                         VStack(spacing: 2) {
@@ -116,11 +126,10 @@ struct SportsTeamView: View {
         }
         let form = SportsExtrasParser.form(past, teamID: team.id)
         if !form.isEmpty {
-            SportsBlock(title: "Form", note: "Last five \(league.map { "in \($0.name)" } ?? "here"), newest on the right.") { SportsFormStrip(games: form, size: 34) }
+            SportsResultsGate(key: "team:\(team.uid)", title: "Form") { SportsBlock(title: "Form", note: "Last five \(league.map { "in \($0.name)" } ?? "here"), newest on the right.") { SportsFormStrip(games: form, size: 34) } }
         }
         if !past.isEmpty { heading("Latest results"); SportsGameList(games: Array(past.prefix(3)), showsLeague: false) }
         if next.count > 1 { heading("Coming up"); SportsGameList(games: Array(next.dropFirst().prefix(4)), showsLeague: false) }
-        if let injuries = profile?.injuries, !injuries.isEmpty { SportsBlock(title: "Injuries") { SportsInjuryRows(rows: Array(injuries.prefix(25))) } }
         if let p = profile, !p.venue.isEmpty || !p.coach.isEmpty {
             SportsBlock(title: "Club", padded: true) {
                 if !p.venueImage.isEmpty {
@@ -146,7 +155,19 @@ struct SportsTeamView: View {
 
     @ViewBuilder
     private var squad: some View {
-        ForEach(profile?.squad ?? []) { group in
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.inkSubtle)
+            TextField("Find a player", text: $squadSearch).autocorrectionDisabled().foregroundStyle(Color.ink)
+            if !squadSearch.isEmpty { Button { squadSearch = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.inkSubtle).frame(width: 44, height: 44) }.accessibilityLabel("Clear") }
+        }
+        .font(.system(size: 15)).padding(.leading, 14).frame(minHeight: 44).harborCard().padding(.horizontal, Spacing.page)
+        let found = (profile?.squad ?? []).compactMap { group -> SportsSquadGroup? in
+            guard !squadSearch.isEmpty else { return group }
+            let players = group.players.filter { $0.name.localizedStandardContains(squadSearch) || $0.jersey == squadSearch || $0.positionName.localizedStandardContains(squadSearch) }
+            return players.isEmpty ? nil : SportsSquadGroup(name: group.name, players: players)
+        }
+        if found.isEmpty { Text("Nobody in the squad matches that.").font(.system(size: 14)).foregroundStyle(Color.inkMuted).padding(.top, 20) }
+        ForEach(found) { group in
             SportsBlock(title: group.name) {
                 ForEach(group.players) { p in
                     NavigationLink(value: SportsRoute.player(id: p.id, name: p.name, leagueKey: team.leagueKey)) {

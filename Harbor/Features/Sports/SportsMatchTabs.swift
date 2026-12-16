@@ -87,13 +87,13 @@ struct SportsStatsTab: View {
         let used = Set(bars.map { $0.label.lowercased() })
         let rest = detail.stats.filter { !used.contains($0.label.lowercased()) }
         if !bars.isEmpty {
-            SportsBlock(title: "Head to head") {
+            SportsBlock(title: "Team numbers") {
                 HStack { key(game.home, style.color(.home)); Spacer(); key(game.away, style.color(.away)) }
                 VStack(spacing: 14) { ForEach(bars) { SportsCompareBar(row: $0, style: style) } }
             }
         }
         if !rest.isEmpty {
-            SportsBlock(title: bars.isEmpty ? "Head to head" : "More numbers") {
+            SportsBlock(title: bars.isEmpty ? "Team numbers" : "More numbers") {
                 ForEach(rest) { row in
                     HStack {
                         Text(row.home).frame(width: 70, alignment: .leading); Spacer()
@@ -129,6 +129,8 @@ struct SportsLineupsTab: View {
             .padding(.horizontal, Spacing.page)
             .navigationDestination(item: $picked) { SportsPlayerView(id: $0.id, name: $0.name, leagueKey: game.leagueDef?.key ?? "") }
         }
+        SportsFieldLineupBlock(game: game, detail: detail)
+        if SportsDepthBlock.offers(game) { SportsDepthBlock(game: game) }
         ForEach([(game.home, detail.homeRoster), (game.away, detail.awayRoster)], id: \.0.id) { side, roster in
             if !roster.isEmpty {
                 SportsBlock(title: side.name) {
@@ -183,13 +185,15 @@ struct SportsPlayersTab: View {
             .pickerStyle(.segmented).padding(.horizontal, Spacing.page)
         let id = side == .home ? game.home.id : game.away.id
         ForEach(detail.playerStats.filter { $0.teamID == id && !$0.rows.isEmpty }) { table in
-            SportsBlock(title: table.name.isEmpty ? "Players" : table.name, padded: false) {
+            SportsBlock(title: table.name.isEmpty ? "Players" : table.name, note: table.note.nilIfEmpty, padded: false) {
                 SportsNumbersTable(labels: table.labels, rows: table.rows.map { line in
                     .init(id: line.id, name: line.player.name, values: line.values,
                           route: .player(id: line.player.id, name: line.player.name, leagueKey: game.leagueDef?.key ?? ""))
                 })
             }
         }
+        let pairs = detail.partnerships.filter { $0.teamID == id }
+        if !pairs.isEmpty { SportsPartnershipsBlock(pairs: pairs) }
     }
 }
 

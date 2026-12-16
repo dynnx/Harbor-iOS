@@ -5,8 +5,9 @@ struct SportsMatchView: View {
     let game: SportsGame
 
     enum Tab: String, CaseIterable, Identifiable {
-        case overview = "Overview", plays = "Plays", stats = "Stats", lineups = "Line-ups", players = "Players", table = "Table", news = "News"
+        case overview = "Overview", plays = "Plays", stats = "Stats", lineups = "Line-ups", players = "Players", injuries = "Injuries", meetings = "Meetings", table = "Table", news = "News"
         var id: String { rawValue }
+        static var start: Tab { SportsDebugTab.name.flatMap(Tab.init) ?? .overview }
     }
 
     @State private var detail: SportsMatchDetail?
@@ -17,7 +18,7 @@ struct SportsMatchView: View {
     @State private var sources: [SportsWatchSource]?
     @State private var starting: String?
     @State private var playError: String?
-    @State private var tab = Tab.overview
+    @State private var tab = Tab.start
     @State private var settings = SportsSettings.shared
     @Environment(\.scenePhase) private var phase
 
@@ -28,9 +29,11 @@ struct SportsMatchView: View {
         if let d = detail {
             if !d.extras.plays.isEmpty || !d.events.isEmpty { out.append(.plays) }
             if !d.extras.comparisons.isEmpty || !d.stats.isEmpty { out.append(.stats) }
-            if !d.homeRoster.isEmpty || !d.awayRoster.isEmpty { out.append(.lineups) }
+            if !d.homeRoster.isEmpty || !d.awayRoster.isEmpty || SportsDepthBlock.offers(shown) { out.append(.lineups) }
             if !d.playerStats.isEmpty { out.append(.players) }
+            if !d.extras.homeInjuries.isEmpty || !d.extras.awayInjuries.isEmpty { out.append(.injuries) }
         }
+        if SportsESPNClient.hasMeetings(shown) { out.append(.meetings) }
         if standings != nil { out.append(.table) }
         if detail?.extras.news.isEmpty == false { out.append(.news) }
         return out
@@ -42,6 +45,7 @@ struct SportsMatchView: View {
             LazyVStack(spacing: 16) {
                 SportsMatchHeader(game: g, detail: detail)
                 actions(g)
+                if SportsFightCards.isBout(g) { SportsFightCardLink(game: g) }
                 if settings.shows(g) {
                     if tabs.count > 1 {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -140,11 +144,7 @@ struct SportsMatchView: View {
                     }
                 }
                 if remind {
-                    let on = SportsReminders.shared.isSet(g)
-                    Button { Task { await SportsReminders.shared.toggle(g) } } label: {
-                        Label(on ? "Reminder on" : "Remind me", systemImage: on ? "bell.fill" : "bell")
-                    }
-                    .buttonStyle(GlassPillStyle())
+                    SportsReminderButton(game: g)
                 }
                 if lockScreen {
                     let on = SportsLiveActivities.shared.isOn(g)
@@ -175,6 +175,8 @@ struct SportsMatchView: View {
             case .stats: SportsStatsTab(game: g, detail: d)
             case .lineups: SportsLineupsTab(game: g, detail: d)
             case .players: SportsPlayersTab(game: g, detail: d)
+            case .injuries: SportsInjuriesBlock(game: g, extras: d.extras)
+            case .meetings: SportsMeetingsTab(game: g)
             case .table: if let standings { SportsTableView(table: standings, marked: [g.home.id, g.away.id], onlyMarked: true) }
             case .news: SportsBlock(title: "News") { SportsNewsList(articles: d.extras.news) }
             }
@@ -183,8 +185,12 @@ struct SportsMatchView: View {
         } else {
             if tab == .table, let standings {
                 SportsTableView(table: standings, marked: [g.home.id, g.away.id], onlyMarked: true)
+            } else if tab == .meetings {
+                SportsMeetingsTab(game: g)
             } else if g.isFieldEvent, !g.field.isEmpty {
                 SportsFieldBoard(game: g)
+            } else if failure == nil, g.leagueDef?.isScheduleOnly == true {
+                SportsScheduleOnlyInfo(game: g)
             } else {
                 EmptyStateView(symbol: failure == nil ? "sportscourt" : "wifi.exclamationmark", title: failure == nil ? "Nothing more yet" : "Couldn't load this game",
                                message: failure ?? "Line-ups, form and numbers appear closer to the start.", actionTitle: failure == nil ? nil : "Try again",
@@ -218,7 +224,7 @@ struct SportsMatchHeader: View {
                             Text(!game.timeSet ? "TBD" : game.start.map { $0.formatted(date: .omitted, time: .shortened) } ?? "vs").font(.system(size: 24, weight: .bold)).foregroundStyle(Color.ink)
                             if let start = game.start { Text(SportsFormat.day(start)).font(.system(size: 13)).foregroundStyle(Color.inkMuted) }
                         } else {
-                            Text(open ? "\(game.home.score)–\(game.away.score)" : "•–•")
+                            Text(open ? "\(SportsCricket.short(game.home.score))–\(SportsCricket.short(game.away.score))" : "•–•")
                                 .font(.system(size: 44, weight: .heavy)).monospacedDigit().foregroundStyle(Color.ink)
                                 .lineLimit(1).minimumScaleFactor(0.45)
                                 .contentTransition(.numericText())
@@ -229,7 +235,7 @@ struct SportsMatchHeader: View {
                     .frame(minWidth: 120).padding(.top, 12)
                     side(game.away)
                 }
-                if open { scorers; periods }
+                if open { scorers; SportsScoreBreakdown(game: game) }
                 if open, game.isLive, let moment = game.moment { Text(moment).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink).multilineTextAlignment(.center) }
             }
         }
@@ -283,32 +289,6 @@ struct SportsMatchHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: edge == .leading ? .leading : .trailing)
     }
-
-    @ViewBuilder
-    private var periods: some View {
-        let count = max(game.home.periods.count, game.away.periods.count)
-        if count > 1, game.group != "soccer" {
-            let grid = Grid(horizontalSpacing: count > 7 ? 9 : 14, verticalSpacing: 6) {
-                GridRow {
-                    Text("")
-                    ForEach(0..<count, id: \.self) { Text(SportsLeagueCatalog.periodLabel(game.group, $0 + 1)) }
-                    Text("T")
-                }
-                .font(.system(size: 11, weight: .medium)).foregroundStyle(Color.inkSubtle)
-                ForEach([game.home, game.away], id: \.id) { side in
-                    GridRow {
-                        Text(side.shortName).font(.system(size: 12.5, weight: .semibold)).gridColumnAlignment(.leading).lineLimit(1)
-                        ForEach(0..<count, id: \.self) { i in Text(i < side.periods.count ? side.periods[i].value : "–") }
-                        Text(side.score).fontWeight(.bold)
-                    }
-                    .font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.ink)
-                }
-            }
-            ViewThatFits(in: .horizontal) { grid; ScrollView(.horizontal, showsIndicators: false) { grid } }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Color.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-        }
-    }
 }
 
 // MARK: - Overview
@@ -332,14 +312,15 @@ struct SportsMatchOverview: View {
         if let kind = SportsGroundKind(group: game.group), kind != .gridiron, places.count > 1 { SportsShotsBlock(game: game, kind: kind, shots: places) }
         if !x.homeLeaders.isEmpty || !x.awayLeaders.isEmpty { SportsLeadersBlock(game: game, extras: x) }
         if detail.homeProfile != nil || detail.awayProfile != nil { SportsTaleBlock(game: game, detail: detail) }
-        formBlock
-        if !x.homeInjuries.isEmpty || !x.awayInjuries.isEmpty { SportsInjuriesBlock(game: game, extras: x) }
-        if let series = x.series, !series.games.isEmpty {
+        SportsResultsGate(game: game, title: "Form") { formBlock }
+        if let series = x.series, !series.games.isEmpty, !SportsSettings.shared.hidesScores || SportsSettings.shared.revealed.contains(game.uid) {
             SportsBlock(title: series.title.isEmpty ? "Past meetings" : series.title, note: series.summary.isEmpty ? nil : series.summary, padded: false) {
                 VStack(spacing: 0) { ForEach(series.games.prefix(6), id: \.uid) { SportsGameRow(game: $0) } }
             }
         }
         if let odds = x.odds, SportsSettings.shared.oddsVisible { SportsOddsBlock(game: game, odds: odds) }
+        if SportsSettings.shared.marketOddsVisible, game.state != .post, !game.isFieldEvent { SportsMarketOddsBlock(game: game) }
+        SportsWhereToWatchBlock(game: game)
         SportsInfoBlock(game: game, extras: x, sources: sources)
     }
 
@@ -513,6 +494,7 @@ struct SportsWinBlock: View {
                 }
                 .frame(minHeight: 50, alignment: .top)
             }
+            SportsSwingList(game: game, swings: extras.swings(limit: 5), marker: $marker)
         }
     }
 
@@ -739,13 +721,11 @@ struct SportsInfoBlock: View {
     let extras: SportsMatchExtras
     let sources: [SportsWatchSource]?
     var body: some View {
-        let providers = SportsWatchFinder.providers(for: game)
         let rows: [(String, String)] = [
             ("Starts", !game.timeSet ? SportsFormat.status(game) : game.start.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? ""),
             ("Ground", [game.context?.venue, extras.city].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")),
             ("Crowd", extras.attendance.map { $0.formatted() } ?? ""), ("Referee", extras.referee ?? ""), ("Weather", extras.weather ?? ""),
             ("TV", SportsFormat.broadcasts(game, limit: 6) ?? ""),
-            ("Streaming", providers.map(\.name).joined(separator: ", ")),
         ].filter { !$0.1.isEmpty }
         if !rows.isEmpty {
             SportsBlock(title: "Match facts") {
