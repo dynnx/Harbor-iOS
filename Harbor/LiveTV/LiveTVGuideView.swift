@@ -407,6 +407,7 @@ struct LiveTVProgrammeSheet: View {
     let programme: EPGProgramme
     let watch: () -> Void
 
+    @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 26
 
     var body: some View {
@@ -466,6 +467,15 @@ struct LiveTVProgrammeSheet: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
+                    if !upcoming, LiveTVStore.shared.canReplay(programme, on: channel) {
+                        Button {
+                            dismiss()
+                            LiveTVStore.shared.replay(programme, on: channel)
+                        } label: {
+                            Label("Watch from the start", systemImage: "backward.end.fill").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(GlassPillStyle())
+                    }
                     if live {
                         Button(action: watch) {
                             Label("Watch", systemImage: "play.fill").frame(maxWidth: .infinity)
@@ -476,6 +486,16 @@ struct LiveTVProgrammeSheet: View {
                             Label("Watch \(channel.name) now", systemImage: "play.fill").lineLimit(1).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(GlassPillStyle())
+                        if upcoming {
+                            let on = LiveReminders.shared.has(programme, on: channel)
+                            Button { Task { await LiveReminders.shared.toggle(programme, on: channel) } } label: {
+                                Label(on ? "Reminder is set" : "Remind me", systemImage: on ? "bell.fill" : "bell").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(GlassPillStyle())
+                            if LiveReminders.shared.denied {
+                                Text("Allow notifications for Harbor in the Settings app first.").font(.footnote).foregroundStyle(Color.danger)
+                            }
+                        }
                         Text(upcoming ? "This programme starts \(programme.startDate.formatted(.relative(presentation: .named)))."
                                       : "This programme has ended.")
                             .font(.footnote)

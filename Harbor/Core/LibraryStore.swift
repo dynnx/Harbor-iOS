@@ -229,11 +229,13 @@ final class LibraryStore: PlaybackReporting {
     // MARK: PlaybackReporting
 
     func playbackProgress(media: MediaRef, position: Double, duration: Double) {
+        if LiveVodStore.owns(media) { return LiveVodStore.shared.note(media, position: position, duration: duration, stopped: false) }
         record(media: media, position: position, duration: duration, finished: false)
         TrackerHub.shared.playbackProgress(media: media, position: position, duration: duration)
     }
 
     func playbackEnded(media: MediaRef, position: Double, duration: Double, finished: Bool) {
+        if LiveVodStore.owns(media) { return LiveVodStore.shared.note(media, position: finished ? duration : position, duration: duration, stopped: true) }
         let done = finished || (duration > 0 && position / duration >= Self.finishedRatio)
         record(media: media, position: position, duration: duration, finished: done)
         flush()

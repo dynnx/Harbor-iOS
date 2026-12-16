@@ -60,7 +60,7 @@ struct LiveCountry: Hashable, Identifiable, Sendable {
 
     static func detect(_ channel: LiveChannel) -> LiveCountry? {
         if let found = detect(group: channel.group) { return found }
-        if let declared = channel.attrs["tvg-country"],
+        if let declared = channel.country,
            let first = declared.split(whereSeparator: { $0 == ";" || $0 == "," || $0.isWhitespace }).first,
            let code = lookup(String(first)) {
             return LiveCountry(code: code)
@@ -92,13 +92,13 @@ struct LiveCountry: Hashable, Identifiable, Sendable {
         var groupCache: [String: String?] = [:]
         var byCountry: [String: [LiveChannel]] = [:]
         for channel in channels {
-            let key = channel.group ?? ""
+            let key = channel.group
             var code: String?
             if let cached = groupCache[key] { code = cached } else {
                 code = detect(group: channel.group)?.code
                 groupCache[key] = code
             }
-            if code == nil, channel.attrs["tvg-country"] != nil { code = detect(channel)?.code }
+            if code == nil, channel.country != nil { code = detect(channel)?.code }
             guard let code else { continue }
             byCountry[code, default: []].append(channel)
         }

@@ -13,6 +13,8 @@ struct LiveTVView: View {
     @State private var showPlaylists = false
     @State private var showGroups = false
     @State private var showRecordings = false
+    @State private var showOnDemand = false
+    @State private var showReminders = false
     @State private var multiview = MultiviewStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -22,12 +24,14 @@ struct LiveTVView: View {
         var catalog: Int
         var favourites: Int
         var recents: [String]
+        var country: String?
     }
 
     private var queryKey: QueryKey {
         QueryKey(filter: filter, search: search, catalog: store.catalogRevision,
                  favourites: filter == .favourites ? store.favouritesRevision : 0,
-                 recents: filter == .recents ? store.recentIDs : [])
+                 recents: filter == .recents ? store.recentIDs : filter == .mostWatched ? store.mostWatchedIDs : [],
+                 country: store.country)
     }
 
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -61,6 +65,8 @@ struct LiveTVView: View {
         .sheet(isPresented: $showPlaylists) {
             NavigationStack { LiveTVPlaylistsView(showsDone: true) }
         }
+        .navigationDestination(isPresented: $showOnDemand) { LiveOnDemandView() }
+        .sheet(isPresented: $showReminders) { NavigationStack { LiveRemindersView() } }
         .sheet(isPresented: $showGroups) {
             NavigationStack { LiveTVGroupsView() }
         }
@@ -230,6 +236,8 @@ struct LiveTVView: View {
             if isSearching { return ("magnifyingglass", "No channels match \u{201C}\(search)\u{201D}", "Check the spelling, or try part of the name.") }
             switch filter {
             case .favourites: return ("star", "No favorites yet", "Swipe a channel to the left, or touch and hold it, to add it here.")
+            case .mostWatched: return ("flame", "Nothing here yet", "Channels you play more than once appear here.")
+            case .networks: return ("antenna.radiowaves.left.and.right", "No big networks found", "None of your channels matches one of the main networks.")
             case .recents: return ("clock", "Nothing watched yet", "Channels you play appear here.")
             default:
                 if !store.failedPlaylists.isEmpty { return ("tv.slash", "No channels loaded", "Fix the playlist above, then pull down to refresh.") }
@@ -317,15 +325,29 @@ struct LiveTVView: View {
                     if store.playlists.count > 1 {
                         Picker("Playlist", selection: activePlaylist) {
                             Text("All playlists").tag(String?.none)
-                            ForEach(store.playlists) { Text($0.name).tag(String?.some($0.id)) }
+                            ForEach(store.playlists.filter { $0.isOn && $0.hasChannels }) { Text($0.name).tag(String?.some($0.id)) }
                         }
                         .pickerStyle(.inline)
+                    }
+                    if store.catalog.countries.count > 1 {
+                        Menu {
+                            Picker("Country", selection: Binding(get: { store.country }, set: { store.setCountry($0) })) {
+                                Text("All countries").tag(String?.none)
+                                ForEach(store.catalog.countries) { Text("\($0.name) (\($0.count.formatted()))").tag(String?.some($0.code)) }
+                            }
+                        } label: {
+                            Label(store.catalog.countries.first { $0.code == store.country }?.name ?? "Country", systemImage: "globe")
+                        }
+                    }
+                    Section {
+                        Button("On demand", systemImage: "film.stack") { showOnDemand = true }
+                        Button("Reminders", systemImage: "bell") { showReminders = true }
+                        Button("Recordings", systemImage: "record.circle") { showRecordings = true }
                     }
                     Section {
                         Button("Add playlist", systemImage: "plus") { editor = .add(.m3uURL) }
                         Button("Playlists", systemImage: "list.bullet.rectangle") { showPlaylists = true }
                         Button("Groups", systemImage: "square.stack") { showGroups = true }
-                        Button("Recordings", systemImage: "record.circle") { showRecordings = true }
                     }
                     Section {
                         Button("Refresh now", systemImage: "arrow.clockwise") { Task { await store.refreshAll() } }
@@ -456,7 +478,7 @@ struct LiveTVGroupsView: View {
 
     private var groups: [LiveGroup] {
         let needle = LiveTVText.fold(search.trimmingCharacters(in: .whitespaces))
-        return needle.isEmpty ? store.catalog.groups : store.catalog.groups.filter { LiveTVText.fold($0.name).contains(needle) }
+        return needle.isEmpty ? store.orderedGroups : store.orderedGroups.filter { LiveTVText.fold($0.name).contains(needle) }
     }
 
     var body: some View {
@@ -465,7 +487,7 @@ struct LiveTVGroupsView: View {
                 ForEach(groups) { group in
                     Toggle(isOn: binding(group.name)) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(group.name).foregroundStyle(Color.ink)
+                            Text(store.isPinned(group.name) ? "\(Image(systemName: "pin.fill")) \(group.name)" : "\(group.name)").foregroundStyle(Color.ink)
                             Text("\(group.count.formatted()) \(group.count == 1 ? "channel" : "channels")")
                                 .font(.footnote)
                                 .foregroundStyle(Color.inkSubtle)
@@ -473,9 +495,13 @@ struct LiveTVGroupsView: View {
                     }
                     .tint(Color.accent)
                     .listRowBackground(Color.surface)
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                        Button(store.isPinned(group.name) ? "Unpin" : "Pin", systemImage: "pin") { store.togglePinned(group.name) }.tint(Color.accent)
+                    }
                 }
+                .onMove(perform: search.isEmpty ? { store.moveGroups(from: $0, to: $1) } : nil)
             } footer: {
-                Text("Groups that are switched off are left out of All, search and the guide. Favorites stay visible.")
+                Text("Swipe right to pin a group to the front, or touch and hold it to move it. Groups that are switched off are left out of All, search and the guide. Favorites stay visible.")
             }
         }
         .scrollContentBackground(.hidden)

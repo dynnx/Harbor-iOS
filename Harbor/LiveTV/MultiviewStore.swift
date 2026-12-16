@@ -202,7 +202,7 @@ final class MultiviewTile: Identifiable {
         awaitingStart = true
         lastProgress = Date()
         lastPosition = -1
-        engine.load(url: url, headers: channel.headers)
+        engine.load(url: url, headers: LiveTVStore.shared.headers(for: channel))
         engine.set("pause", false)
     }
 

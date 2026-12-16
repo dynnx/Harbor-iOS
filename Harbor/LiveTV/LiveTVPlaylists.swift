@@ -30,7 +30,7 @@ struct LiveTVPlaylistEditor: View {
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
 
-    private enum Field: Hashable { case url, server, username, password, name, guide, paste }
+    private enum Field: Hashable { case url, server, username, password, name, guide, paste, agent, referrer }
 
     private var existing: LivePlaylist? {
         if case .edit(let playlist) = target { return playlist }
@@ -50,6 +50,11 @@ struct LiveTVPlaylistEditor: View {
             initial.username = playlist.username ?? ""
             initial.epgURL = playlist.epgURL ?? ""
             initial.fileName = playlist.fileName
+            initial.userAgent = playlist.userAgent ?? ""
+            initial.referrer = playlist.referrer ?? ""
+            initial.format = playlist.format
+            initial.guideOffset = playlist.guideOffset ?? 0
+            initial.isOn = playlist.isOn
         }
         _draft = State(initialValue: initial)
     }
@@ -60,7 +65,7 @@ struct LiveTVPlaylistEditor: View {
                 if existing == nil {
                     Section {
                         Picker("Source", selection: $draft.kind) {
-                            ForEach([LivePlaylistKind.m3uURL, .xtream, .m3uFile]) { Text($0.title).tag($0) }
+                            ForEach([LivePlaylistKind.m3uURL, .xtream, .m3uFile, .guide]) { Text($0 == .guide ? "Guide" : $0 == .xtream ? "Xtream" : $0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .listRowBackground(Color.clear)
@@ -72,6 +77,7 @@ struct LiveTVPlaylistEditor: View {
                 case .m3uURL: linkSection
                 case .xtream: xtreamSection
                 case .m3uFile: fileSection
+                case .guide: EmptyView()
                 }
 
                 Section {
@@ -86,11 +92,13 @@ struct LiveTVPlaylistEditor: View {
                         .focused($focus, equals: .guide)
                         .submitLabel(.done)
                 } header: {
-                    Text("Optional")
+                    Text(draft.kind == .guide ? "Guide" : "Optional")
                 } footer: {
                     Text(guideFooter)
                 }
                 .listRowBackground(Color.surface)
+
+                moreSection
 
                 if let error {
                     Section {
@@ -157,6 +165,33 @@ struct LiveTVPlaylistEditor: View {
     }
 
     // MARK: Sections
+
+    private var moreSection: some View {
+        Section {
+            if existing != nil { Toggle("Use this source", isOn: $draft.isOn) }
+            Picker("Guide time", selection: $draft.guideOffset) {
+                ForEach(Array(stride(from: -12.0, through: 12.0, by: 0.5)), id: \.self) { hours in
+                    Text(hours == 0 ? "As sent" : "\(hours > 0 ? "+" : "\u{2212}")\(abs(hours).formatted()) h").tag(hours)
+                }
+            }
+            if draft.kind != .guide {
+                Picker("Stream format", selection: $draft.format) {
+                    Text("Automatic").tag(LiveStreamFormat?.none)
+                    ForEach(LiveStreamFormat.allCases) { Text($0.title).tag(LiveStreamFormat?.some($0)) }
+                }
+            }
+            TextField("User-Agent", text: $draft.userAgent, prompt: Text("User-Agent"))
+                .textInputAutocapitalization(.never).autocorrectionDisabled().focused($focus, equals: .agent)
+            TextField("Referer", text: $draft.referrer, prompt: Text("Referer"))
+                .textInputAutocapitalization(.never).autocorrectionDisabled().focused($focus, equals: .referrer)
+        } header: {
+            Text("More")
+        } footer: {
+            Text("Move the guide if programmes show at the wrong hour. The other fields are only needed when your provider asks for them.")
+        }
+        .listRowBackground(Color.surface)
+        .tint(Color.accent)
+    }
 
     private var linkSection: some View {
         Section {
@@ -276,11 +311,13 @@ struct LiveTVPlaylistEditor: View {
         case .m3uURL: "Name (uses the host if empty)"
         case .xtream: "Name (uses the server if empty)"
         case .m3uFile: "Name (uses the file name if empty)"
+        case .guide: "Name (uses the host if empty)"
         }
     }
 
     private var guideFooter: String {
         switch draft.kind {
+        case .guide: "An XMLTV address. It fills in channels your other playlists have no guide for."
         case .xtream: "Leave the guide address empty to use the one your provider serves."
         default: "Leave the guide address empty to use the one named in the playlist, if any."
         }
@@ -304,6 +341,8 @@ struct LiveTVPlaylistEditor: View {
         let guide = draft.epgURL.trimmingCharacters(in: .whitespaces)
         if !guide.isEmpty, !Self.isWebURL(guide) { return false }
         switch draft.kind {
+        case .guide:
+            return !guide.isEmpty
         case .m3uURL:
             return trimmedURL.isEmpty ? existing != nil : Self.isWebURL(trimmedURL)
         case .xtream:
@@ -416,7 +455,16 @@ struct LiveTVPlaylistsView: View {
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button("Remove", systemImage: "trash", role: .destructive) { pendingDelete = playlist }
                         }
+                        .contextMenu {
+                            Button(playlist.isOn ? "Switch off" : "Switch on", systemImage: playlist.isOn ? "pause.circle" : "play.circle") {
+                                store.setPlaylist(playlist.id, on: !playlist.isOn)
+                            }
+                        }
                         .swipeActions(edge: .leading) {
+                            Button(playlist.isOn ? "Off" : "On", systemImage: "power") {
+                                store.setPlaylist(playlist.id, on: !playlist.isOn)
+                            }
+                            .tint(Color.inkSubtle)
                             Button("Refresh", systemImage: "arrow.clockwise") {
                                 Task { await store.refresh(playlist.id, forceGuide: true) }
                             }
@@ -425,7 +473,7 @@ struct LiveTVPlaylistsView: View {
                         .listRowBackground(Color.surface)
                     }
                 } footer: {
-                    Text("Channels refresh every 12 hours and the guide every 6. Swipe right on a playlist to refresh it now.")
+                    Text("Channels refresh every 12 hours and the guide every 6. Swipe right on a playlist to refresh it now or switch it off.")
                 }
             }
             Section {
@@ -493,7 +541,11 @@ struct LiveTVPlaylistsView: View {
     }
 
     private func channelLine(_ playlist: LivePlaylist) -> String {
+        if !playlist.isOn { return "Switched off" }
+        guard playlist.hasChannels else { return playlist.kind.title }
         var parts = [playlist.kind.title, "\(playlist.channelCount.formatted()) \(playlist.channelCount == 1 ? "channel" : "channels")"]
+        if let titles = playlist.titleCount { parts.append("\(titles.formatted()) on demand") }
+        if let expires = playlist.account?.expires { parts.append("until \(expires.formatted(date: .abbreviated, time: .omitted))") }
         if let fetched = playlist.fetchedAt { parts.append("updated \(fetched.liveTVRelative)") }
         return parts.joined(separator: " \u{00B7} ")
     }

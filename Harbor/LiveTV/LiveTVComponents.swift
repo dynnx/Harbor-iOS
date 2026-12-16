@@ -138,9 +138,14 @@ struct LiveTVChipsBar: View {
                     chip(.all, symbol: nil)
                     chip(.favourites, symbol: "star.fill")
                     if !store.recentIDs.isEmpty { chip(.recents, symbol: "clock") }
+                    if !store.mostWatchedIDs.isEmpty { chip(.mostWatched, symbol: "flame") }
+                    if store.hasTopNetworks { chip(.networks, symbol: "antenna.radiowaves.left.and.right") }
                     ForEach(store.visibleGroups) { group in
-                        chip(.group(group.name), symbol: nil, count: group.count)
+                        chip(.group(group.name), symbol: store.isPinned(group.name) ? "pin.fill" : nil, count: group.count)
                             .contextMenu {
+                                Button(store.isPinned(group.name) ? "Unpin" : "Pin to the front", systemImage: store.isPinned(group.name) ? "pin.slash" : "pin") {
+                                    store.togglePinned(group.name)
+                                }
                                 Button("Hide group", systemImage: "eye.slash") {
                                     if filter == .group(group.name) { filter = .all }
                                     store.setGroup(group.name, hidden: true)

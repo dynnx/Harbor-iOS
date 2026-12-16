@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// Immutable snapshot of every channel the UI can show, in playlist order.
 struct LiveCatalog: Sendable {
@@ -7,13 +8,17 @@ struct LiveCatalog: Sendable {
     /// Groups in first-seen order, including hidden ones.
     var groups: [LiveGroup] = []
     var index: [String: Int] = [:]
+    /// Countries named by the groups or channels, largest first.
+    var countries: [LiveCountry] = []
+    var byCountry: [String: [LiveChannel]] = [:]
 
     static let empty = LiveCatalog()
 
     static func build(order: [String], channels: [String: [LiveChannel]]) -> LiveCatalog {
         var all: [LiveChannel] = []
         all.reserveCapacity(order.reduce(0) { $0 + (channels[$1]?.count ?? 0) })
-        for id in order { all.append(contentsOf: channels[id] ?? []) }
+        // Films and episodes an M3U playlist mixes in belong to On demand.
+        for id in order { all.append(contentsOf: (channels[id] ?? []).filter(LiveClassifier.isLive)) }
         var groupIndex: [String: Int] = [:]
         var groups: [LiveGroup] = []
         var index: [String: Int] = [:]
@@ -23,14 +28,16 @@ struct LiveCatalog: Sendable {
             if let g = groupIndex[ch.group] { groups[g].count += 1 }
             else { groupIndex[ch.group] = groups.count; groups.append(LiveGroup(name: ch.group, count: 1)) }
         }
-        return LiveCatalog(channels: all, groups: groups, index: index)
+        let byCountry = LiveCountry.index(all)
+        return LiveCatalog(channels: all, groups: groups, index: index, countries: byCountry.countries, byCountry: byCountry.byCountry)
     }
 
     func channel(_ id: String) -> LiveChannel? { index[id].map { channels[$0] } }
 
     /// A non-empty search looks across every visible group, whatever chip is selected.
-    func filtered(_ filter: LiveFilter, search: String, favourites: [String], recents: [String],
-                  hidden: Set<String>) -> [LiveChannel] {
+    func filtered(_ filter: LiveFilter, search: String, favourites: [String], recents: [String], mostWatched: [String] = [],
+                  hidden: Set<String>, country: String? = nil) -> [LiveChannel] {
+        let channels = country.map { byCountry[$0] ?? [] } ?? self.channels
         let needle = LiveTVText.fold(search.trimmingCharacters(in: .whitespaces))
         if !needle.isEmpty {
             let asNumber = Int(needle)
@@ -42,9 +49,17 @@ struct LiveCatalog: Sendable {
         case .all: return hidden.isEmpty ? channels : channels.filter { !hidden.contains($0.group) }
         case .favourites: return favourites.compactMap(channel)
         case .recents: return recents.compactMap(channel)
+        case .mostWatched: return mostWatched.compactMap(channel)
+        case .networks:
+            return LiveTopNetworks.rows(channels.filter { !hidden.contains($0.group) }, region: country ?? Self.region)
+                .flatMap { $0.networks.map(\.channel) }
         case .group(let name): return channels.filter { $0.group == name }
         }
     }
+}
+
+extension LiveCatalog {
+    static var region: String { Locale.current.region?.identifier ?? "US" }
 }
 
 enum LiveLayout: String, Codable, Sendable { case list, grid }
@@ -69,6 +84,14 @@ final class LiveTVStore {
     private(set) var favouritesRevision = 0
     private(set) var recentIDs: [String] = []
     private(set) var hiddenGroups: Set<String> = []
+    /// Groups kept in front, in the order they were pinned.
+    private(set) var pinnedGroups: [String] = []
+    /// The order chosen by hand; groups not in it follow in playlist order.
+    private(set) var groupOrder: [String] = []
+    /// Channel ids by how often they were played.
+    private(set) var watchCounts: [String: Int] = [:]
+    /// Limits the channels to one country (ISO code).
+    private(set) var country: String?
     var layout: LiveLayout = .list { didSet { if layout != oldValue { saveState() } } }
     /// Limits the catalog to one playlist; nil shows all of them.
     private(set) var activePlaylistID: String?
@@ -90,6 +113,8 @@ final class LiveTVStore {
     @ObservationIgnored private var guides: [String: EPGIndex] = [:]
     @ObservationIgnored private var guideKeyMemo: [String: String] = [:]
     @ObservationIgnored private var guideMissMemo: Set<String> = []
+    /// Programme lists moved by a guide offset, by channel id.
+    @ObservationIgnored private var movedMemo: [String: [EPGProgramme]] = [:]
     @ObservationIgnored private var shortGuide: [String: [EPGProgramme]] = [:]
     @ObservationIgnored private var shortGuideRequested: [String: Date] = [:]
     @ObservationIgnored private var shortGuideInFlight = 0
@@ -104,6 +129,10 @@ final class LiveTVStore {
         var hiddenGroups: [String] = []
         var layout: LiveLayout = .list
         var activePlaylistID: String?
+        var pinnedGroups: [String]?
+        var groupOrder: [String]?
+        var watchCounts: [String: Int]?
+        var country: String?
     }
 
     private struct ChannelCache: Codable {
@@ -126,6 +155,10 @@ final class LiveTVStore {
         recentIDs = state.recents
         hiddenGroups = Set(state.hiddenGroups)
         layout = state.layout
+        pinnedGroups = state.pinnedGroups ?? []
+        groupOrder = state.groupOrder ?? []
+        watchCounts = state.watchCounts ?? [:]
+        country = state.country
         activePlaylistID = playlists.contains { $0.id == state.activePlaylistID } ? state.activePlaylistID : nil
     }
 
@@ -170,10 +203,10 @@ final class LiveTVStore {
     func refreshStale() {
         guard isReady else { return }
         let now = Date()
-        for playlist in playlists {
+        for playlist in playlists where playlist.isOn {
             let age = playlist.fetchedAt.map { now.timeIntervalSince($0) } ?? .infinity
-            let missing = channelsByPlaylist[playlist.id] == nil
-            if missing || (age > Self.playlistMaxAge && playlist.kind != .m3uFile) {
+            let missing = channelsByPlaylist[playlist.id] == nil && playlist.hasChannels
+            if missing || (age > Self.playlistMaxAge && playlist.kind != .m3uFile && playlist.hasChannels) {
                 Task { await self.refresh(playlist.id) }
             } else {
                 let guideAge = playlist.epgFetchedAt.map { now.timeIntervalSince($0) } ?? .infinity
@@ -188,8 +221,52 @@ final class LiveTVStore {
     var isGuideLoading: Bool { !guideLoading.isEmpty }
     var hasGuide: Bool { _ = guideRevision; return !guides.isEmpty }
 
-    /// Groups shown as chips: playlist order, hidden ones removed.
-    var visibleGroups: [LiveGroup] { catalog.groups.filter { !hiddenGroups.contains($0.name) } }
+    /// Groups shown as chips: pinned first, then the order chosen by hand, then playlist order. Hidden ones are left out.
+    var visibleGroups: [LiveGroup] {
+        let shown = orderedGroups.filter { !hiddenGroups.contains($0.name) }
+        guard let country else { return shown }
+        let here = Set((catalog.byCountry[country] ?? []).map(\.group))
+        return shown.filter { here.contains($0.name) }
+    }
+
+    var orderedGroups: [LiveGroup] {
+        guard !pinnedGroups.isEmpty || !groupOrder.isEmpty else { return catalog.groups }
+        var rank: [String: Int] = [:]
+        for name in pinnedGroups + groupOrder where rank[name] == nil { rank[name] = rank.count }
+        return catalog.groups.enumerated().sorted {
+            (rank[$0.element.name] ?? .max, $0.offset) < (rank[$1.element.name] ?? .max, $1.offset)
+        }.map(\.element)
+    }
+
+    /// Channels played at least twice, most played first.
+    var mostWatchedIDs: [String] {
+        Array(watchCounts.filter { $0.value > 1 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(Self.maxRecents).map(\.key))
+    }
+
+    var hasTopNetworks: Bool { !LiveTopNetworks.definitions(region: country ?? LiveCatalog.region).isEmpty }
+
+    func setCountry(_ code: String?) {
+        guard code != country else { return }
+        country = code
+        catalogRevision += 1
+        saveState()
+    }
+
+    func isPinned(_ group: String) -> Bool { pinnedGroups.contains(group) }
+
+    func togglePinned(_ group: String) {
+        if isPinned(group) { pinnedGroups.removeAll { $0 == group } } else { pinnedGroups.append(group) }
+        saveState()
+    }
+
+    func moveGroups(from source: IndexSet, to destination: Int) {
+        var names = orderedGroups.map(\.name)
+        names.move(fromOffsets: source, toOffset: destination)
+        let pinned = Set(pinnedGroups)
+        pinnedGroups = names.filter(pinned.contains)
+        groupOrder = names
+        saveState()
+    }
 
     func playlist(_ id: String) -> LivePlaylist? { playlists.first { $0.id == id } }
 
@@ -207,22 +284,24 @@ final class LiveTVStore {
     /// Filtered channels, computed off the main thread (a 50k list takes a few milliseconds).
     func channels(for filter: LiveFilter, search: String) async -> [LiveChannel] {
         let catalog = catalog, favourites = favouriteOrder, recents = recentIDs, hidden = hiddenGroups
+        let country = country, most = mostWatchedIDs
         if catalog.channels.count < 2000 {
-            return catalog.filtered(filter, search: search, favourites: favourites, recents: recents, hidden: hidden)
+            return catalog.filtered(filter, search: search, favourites: favourites, recents: recents, mostWatched: most, hidden: hidden, country: country)
         }
         return await Task.detached(priority: .userInitiated) {
-            catalog.filtered(filter, search: search, favourites: favourites, recents: recents, hidden: hidden)
+            catalog.filtered(filter, search: search, favourites: favourites, recents: recents, mostWatched: most, hidden: hidden, country: country)
         }.value
     }
 
     private func rebuildCatalog() async {
         catalogGeneration += 1
         let generation = catalogGeneration
-        let order = playlists.map(\.id).filter { activePlaylistID == nil || $0 == activePlaylistID }
+        let order = playlists.filter { $0.isOn && $0.hasChannels }.map(\.id).filter { activePlaylistID == nil || $0 == activePlaylistID }
         let source = channelsByPlaylist
         let built = await Task.detached(priority: .userInitiated) { LiveCatalog.build(order: order, channels: source) }.value
         guard generation == catalogGeneration else { return }
         catalog = built
+        if let country, built.byCountry[country] == nil, !built.channels.isEmpty { self.country = nil }
         catalogRevision += 1
         guideKeyMemo.removeAll()
         guideMissMemo.removeAll()
@@ -253,12 +332,14 @@ final class LiveTVStore {
     private func noteWatched(_ channel: LiveChannel) {
         recentIDs.removeAll { $0 == channel.id }
         recentIDs.insert(channel.id, at: 0)
+        watchCounts[channel.id, default: 0] += 1
         if recentIDs.count > Self.maxRecents { recentIDs.removeLast(recentIDs.count - Self.maxRecents) }
         saveState()
     }
 
     func clearRecents() {
         recentIDs = []
+        watchCounts = [:]
         saveState()
     }
 
@@ -279,7 +360,8 @@ final class LiveTVStore {
 
     private func saveState() {
         Storage.save(SavedState(favourites: favouriteOrder, recents: recentIDs, hiddenGroups: hiddenGroups.sorted(),
-                                layout: layout, activePlaylistID: activePlaylistID), to: Files.state)
+                                layout: layout, activePlaylistID: activePlaylistID, pinnedGroups: pinnedGroups,
+                                groupOrder: groupOrder, watchCounts: watchCounts, country: country), to: Files.state)
     }
 
     private func savePlaylists() { Storage.save(playlists, to: Files.playlists) }
@@ -324,7 +406,8 @@ final class LiveTVStore {
         let secret = made.1
         let sourceChanged = secret != oldSecret || playlist.server != existing.server || playlist.username != existing.username
             || (draft.kind == .m3uFile && draft.fileData != nil)
-        let guideChanged = playlist.epgURL != existing.epgURL
+            || playlist.userAgent != existing.userAgent || playlist.referrer != existing.referrer
+        let guideChanged = playlist.epgURL != existing.epgURL || (playlist.isOn && !existing.isOn)
 
         if sourceChanged {
             let sourceFile = Storage.url(Files.source(id))
@@ -346,8 +429,25 @@ final class LiveTVStore {
             }
         } else {
             replace(playlist)
+            if playlist.isOn != existing.isOn {
+                if !playlist.isOn, activePlaylistID == id { activePlaylistID = nil }
+                await rebuildCatalog()
+                refreshStale()
+            }
+            if playlist.guideOffset != existing.guideOffset { guideDidChange() }
         }
-        if sourceChanged || guideChanged { Task { await self.refreshGuide(id, force: true) } }
+        if playlist.isOn, sourceChanged || guideChanged { Task { await self.refreshGuide(id, force: true) } }
+    }
+
+    /// Switches a source off without losing anything that belongs to it.
+    func setPlaylist(_ id: String, on: Bool) {
+        guard var playlist = playlist(id), playlist.isOn != on else { return }
+        playlist.isOff = on ? nil : true
+        replace(playlist)
+        if !on, activePlaylistID == id { activePlaylistID = nil }
+        saveState()
+        guideDidChange()
+        Task { await rebuildCatalog(); refreshStale() }
     }
 
     // MARK: Linked devices
@@ -357,7 +457,7 @@ final class LiveTVStore {
 
     /// A playlist with everything needed to sign in to it.
     func sharedDraft(_ id: String) -> LivePlaylistDraft? {
-        guard let playlist = playlist(id), playlist.kind != .m3uFile, let secret = secret(for: id) else { return nil }
+        guard let playlist = playlist(id), playlist.kind != .m3uFile, playlist.hasChannels, let secret = secret(for: id) else { return nil }
         var draft = LivePlaylistDraft()
         draft.kind = playlist.kind
         draft.name = playlist.name
@@ -374,7 +474,16 @@ final class LiveTVStore {
 
     /// Adds or changes a playlist that already works on a linked device. Its channels load in their own time, so a
     /// provider that is down for a moment doesn't lose it.
-    func adopt(_ draft: LivePlaylistDraft, as held: String?) {
+    func adopt(_ linked: LivePlaylistDraft, as held: String?) {
+        var draft = linked
+        // The link doesn't carry these, so the choices made here stay.
+        if let old = held.flatMap(playlist) {
+            draft.userAgent = old.userAgent ?? ""
+            draft.referrer = old.referrer ?? ""
+            draft.format = old.format
+            draft.guideOffset = old.guideOffset ?? 0
+            draft.isOn = old.isOn
+        }
         let id = held ?? UUID().uuidString.lowercased()
         guard let made = try? Self.makePlaylist(id: id, from: draft, existing: held.flatMap(playlist), existingSecret: nil) else { return }
         if let secret = made.1 {
@@ -407,6 +516,9 @@ final class LiveTVStore {
         favouriteIDs = Set(favouriteOrder)
         favouritesRevision += 1
         recentIDs.removeAll { $0.hasPrefix(prefix) }
+        watchCounts = watchCounts.filter { !$0.key.hasPrefix(prefix) }
+        LiveVodStore.shared.clear(id)
+        LiveReminders.shared.forget(playlistID: id)
         shortGuide = shortGuide.filter { !$0.key.hasPrefix(prefix) }
         if activePlaylistID == id { activePlaylistID = nil }
         saveState()
@@ -440,7 +552,7 @@ final class LiveTVStore {
 
     /// Pull to refresh: every playlist (or just the active one), then their guides.
     func refreshAll() async {
-        let ids = playlists.map(\.id).filter { activePlaylistID == nil || $0 == activePlaylistID }
+        let ids = playlists.filter(\.isOn).map(\.id).filter { activePlaylistID == nil || $0 == activePlaylistID }
         await withTaskGroup(of: Void.self) { group in
             for id in ids { group.addTask { await self.refresh(id, forceGuide: true) } }
         }
@@ -498,7 +610,16 @@ final class LiveTVStore {
         case .m3uFile:
             if let fileName = draft.fileName { playlist.fileName = fileName }
             playlist.name = name.isEmpty ? (playlist.fileName.map { ($0 as NSString).deletingPathExtension } ?? "Imported playlist") : name
+        case .guide:
+            guard let host = URL(string: draft.epgURL.trimmingCharacters(in: .whitespacesAndNewlines))?.host else { throw LiveTVError.invalidURL }
+            playlist.host = host
+            playlist.name = name.isEmpty ? host : name
         }
+        playlist.userAgent = draft.userAgent.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        playlist.referrer = draft.referrer.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        playlist.format = draft.format
+        playlist.guideOffset = draft.guideOffset == 0 ? nil : draft.guideOffset
+        playlist.isOff = draft.isOn ? nil : true
 
         let guide = draft.epgURL.trimmingCharacters(in: .whitespacesAndNewlines)
         if guide.isEmpty {
@@ -516,9 +637,15 @@ final class LiveTVStore {
         var epgURLs: [String] = []
         var streamBase: String?
         var container: String?
+        var allowedFormats: [String] = []
+        var account: LiveAccountInfo?
 
         func apply(to playlist: inout LivePlaylist) {
-            playlist.channelCount = channels.count
+            let titles = channels.lazy.filter { !LiveClassifier.isLive($0) }.count
+            playlist.channelCount = channels.count - titles
+            playlist.titleCount = titles == 0 ? nil : titles
+            playlist.allowedFormats = allowedFormats.isEmpty ? nil : allowedFormats
+            if let account { playlist.account = account }
             playlist.detectedEPGURLs = epgURLs
             playlist.fetchedAt = Date()
             if let streamBase { playlist.streamBase = streamBase }
@@ -532,7 +659,8 @@ final class LiveTVStore {
         switch playlist.kind {
         case .m3uURL:
             guard let secret, let url = URL(string: secret) else { throw LiveTVError.missingCredentials }
-            let file = try await LiveTVNet.download(url, accept: "application/x-mpegurl, audio/x-mpegurl, text/plain, */*")
+            let file = try await LiveTVNet.download(url, userAgent: playlist.userAgent ?? LiveTVNet.playerUserAgent, referrer: playlist.referrer,
+                                                    accept: "application/x-mpegurl, audio/x-mpegurl, text/plain, */*")
             defer { try? FileManager.default.removeItem(at: file) }
             let result = try await Task.detached(priority: .userInitiated) { () throws -> M3UParseResult in
                 var data = try Data(contentsOf: file, options: .alwaysMapped)
@@ -553,17 +681,30 @@ final class LiveTVStore {
             guard !result.channels.isEmpty else { throw result.looksLikeHTML ? LiveTVError.notAPlaylist : LiveTVError.noChannels }
             return Loaded(channels: result.channels, epgURLs: result.epgURLs)
         case .xtream:
-            guard let server = playlist.server, let username = playlist.username, let secret,
-                  let creds = XtreamClient.credentials(server: server, username: username, password: secret) else {
-                throw LiveTVError.missingCredentials
-            }
+            guard let creds = credentials(playlist, password: secret) else { throw LiveTVError.missingCredentials }
             let account = try await XtreamClient.login(creds)
             let channels = try await Task.detached(priority: .userInitiated) {
                 try await XtreamClient.liveChannels(creds, playlistID: id)
             }.value
             guard !channels.isEmpty else { throw LiveTVError.noChannels }
-            return Loaded(channels: channels, streamBase: account.streamBase, container: account.container)
+            return Loaded(channels: channels, streamBase: account.streamBase, container: account.container,
+                          allowedFormats: account.allowedFormats, account: account.info)
+        case .guide:
+            return Loaded(channels: [])
         }
+    }
+
+    private nonisolated static func credentials(_ playlist: LivePlaylist, password: String?) -> XtreamCredentials? {
+        guard playlist.kind == .xtream, let server = playlist.server, let username = playlist.username, let password,
+              var creds = XtreamClient.credentials(server: server, username: username, password: password) else { return nil }
+        creds.userAgent = playlist.userAgent
+        creds.referrer = playlist.referrer
+        return creds
+    }
+
+    /// The sign-in of an Xtream source, with its own User-Agent and Referer.
+    func credentials(for id: String) -> XtreamCredentials? {
+        playlist(id).flatMap { Self.credentials($0, password: secret(for: id)) }
     }
 
     // MARK: Guide
@@ -579,11 +720,13 @@ final class LiveTVStore {
         }
         guideLoading.insert(id)
         defer { guideLoading.remove(id) }
-        let channels = channelsByPlaylist[id] ?? []
+        // A guide without channels of its own fills in for every other source.
+        let channels = playlist.hasChannels ? channelsByPlaylist[id] ?? [] : playlists.filter(\.isOn).flatMap { channelsByPlaylist[$0.id] ?? [] }
+        let (agent, referrer) = (playlist.userAgent, playlist.referrer)
         // A typed address is the only source; advertised ones are merged; derived ones are tried until one works.
         let stopAtFirst = playlist.epgURL == nil && playlist.detectedEPGURLs.isEmpty
         do {
-            let index = try await Self.loadGuide(urls: urls, channels: channels, stopAtFirst: stopAtFirst)
+            let index = try await Self.loadGuide(urls: urls, channels: channels, stopAtFirst: stopAtFirst, userAgent: agent, referrer: referrer)
             guard var current = self.playlist(id) else { return }
             guides[id] = index
             guideErrors[id] = index.byChannel.isEmpty ? .guideUnavailable : nil
@@ -601,7 +744,7 @@ final class LiveTVStore {
 
     /// Refreshes every guide now (Settings → Refresh guide).
     func refreshAllGuides() async {
-        let ids = playlists.map(\.id)
+        let ids = playlists.filter(\.isOn).map(\.id)
         await withTaskGroup(of: Void.self) { group in
             for id in ids { group.addTask { await self.refreshGuide(id, force: true) } }
         }
@@ -610,23 +753,22 @@ final class LiveTVStore {
     private func guideURLs(for playlist: LivePlaylist) -> [URL] {
         if let typed = playlist.epgURL, let url = URL(string: typed) { return [url] }
         if !playlist.detectedEPGURLs.isEmpty { return playlist.detectedEPGURLs.prefix(4).compactMap(URL.init(string:)) }
-        if playlist.kind == .xtream, let server = playlist.server, let username = playlist.username,
-           let password = secret(for: playlist.id),
-           let creds = XtreamClient.credentials(server: server, username: username, password: password),
+        if let creds = credentials(for: playlist.id),
            let url = XtreamClient.xmltvURL(creds).flatMap(URL.init(string:)) {
             return [url]
         }
         return []
     }
 
-    private nonisolated static func loadGuide(urls: [URL], channels: [LiveChannel], stopAtFirst: Bool) async throws -> EPGIndex {
+    private nonisolated static func loadGuide(urls: [URL], channels: [LiveChannel], stopAtFirst: Bool,
+                                              userAgent: String?, referrer: String?) async throws -> EPGIndex {
         try await Task.detached(priority: .utility) { () throws -> EPGIndex in
             let filter = XMLTVChannelFilter(channels: channels)
             var merged = XMLTVResult()
             var firstError: Error?
             for url in urls {
                 do {
-                    let file = try await LiveTVNet.download(url, accept: "application/xml, text/xml, application/gzip, */*")
+                    let file = try await LiveTVNet.download(url, userAgent: userAgent ?? LiveTVNet.playerUserAgent, referrer: referrer, accept: "application/xml, text/xml, application/gzip, */*")
                     defer { try? FileManager.default.removeItem(at: file) }
                     let result = try XMLTVParser.parse(fileAt: file, filter: filter)
                     merged.merge(result)
@@ -643,12 +785,47 @@ final class LiveTVStore {
     private func guideDidChange() {
         guideKeyMemo.removeAll()
         guideMissMemo.removeAll()
+        movedMemo.removeAll()
         guideRevision += 1
     }
 
     /// Every known programme for a channel inside the cached window (2 h back, 36 h ahead), in time order.
     func programmes(for channel: LiveChannel) -> [EPGProgramme] {
         _ = guideRevision
+        let own = playlist(channel.playlistID)
+        let hours = (own?.guideOffset ?? 0) + (channel.guideShift ?? 0)
+        if hours == 0 {
+            let list = ownProgrammes(for: channel)
+            return list.isEmpty ? borrowedProgrammes(for: channel) : list
+        }
+        if let moved = movedMemo[channel.id] { return moved }
+        var list = ownProgrammes(for: channel)
+        if list.isEmpty { list = borrowedProgrammes(for: channel) } else { list = Self.move(list, hours: hours) }
+        movedMemo[channel.id] = list
+        return list
+    }
+
+    private static func move(_ list: [EPGProgramme], hours: Double) -> [EPGProgramme] {
+        let seconds = Int(hours * 3600)
+        return seconds == 0 ? list : list.map {
+            var copy = $0
+            copy.start += seconds
+            copy.end += seconds
+            return copy
+        }
+    }
+
+    /// From the guide-only sources, for channels their own source knows nothing about.
+    private func borrowedProgrammes(for channel: LiveChannel) -> [EPGProgramme] {
+        for source in playlists where source.isOn && !source.hasChannels {
+            guard let guide = guides[source.id], let key = guide.key(for: channel), let list = guide.byChannel[key], !list.isEmpty else { continue }
+            guard let hours = source.guideOffset, hours != 0 else { return list }
+            return Self.move(list, hours: hours)
+        }
+        return []
+    }
+
+    private func ownProgrammes(for channel: LiveChannel) -> [EPGProgramme] {
         if let guide = guides[channel.playlistID] {
             if let key = guideKeyMemo[channel.id] {
                 if let list = guide.byChannel[key] { return list }
@@ -687,8 +864,7 @@ final class LiveTVStore {
               !guideLoading.contains(playlist.id) else { return }
         if let asked = shortGuideRequested[channel.id], Date().timeIntervalSince(asked) < 1800 { return }
         if let guide = guides[playlist.id], guide.key(for: channel) != nil { return }
-        guard let server = playlist.server, let username = playlist.username, let password = secret(for: playlist.id),
-              let creds = XtreamClient.credentials(server: server, username: username, password: password) else { return }
+        guard let creds = credentials(for: playlist.id) else { return }
 
         // Let fast scrolling pass by before spending a request.
         try? await Task.sleep(for: .milliseconds(350))
@@ -700,6 +876,7 @@ final class LiveTVStore {
         shortGuideInFlight -= 1
         guard !list.isEmpty else { return }
         shortGuide[channel.id] = list
+        movedMemo[channel.id] = nil
         scheduleGuideBump()
     }
 
@@ -722,10 +899,37 @@ final class LiveTVStore {
             guard let playlist = playlist(channel.playlistID), let username = playlist.username,
                   let base = playlist.streamBase ?? playlist.server, let password = secret(for: playlist.id) else { return nil }
             return XtreamClient.streamURL(base: base, username: username, password: password, streamID: streamID,
-                                          container: playlist.container ?? "m3u8")
+                                          container: playlist.streamContainer)
         }
-        if let url = URL(string: channel.url) { return url }
-        return channel.url.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:))
+        let address = playlist(channel.playlistID)?.format.map { LiveCatchup.live(channel.url, as: $0) } ?? channel.url
+        if let url = URL(string: address) { return url }
+        return address.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:))
+    }
+
+    /// What to send along with a channel's stream: its own headers, then the ones set for its source.
+    func headers(for channel: LiveChannel) -> [String: String] {
+        var out = channel.headers
+        guard let playlist = playlist(channel.playlistID) else { return out }
+        if out["User-Agent"] == nil, let agent = playlist.userAgent { out["User-Agent"] = agent }
+        if out["Referer"] == nil, let referrer = playlist.referrer { out["Referer"] = referrer }
+        return out
+    }
+
+    /// Whether the provider can replay this programme.
+    func canReplay(_ programme: EPGProgramme, on channel: LiveChannel) -> Bool { LiveCatchup.covers(channel, programme) }
+
+    /// Plays a programme from its start out of the provider's archive.
+    func replay(_ programme: EPGProgramme, on channel: LiveChannel) {
+        // The archive is addressed in the provider's own time, so a guide offset set here has to come off again.
+        let shift = Int(((playlist(channel.playlistID)?.guideOffset ?? 0)) * 3600)
+        guard let url = LiveCatchup.url(for: channel, start: programme.start - shift, end: programme.end - shift,
+                                        login: credentials(for: channel.playlistID)) else {
+            playbackError = .invalidURL
+            return
+        }
+        noteWatched(channel)
+        PlayerPresenter.shared.play(PlaybackRequest(url: url, headers: headers(for: channel), title: programme.title,
+                                                    subtitle: channel.name, artwork: channel.logoURL))
     }
 
     /// Starts playback. `list` is what the user is browsing; up to 200 channels around the tapped one
@@ -747,16 +951,16 @@ final class LiveTVStore {
                 guard let candidateURL = candidate.id == channel.id ? url : streamURL(for: candidate) else { continue }
                 if candidate.id == channel.id { index = neighbours.count }
                 neighbours.append(PlaybackChannel(id: candidate.id, name: candidate.name, logo: candidate.logoURL,
-                                                  url: candidateURL, headers: candidate.headers,
+                                                  url: candidateURL, headers: headers(for: candidate),
                                                   nowPlaying: self.now(for: candidate, at: now)?.title))
             }
         } else {
             neighbours = [PlaybackChannel(id: channel.id, name: channel.name, logo: channel.logoURL, url: url,
-                                          headers: channel.headers, nowPlaying: self.now(for: channel, at: now)?.title)]
+                                          headers: headers(for: channel), nowPlaying: self.now(for: channel, at: now)?.title)]
         }
         noteWatched(channel)
         PlayerPresenter.shared.play(PlaybackRequest(
-            url: url, headers: channel.headers, title: channel.name,
+            url: url, headers: headers(for: channel), title: channel.name,
             subtitle: self.now(for: channel, at: now)?.title, artwork: channel.logoURL,
             isLive: true, channelNeighbors: neighbours, channelIndex: index))
     }
