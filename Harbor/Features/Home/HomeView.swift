@@ -65,8 +65,9 @@ struct HomeView: View {
                     if filter == .all, AppSettings.shared.showContinueWatching {
                         let items = ContinueItem.current()
                         if !items.isEmpty { ContinueWatchingRail(items: Array(items.prefix(20))) }
-                        if !ParentalStore.shared.hidesAnime { ContinueReadingRail() }
+                        if !ParentalStore.shared.hidesAnime, HomeRailsStore.shared.showContinueReading { ContinueReadingRail() }
                     }
+                    if filter == .all, HomeRailsStore.shared.showNewEpisodes { NewEpisodesRail() }
                     if filter == .all, FestiveStore.shared.homeOn {
                         ChristmasBanner()
                         PosterRail<Int>(title: "Christmas films", metas: ChristmasMovies.metas, destination: nil)
@@ -76,7 +77,7 @@ struct HomeView: View {
                     if filter == .all, !TraktStore.shared.recommendations.isEmpty {
                         PosterRail<Int>(title: "Recommended by Trakt", metas: Array(TraktStore.shared.recommendations.prefix(20)), destination: nil)
                     }
-                    ForEach(model.visibleRows) { row in
+                    ForEach(filter == .all ? HomeRailsStore.shared.arranged(model.visibleRows) : model.visibleRows) { row in
                         if !row.isLoaded {
                             RailSkeleton().onAppear { model.request(row.id) }
                         } else if row.style == .rank {

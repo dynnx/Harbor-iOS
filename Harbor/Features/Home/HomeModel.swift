@@ -61,7 +61,7 @@ final class HomeModel {
     /// Changes whenever the inputs that shape the board change.
     func signature(for filter: HomeFilter) -> String {
         let addons = AddonStore.shared.addons.map(\.id).joined(separator: ",")
-        return "\(filter.rawValue)|\(AppSettings.shared.tmdbKey.isEmpty ? "cm" : "tmdb")|\(addons)|\(HomeRailsStore.shared.signature)"
+        return "\(filter.rawValue)|\(AppSettings.shared.tmdbKey.isEmpty ? "cm" : "tmdb")|\(addons)|\(HomeRailsStore.shared.signature)|\(TraktStore.shared.isConnected)"
     }
 
     func load(filter: HomeFilter, force: Bool = false) async {
@@ -150,6 +150,9 @@ final class HomeModel {
 
     var visibleRows: [HomeRow] { rows.filter { !$0.isLoaded || $0.metas.count >= 3 } }
 
+    /// Every row a page can have, without loading any, for arranging them.
+    func outline(for filter: HomeFilter = .all) -> [HomeRow] { specs(for: filter).map { HomeRow(id: $0.id, title: $0.title, style: $0.style) } }
+
     private static func dedupe(_ metas: [MetaItem]) -> [MetaItem] {
         var seen = Set<String>(), out: [MetaItem] = []
         for m in metas {
@@ -218,6 +221,13 @@ final class HomeModel {
         }
     }
 
+    /// Rows from a linked Trakt account.
+    private func traktRows() -> [RowSpec] {
+        guard TraktStore.shared.isConnected else { return [] }
+        return [RowSpec(id: "trakt-watchlist", title: "Your Trakt Watchlist") { (try? await TraktStore.shared.watchlistItems()) ?? [] },
+                RowSpec(id: "trakt-upcoming", title: "Up Next on Trakt") { await TraktStore.shared.upcoming(from: Date(), days: 14).map(\.meta) }]
+    }
+
     private func addonRows(types: [String]?, excludingCinemeta: Bool = true, limit: Int = 18) -> [RowSpec] {
         let store = AddonStore.shared
         return store.browsableCatalogs()
@@ -254,6 +264,7 @@ final class HomeModel {
                         tmdb("tmdb-trending-tv", "Trending Shows", "/trending/tv/week", type: "tv"),
                         tmdb("tmdb-on-the-air", "On the Air", "/tv/on_the_air", type: "tv")]
                 out += streamingRows()
+                out += traktRows()
                 out += addonRows(types: nil)
                 out += [tmdb("tmdb-popular-movies", "Popular Movies", "/movie/popular", type: "movie"),
                         tmdb("tmdb-popular-tv", "Popular Shows", "/tv/popular", type: "tv"),

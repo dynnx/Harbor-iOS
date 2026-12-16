@@ -15,9 +15,12 @@ final class CalendarModel {
         let tag: String?
         let title: String
         let date: Date
+        var videoId = ""
+        var media = CalendarMedia.shows
+        var feed = CalendarFeed.library
         var hasAired: Bool { date <= Date() }
-        /// "S2 · E5 — Title"
-        var label: String { [tag, title].compactMap { $0 }.joined(separator: " \u{2014} ") }
+        /// "S2 · E5: Title"
+        var label: String { [tag, title.nilIfEmpty].compactMap { $0 }.joined(separator: ": ") }
     }
 
     struct Day: Identifiable {
@@ -35,13 +38,63 @@ final class CalendarModel {
     private static let lifetime: TimeInterval = 30 * 60
     private static let concurrency = 6
 
+    /// Followed shows. Reminders are made from these.
     private(set) var days: [Day] = []
+    /// What the other feeds brought: releases, Trakt, Simkl and saved films.
+    private(set) var extras: [CalendarFeed: [Episode]] = [:]
+    private(set) var loadingFeeds: Set<CalendarFeed> = []
+    @ObservationIgnored private var extrasLoadedAt: [CalendarFeed: Date] = [:]
+    @ObservationIgnored private let space = ProfileSpace.current
+    /// Feeds shown beside the library. None until someone picks them.
+    var feeds: Set<CalendarFeed> { didSet { space.defaults.set(feeds.map(\.rawValue).sorted(), forKey: "calendar.feeds") } }
+    var weekStartsMonday: Bool { didSet { space.defaults.set(weekStartsMonday, forKey: "calendar.weekStartsMonday") } }
     private(set) var state: State = .idle
     @ObservationIgnored private var loadedAt: Date?
     @ObservationIgnored private var loadedKey = ""
     @ObservationIgnored private var isLoading = false
 
-    private init() {}
+    private init() {
+        let d = ProfileSpace.current.defaults
+        feeds = Set((d.stringArray(forKey: "calendar.feeds") ?? []).compactMap(CalendarFeed.init))
+        weekStartsMonday = d.object(forKey: "calendar.weekStartsMonday") as? Bool ?? (Calendar.current.firstWeekday == 2)
+    }
+
+    /// The feeds that can be picked right now.
+    var availableFeeds: [CalendarFeed] { CalendarFeed.allCases.filter { $0 != .library && $0.isAvailable } }
+
+    /// Everything picked, one entry a title or episode, narrowed to one kind.
+    func shown(_ media: CalendarMedia) -> [Day] {
+        let calendar = Calendar.current
+        var byDay: [Date: [Episode]] = [:], seen = Set<String>()
+        func add(_ e: Episode) {
+            guard media == .all || e.media == media else { return }
+            let key = "\(DiscoverySources.nameKey(e.show.name))|\(e.tag ?? "")"
+            guard seen.insert(key).inserted else { return }
+            byDay[calendar.startOfDay(for: e.date), default: []].append(e)
+        }
+        days.flatMap(\.episodes).forEach(add)
+        for feed in CalendarFeed.allCases where feed == .library || feeds.contains(feed) { extras[feed]?.forEach(add) }
+        return byDay.keys.sorted().map { day in
+            Day(date: day, episodes: byDay[day, default: []].sorted { ($0.date, $0.show.name, $0.label) < ($1.date, $1.show.name, $1.label) })
+        }
+    }
+
+    /// Saved films and every picked feed, each at most twice an hour.
+    func loadFeeds(force: Bool = false) async {
+        let wanted = [CalendarFeed.library] + availableFeeds.filter(feeds.contains)
+        await withTaskGroup(of: (CalendarFeed, [Episode]).self) { group in
+            for feed in wanted where !loadingFeeds.contains(feed) {
+                if !force, let at = extrasLoadedAt[feed], Date().timeIntervalSince(at) < Self.lifetime { continue }
+                loadingFeeds.insert(feed)
+                group.addTask { (feed, await CalendarFeeds.load(feed)) }
+            }
+            for await (feed, episodes) in group {
+                loadingFeeds.remove(feed)
+                if !episodes.isEmpty || extras[feed] == nil { extras[feed] = episodes }
+                if !episodes.isEmpty { extrasLoadedAt[feed] = Date() }
+            }
+        }
+    }
 
     /// Identifies the set of shows the calendar is built from.
     static func followKey(_ shows: [LibraryEntry]) -> String {
@@ -118,7 +171,8 @@ final class CalendarModel {
             for video in meta.videos ?? [] {
                 guard let date = video.releaseDate, date >= from, date < until, seen.insert(video.id).inserted else { continue }
                 let episode = Episode(id: entry.id + "|" + video.id, show: show, tag: video.episodeTag,
-                                      title: video.displayTitle, date: date)
+                                      title: video.displayTitle, date: date, videoId: video.id,
+                                      media: entry.isAnime || entry.type == "anime" || CalendarMedia.isAnime(meta) ? .anime : .shows)
                 byDay[calendar.startOfDay(for: date), default: []].append(episode)
             }
         }

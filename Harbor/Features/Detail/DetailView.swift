@@ -155,7 +155,6 @@ struct DetailView: View {
         }
         .navigationDestination(item: $autoStream) { StreamPickerView(route: $0) }
         .sportsWebPlayer($trailer)
-        .metadataDestinations()
         .refreshable { await model.load() }
         .task {
             await model.load()

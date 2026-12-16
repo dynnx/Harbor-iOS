@@ -116,6 +116,7 @@ final class ProfileStore {
         ListsStore.useActiveProfile()
         CalendarModel.useActiveProfile()
         LibraryStore.useActiveProfile()
+        BrowseTasteStore.useActiveProfile()
         PlayerPresenter.shared.reporter = LibraryStore.shared
     }
 

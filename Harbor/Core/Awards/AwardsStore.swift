@@ -415,6 +415,25 @@ final class AwardsStore {
         return out
     }
 
+    /// Winners of the top film prizes, newest first.
+    func recentWinners(limit: Int = 60) -> [MetaItem] {
+        let prizes = [("oscar", "best_picture"), ("oscar", "best_director"), ("oscar", "best_international_feature"), ("oscar", "best_animated_feature"),
+                      ("bafta", "best_film"), ("bafta", "best_director"), ("cannes", "palme_dor"), ("golden_globe", "best_picture_drama"),
+                      ("golden_globe", "best_picture_musical_comedy"), ("critics_choice", "best_picture"), ("venice", "golden_lion")]
+        var found: [MetaItem] = [], seen = Set<String>()
+        for (type, category) in prizes {
+            for e in data.table[type]?[category]?.entries ?? [] where e.won != false {
+                guard let imdb = e.imdb, imdb.hasPrefix("tt"), let title = e.title?.nilIfEmpty, seen.insert(imdb).inserted else { continue }
+                found.append(MetaItem(id: imdb, type: "movie", name: title, poster: "https://images.metahub.space/poster/medium/\(imdb)/img",
+                                      background: "https://images.metahub.space/background/medium/\(imdb)/img", releaseInfo: String(e.year)))
+            }
+        }
+        return Array(found.enumerated().sorted {
+            let a = $0.element.yearInt ?? 0, b = $1.element.yearInt ?? 0
+            return a != b ? a > b : $0.offset < $1.offset
+        }.map(\.element).prefix(limit))
+    }
+
     // MARK: Per-title laurels
 
     /// Wins and nominations for a title. Matches on the IMDb id; when the table has no row for the id and a

@@ -552,3 +552,90 @@ final class TraktStore {
         return count
     }
 }
+
+// MARK: - Lists to look at
+
+/// A play in someone's Trakt history.
+struct TraktPlay: Identifiable, Hashable {
+    var id: Int
+    var meta: MetaItem
+    var season: Int?
+    var episode: Int?
+    var watchedAt: Date?
+}
+
+/// Something with a date: an episode from the person's Trakt calendar, or a release.
+struct TraktDated: Hashable {
+    var meta: MetaItem
+    var date: Date
+    var season: Int?
+    var episode: Int?
+    var title: String?
+    var isPremiere = false
+}
+
+extension TraktStore {
+    /// The watchlist as it is on Trakt, newest first. Nothing is written to the library.
+    func watchlistItems() async throws -> [MetaItem] {
+        try await pages("/sync/watchlist/movies,shows?sort_by=added&sort_how=desc").compactMap { row in
+            let isMovie = (row["type"] as? String) == "movie"
+            return (row[isMovie ? "movie" : "show"] as? [String: Any]).flatMap { Self.meta($0, type: isMovie ? "movie" : "series") }
+        }
+    }
+
+    /// The last 200 plays.
+    func plays() async throws -> [TraktPlay] {
+        try await request("/sync/history?limit=200").list.compactMap { row in
+            let isMovie = (row["type"] as? String) == "movie"
+            guard let id = row["id"] as? Int, let node = row[isMovie ? "movie" : "show"] as? [String: Any],
+                  let meta = Self.meta(node, type: isMovie ? "movie" : "series") else { return nil }
+            let episode = row["episode"] as? [String: Any]
+            return TraktPlay(id: id, meta: meta, season: episode?["season"] as? Int, episode: episode?["number"] as? Int,
+                             watchedAt: TrackerHTTP.date(row["watched_at"]))
+        }
+    }
+
+    /// Takes one play's title or episode out of the Trakt history.
+    func remove(_ play: TraktPlay) async -> Bool {
+        let episode = play.season.flatMap { s in play.episode.map { "\(play.meta.id):\(s):\($0)" } }
+        guard let target = TrackerTarget(metaId: play.meta.id, type: play.meta.type, title: play.meta.name, videoId: episode ?? play.meta.id,
+                                         imdbHint: play.meta.imdbId, season: play.season, episode: play.episode, isAnime: false) else { return false }
+        return await setWatched(false, targets: [target])
+    }
+
+    /// Episodes and films from the person's own Trakt calendar. Trakt answers a month at a time.
+    func upcoming(from start: Date, days: Int) async -> [TraktDated] {
+        var out: [TraktDated] = []
+        for offset in stride(from: 0, to: days, by: 31) {
+            let day = BrowseDates.iso(start.addingTimeInterval(Double(offset) * 86_400)), span = min(31, days - offset)
+            for row in (try? await request("/calendars/my/shows/\(day)/\(span)"))?.list ?? [] {
+                guard let show = row["show"] as? [String: Any], let meta = Self.meta(show, type: "series"), let date = TrackerHTTP.date(row["first_aired"]),
+                      let episode = row["episode"] as? [String: Any] else { continue }
+                out.append(TraktDated(meta: meta, date: date, season: episode["season"] as? Int, episode: episode["number"] as? Int, title: episode["title"] as? String))
+            }
+            for row in (try? await request("/calendars/my/movies/\(day)/\(span)"))?.list ?? [] {
+                guard let movie = row["movie"] as? [String: Any], let meta = Self.meta(movie, type: "movie"),
+                      let date = (row["released"] as? String).flatMap(DateParsing.parse) else { continue }
+                out.append(TraktDated(meta: meta, date: date))
+            }
+        }
+        return out
+    }
+
+    /// The premieres and releases people on Trakt look forward to most. Public, so no account is needed.
+    static func anticipated() async -> [TraktDated] {
+        func load(_ kind: String, _ node: String, _ dateKey: String) async -> [TraktDated] {
+            guard let url = URL(string: api + "/\(kind)/anticipated?extended=full&limit=100"),
+                  let res = try? await TrackerHTTP.send(url, method: "GET", headers: ["trakt-api-version": "2", "trakt-api-key": harborClientId], body: .none),
+                  res.ok else { return [] }
+            return res.list.compactMap { row in
+                guard let item = row[node] as? [String: Any], let meta = meta(item, type: node == "movie" ? "movie" : "series"),
+                      let date = (item[dateKey] as? String).flatMap(DateParsing.parse) else { return nil }
+                return TraktDated(meta: meta, date: date, isPremiere: node == "show")
+            }
+        }
+        async let shows = load("shows", "show", "first_aired")
+        async let films = load("movies", "movie", "released")
+        return await shows + films
+    }
+}

@@ -15,7 +15,7 @@ struct CollectionRoute: Hashable {
 }
 
 extension View {
-    /// Registers the person and collection pages. Applied by `DetailView`, the only place that links to them.
+    /// Registers the person and collection pages.
     func metadataDestinations() -> some View {
         self
             .navigationDestination(for: PersonRoute.self) { PersonView(route: $0) }

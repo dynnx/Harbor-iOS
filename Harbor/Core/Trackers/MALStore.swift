@@ -273,3 +273,22 @@ final class MALStore {
         }
     }
 }
+
+// MARK: - The list itself
+
+extension MALStore {
+    /// One shelf of the person's anime list: "watching", "plan_to_watch", "completed", "on_hold" or "dropped".
+    func list(_ status: String) async throws -> [MetaItem] {
+        let path = "/users/@me/animelist?status=\(status)&sort=list_updated_at&limit=300&nsfw=true&fields=list_status,num_episodes,media_type,start_season,alternative_titles,mean"
+        let rows = try await request(path).dict["data"] as? [[String: Any]] ?? []
+        return rows.compactMap { row in
+            guard let node = row["node"] as? [String: Any], let id = node["id"] as? Int, let title = node["title"] as? String else { return nil }
+            let picture = node["main_picture"] as? [String: Any]
+            let english = (node["alternative_titles"] as? [String: Any])?["en"] as? String
+            let year = (node["start_season"] as? [String: Any])?["year"] as? Int
+            return MetaItem(id: "mal:\(id)", type: node["media_type"] as? String == "movie" ? "movie" : "series", name: english?.nilIfEmpty ?? title,
+                            poster: (picture?["large"] ?? picture?["medium"]) as? String, releaseInfo: year.map(String.init),
+                            imdbRating: (node["mean"] as? Double).map { String(format: "%.1f", $0) })
+        }
+    }
+}

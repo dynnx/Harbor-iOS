@@ -237,3 +237,26 @@ final class SimklStore {
         }
     }
 }
+
+// MARK: - Lists to look at
+
+extension SimklStore {
+    /// One of the person's Simkl lists: "plantowatch", "watching", "completed", "hold" or "dropped".
+    func list(_ status: String) async throws -> [MetaItem] {
+        let data = try await request("/sync/all-items/all/\(status)?extended=full").dict
+        func read(_ key: String, _ node: String, _ type: String) -> [MetaItem] {
+            (data[key] as? [[String: Any]] ?? []).compactMap { row in
+                guard let item = row[node] as? [String: Any], let title = (item["title"] as? String)?.nilIfEmpty else { return nil }
+                let ids = item["ids"] as? [String: Any] ?? [:]
+                func number(_ name: String) -> Int? { (ids[name] as? Int) ?? (ids[name] as? String).flatMap(Int.init) }
+                let imdb = (ids["imdb"] as? String).flatMap { TrackerTarget.isImdb($0) ? $0 : nil }
+                guard let id = imdb ?? number("tmdb").map({ "tmdb:\($0)" }) ?? number("mal").map({ "mal:\($0)" }) else { return nil }
+                let poster = (item["poster"] as? String).map { "https://simkl.in/posters/\($0)_m.jpg" }
+                var meta = MetaItem(id: id, type: type, name: title, poster: poster, releaseInfo: (item["year"] as? Int).map(String.init))
+                meta.imdbId = imdb
+                return meta
+            }
+        }
+        return read("movies", "movie", "movie") + read("shows", "show", "series") + read("anime", "show", "series")
+    }
+}

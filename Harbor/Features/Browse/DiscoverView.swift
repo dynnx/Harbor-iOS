@@ -6,6 +6,7 @@ struct DiscoverView: View {
     @AppStorage("discover.catalog") private var storedCatalog = ""
     @AppStorage("discover.genre") private var storedGenre = ""
     @AppStorage("discover.genresExpanded") private var genresExpanded = true
+    @AppStorage("discover.page") private var page = "foryou"
 
     // Everything below is derived from the stored selection and validated against the installed
     // addons, so removing an addon never leaves the screen pointing at a catalog that is gone.
@@ -31,7 +32,18 @@ struct DiscoverView: View {
     private var online: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                DiscoverQuickActions()
+                Picker("Discover", selection: $page) {
+                    Text("For you").tag("foryou")
+                    Text("Catalogs").tag("catalogs")
+                }
+                .pickerStyle(.segmented).padding(.horizontal, Spacing.page).padding(.vertical, 8)
+                if page == "foryou" { DiscoverForYou(links: AnyView(links)) } else { catalogBrowser }
+            }
+            .padding(.bottom, 28)
+        }
+    }
+
+    private var links: some View {
                 HStack(spacing: 10) {
                     NavigationLink(value: AwardsRoute()) {
                         Label("Awards", systemImage: "trophy.fill").font(.subheadline.weight(.semibold))
@@ -53,8 +65,9 @@ struct DiscoverView: View {
                 }
                 .foregroundStyle(Color.ink)
                 .padding(.horizontal, Spacing.page)
-                    .padding(.top, 4)
-                    .padding(.bottom, 14)
+    }
+
+    @ViewBuilder private var catalogBrowser: some View {
                 if types.isEmpty {
                     EmptyStateView(symbol: "puzzlepiece.extension", title: "No catalogs yet",
                                    message: "Install an addon that provides catalogs and its titles will show up here.")
@@ -79,9 +92,6 @@ struct DiscoverView: View {
                             .frame(minHeight: 320)
                     }
                 }
-            }
-            .padding(.bottom, 28)
-        }
     }
 
     // MARK: Type

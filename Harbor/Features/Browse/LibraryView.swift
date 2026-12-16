@@ -1,17 +1,33 @@
 import SwiftUI
 
-/// Library tab: watchlist, custom lists, watch history and the episode calendar behind one segmented control.
+/// Library tab: watchlist, lists, what was watched, the calendar, and the lists of every linked account.
 struct LibraryView: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case watchlist, lists, history, calendar, anilist
+        case watchlist, lists, watched, history, calendar, anilist, trakt, simkl, mal, servers
         var id: String { rawValue }
         var title: String {
             switch self {
             case .watchlist: "Watchlist"
             case .lists: "Lists"
+            case .watched: "Watched"
             case .history: "History"
             case .calendar: "Calendar"
             case .anilist: "AniList"
+            case .trakt: "Trakt"
+            case .simkl: "Simkl"
+            case .mal: "MyAnimeList"
+            case .servers: "My servers"
+            }
+        }
+        /// An account's own list is only there while the account is linked.
+        @MainActor var isAvailable: Bool {
+            switch self {
+            case .anilist: AniListLibrary.shared.isActive && !ParentalStore.shared.hidesAnime
+            case .trakt: TraktStore.shared.isConnected
+            case .simkl: SimklStore.shared.isConnected
+            case .mal: MALStore.shared.isConnected && !ParentalStore.shared.hidesAnime
+            case .servers: !MediaServerStore.shared.connections.isEmpty
+            default: true
             }
         }
     }
@@ -20,24 +36,34 @@ struct LibraryView: View {
 
     var body: some View {
         let account = StremioAccount.shared
-        // The AniList list exists only while an account is linked.
-        let linked = AniListLibrary.shared.isActive && !ParentalStore.shared.hidesAnime
+        let shown = pane.isAvailable ? pane : .watchlist
         Group {
-            switch pane == .anilist && !linked ? .watchlist : pane {
+            switch shown {
             case .watchlist: LibraryWatchlistView()
             case .lists: LibraryListsView()
+            case .watched: LibraryWatchedView()
             case .history: LibraryHistoryView()
             case .calendar: LibraryCalendarView()
             case .anilist: AniListLibraryView()
+            case .trakt: LibraryAccountView(account: .trakt)
+            case .simkl: LibraryAccountView(account: .simkl)
+            case .mal: LibraryAccountView(account: .mal)
+            case .servers: MediaServerBrowseView()
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            Picker("Section", selection: $pane) {
-                ForEach(Pane.allCases.filter { $0 != .anilist || linked }) { Text($0.title).tag($0) }
+            ScrollViewReader { bar in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Pane.allCases.filter(\.isAvailable)) { p in
+                            Chip(title: p.title, isSelected: p == shown) { withAnimation(.harbor()) { pane = p } }.id(p)
+                        }
+                    }
+                    .padding(.horizontal, Spacing.page)
+                }
+                .onChange(of: pane, initial: true) { withAnimation(.harbor()) { bar.scrollTo(pane) } }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Spacing.page)
-            .padding(.vertical, 8)
+            .padding(.vertical, 4)
             .background(Color.canvas)
         }
         .harborBackground()

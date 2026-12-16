@@ -8,17 +8,43 @@ struct StreamingService: Identifiable, Hashable {
     var id: String
     var name: String
     var providerId: Int
+    /// Every id TMDB uses for the service, when there is more than one.
+    var otherIds: [Int] = []
+    /// Brand colour.
+    var tint: String = "#5b6270"
+    var providerIds: [Int] { [providerId] + otherIds }
 
     static let all: [StreamingService] = [
-        .init(id: "netflix", name: "Netflix", providerId: 8),
-        .init(id: "disney", name: "Disney+", providerId: 337),
-        .init(id: "hulu", name: "Hulu", providerId: 15),
-        .init(id: "prime", name: "Prime Video", providerId: 9),
-        .init(id: "appletv", name: "Apple TV+", providerId: 350),
-        .init(id: "max", name: "Max", providerId: 1899),
-        .init(id: "paramount", name: "Paramount+", providerId: 531),
-        .init(id: "peacock", name: "Peacock", providerId: 386),
+        .init(id: "netflix", name: "Netflix", providerId: 8, tint: "#e50914"),
+        .init(id: "disney", name: "Disney+", providerId: 337, tint: "#0e47a1"),
+        .init(id: "hulu", name: "Hulu", providerId: 15, tint: "#1ce783"),
+        .init(id: "prime", name: "Prime Video", providerId: 9, otherIds: [119], tint: "#00a8e1"),
+        .init(id: "appletv", name: "Apple TV+", providerId: 350, tint: "#8e9299"),
+        .init(id: "max", name: "Max", providerId: 1899, otherIds: [384], tint: "#9b6cff"),
+        .init(id: "paramount", name: "Paramount+", providerId: 531, otherIds: [582, 1715, 1854], tint: "#0064ff"),
+        .init(id: "peacock", name: "Peacock", providerId: 386, otherIds: [387], tint: "#ff7112"),
+        .init(id: "crunchyroll", name: "Crunchyroll", providerId: 283, tint: "#f47521"),
+        .init(id: "amcplus", name: "AMC+", providerId: 526, tint: "#0a9bd8"),
+        .init(id: "starz", name: "STARZ", providerId: 43, tint: "#3b4754"),
+        .init(id: "shudder", name: "Shudder", providerId: 99, tint: "#e4181c"),
+        .init(id: "tubi", name: "Tubi", providerId: 73, tint: "#7c3aed"),
+        .init(id: "plutotv", name: "Pluto TV", providerId: 300, tint: "#2b2d7c"),
+        .init(id: "roku", name: "The Roku Channel", providerId: 207, tint: "#662d91"),
+        .init(id: "fubo", name: "Fubo", providerId: 257, tint: "#fa4616"),
+        .init(id: "mgmplus", name: "MGM+", providerId: 34, otherIds: [583, 636], tint: "#c6a15b"),
+        .init(id: "philo", name: "Philo", providerId: 2383, tint: "#e5177e"),
+        .init(id: "britbox", name: "BritBox", providerId: 151, tint: "#163bd6"),
+        .init(id: "acorntv", name: "Acorn TV", providerId: 87, tint: "#6e9f4b"),
+        .init(id: "mubi", name: "MUBI", providerId: 11, tint: "#2563c9"),
+        .init(id: "curiositystream", name: "CuriosityStream", providerId: 190, tint: "#0089cf"),
+        .init(id: "kanopy", name: "Kanopy", providerId: 191, tint: "#e4552a"),
+        .init(id: "hoopla", name: "Hoopla", providerId: 212, tint: "#0077c8"),
+        .init(id: "pbs", name: "PBS", providerId: 209, tint: "#2638c4"),
+        .init(id: "cw", name: "The CW", providerId: 83, tint: "#2ba84a"),
+        .init(id: "hidive", name: "HIDIVE", providerId: 430, tint: "#00aeef"),
     ]
+    /// The ones that have a row on Home until someone chooses.
+    static let usual = ["netflix", "disney", "hulu", "prime", "appletv", "max", "paramount", "peacock"]
 }
 
 /// What the Home board shows. Persisted in UserDefaults under `homeRails.*`.
@@ -38,6 +64,37 @@ final class HomeRailsStore {
     /// ISO 3166-1 region used for watch-provider availability.
     var region: String { didSet { d.set(region, forKey: "homeRails.region") } }
 
+    /// How someone arranged Home. Rows the order doesn't name keep their usual place after the ones it does.
+    struct Layout: Codable, Equatable {
+        var order: [String] = []
+        var hidden: [String] = []
+        var names: [String: String] = [:]
+        /// Rows shown as a numbered Top 10.
+        var ranked: [String] = []
+        /// Rows that come as a Top 10 and were turned back into plain ones.
+        var plain: [String] = []
+    }
+    var layout: Layout { didSet { if let data = try? JSONEncoder().encode(layout) { d.set(data, forKey: "homeRails.layout") } } }
+    var showContinueReading: Bool { didSet { d.set(showContinueReading, forKey: "homeRails.reading") } }
+    /// Fresh episodes of shows being watched. Off until someone turns it on.
+    var showNewEpisodes: Bool { didSet { d.set(showNewEpisodes, forKey: "homeRails.newEpisodes") } }
+
+    /// `rows` the way the person arranged them; hidden ones only when asked for.
+    func arranged(_ rows: [HomeRow], includingHidden: Bool = false) -> [HomeRow] {
+        let layout = layout
+        let place = Dictionary(layout.order.enumerated().map { ($1, $0) }) { a, _ in a }
+        return rows.enumerated()
+            .filter { includingHidden || !layout.hidden.contains($0.element.id) }
+            .sorted { a, b in (place[a.element.id] ?? Int.max, a.offset) < (place[b.element.id] ?? Int.max, b.offset) }
+            .map { _, row in
+                var row = row
+                if let name = layout.names[row.id] { row.title = name }
+                if layout.ranked.contains(row.id) { row.style = .rank }
+                if layout.plain.contains(row.id) { row.style = .posters }
+                return row
+            }
+    }
+
     static let regions = ["US", "CA", "GB", "IE", "AU", "NZ", "DE", "FR", "ES", "IT", "NL", "SE", "NO", "DK", "FI",
                           "PL", "PT", "BR", "MX", "AR", "IN", "JP", "KR", "PH", "SG", "ZA"]
 
@@ -45,9 +102,12 @@ final class HomeRailsStore {
         let d = ProfileSpace.current.defaults
         classicHome = d.bool(forKey: "homeRails.classic")
         showStreamingRails = d.object(forKey: "homeRails.streaming") as? Bool ?? true
-        enabledServices = Set(d.stringArray(forKey: "homeRails.services") ?? StreamingService.all.map(\.id))
+        enabledServices = Set(d.stringArray(forKey: "homeRails.services") ?? StreamingService.usual)
         let local = Locale.current.region?.identifier ?? "US"
         region = d.string(forKey: "homeRails.region") ?? (Self.regions.contains(local) ? local : "US")
+        layout = d.data(forKey: "homeRails.layout").flatMap { try? JSONDecoder().decode(Layout.self, from: $0) } ?? Layout()
+        showContinueReading = d.object(forKey: "homeRails.reading") as? Bool ?? true
+        showNewEpisodes = d.bool(forKey: "homeRails.newEpisodes")
     }
 
     var activeServices: [StreamingService] {
@@ -84,7 +144,7 @@ struct TMDBSource: Hashable {
 
     static func provider(_ service: StreamingService, kind: String, region: String) -> TMDBSource {
         TMDBSource(path: "/discover/\(kind)",
-                   query: ["with_watch_providers": String(service.providerId), "watch_region": region,
+                   query: ["with_watch_providers": service.providerIds.map(String.init).joined(separator: "|"), "watch_region": region,
                            "sort_by": "popularity.desc"],
                    type: kind)
     }
@@ -183,6 +243,11 @@ struct HomeRailsSettingsSection: View {
         @Bindable var store = HomeRailsStore.shared
         let hasTMDB = AppSettings.shared.hasTMDB
         Section {
+            NavigationLink { HomeCustomizeView() } label: {
+                SettingLabel(title: "Arrange Home", detail: "Move, hide and rename rows, or number them as a Top 10.")
+            }
+            Toggle("Continue Reading", isOn: $store.showContinueReading)
+            Toggle("New episodes", isOn: $store.showNewEpisodes)
             Toggle("Classic home", isOn: $store.classicHome)
         } header: {
             Text("Home")

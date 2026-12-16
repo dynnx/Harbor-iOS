@@ -22,11 +22,12 @@ struct LibraryWatchlistView: View {
     }
 
     enum Sort: String, CaseIterable, Identifiable {
-        case added, title, year
+        case added, watched, title, year
         var id: String { rawValue }
         var title: String {
             switch self {
             case .added: "Recently added"
+            case .watched: "Recently watched"
             case .title: "Title"
             case .year: "Year"
             }
@@ -47,6 +48,10 @@ struct LibraryWatchlistView: View {
         switch sort {
         case .added:
             return list
+        case .watched:
+            // Titles never played keep their place after the ones that were.
+            return list.filter { $0.lastWatched != nil }.sorted { ($0.lastWatched ?? .distantPast) > ($1.lastWatched ?? .distantPast) }
+                + list.filter { $0.lastWatched == nil }
         case .title:
             return list.sorted { Self.sortKey($0.name).localizedStandardCompare(Self.sortKey($1.name)) == .orderedAscending }
         case .year:

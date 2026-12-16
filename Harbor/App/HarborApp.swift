@@ -88,6 +88,11 @@ final class AppRouter {
                     PlayerPresenter.shared.play(request)
                 }
             }
+        case "kids": tab = .discover; discoverPath.append(KidsRoute())
+        case "browse" where parts.count >= 2:
+            // `browse:collections|moods|studios|networks|franchises|lists`, `browse:service:netflix`, `browse:list:afi-100-1998`.
+            tab = .discover
+            if let route = BrowseRoute(debug: Array(parts.dropFirst())) { discoverPath.append(route) }
         case "manga" where parts.count >= 2:
             // `manga:<MangaDex uuid>` opens a title page.
             homePath.append(MangaSummary(id: SuwayomiID.manga(MangaDexClient.serverId, parts[1]), title: "", serverId: MangaDexClient.serverId))
@@ -380,6 +385,8 @@ extension View {
             .navigationDestination(for: MangaDownloadsRoute.self) { _ in MangaDownloadsView() }
             .navigationDestination(for: TMDBGridRoute.self) { TMDBGridView(route: $0) }
             .navigationDestination(for: AnimeGridRoute.self) { AnimeGridView(route: $0) }
+            .metadataDestinations()
+            .navigationDestination(for: BrowseRoute.self) { $0.destination }
             .navigationDestination(for: KidsRoute.self) { _ in KidsView() }
             .navigationDestination(for: KidsWorldRoute.self) { KidsWorldView(franchise: $0.franchise) }
     }
