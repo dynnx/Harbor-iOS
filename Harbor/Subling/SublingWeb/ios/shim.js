@@ -12,8 +12,8 @@
  *   i18n.detectLanguage               Apple's language recognizer
  *   fetch (engine and pages)          other sites are fetched by the app, like an extension may
  *
- * The app adds `globalThis.__SL_CTX = { kind, manifest }` before this file.
- * kind: 'engine' | 'page' | 'content'.
+ * The app adds `globalThis.__SL_CTX = { kind, platform, manifest }` before this file.
+ * kind: 'engine' | 'page' | 'content'. platform: 'ios' | 'mac' (Subling for the Mac runs this file too).
  */
 (function () {
   'use strict';
@@ -546,6 +546,8 @@
   // ------------------------------------------------------------------ hooks for the app
   G.__slShim = {
     kind: KIND,
+    /** The Mac app: ordinary windows with the sidebar, not the iPhone's tab bar. */
+    mac: CTX.platform === 'mac',
     call,
     dispatch,
     /** Storage changed somewhere in the app: { key: { oldValue, newValue } }. */

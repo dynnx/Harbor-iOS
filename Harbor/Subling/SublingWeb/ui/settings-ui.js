@@ -73,6 +73,28 @@
   const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const opts = (item) => (typeof item.options === 'function' ? item.options() : item.options || []);
 
+  /** Settings that match q, best first: [{ group, section, item, score }] (item null = the whole group).
+   *  shown(cond): is a section with that showIf on screen now? */
+  function find(q, shown = () => true) {
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const res = [];
+    for (const f of flat()) {
+      const { group, section, item } = f;
+      if (!item.label) continue;
+      const own = fold([item.label, item.help, item.search, ...(item.type === 'select' && item.style !== 'list' && typeof item.options !== 'function' ? opts(item).map((o) => o[1]) : [])].join(' '));
+      const ctx = fold([group.title, section.title].join(' '));
+      if (words.every((w) => own.includes(w) || ctx.includes(w))) {
+        const score = (fold(item.label).startsWith(words[0]) ? 0 : own.includes(words[0]) ? 1 : 2) + (section.showIf && !shown(section.showIf) ? 3 : 0);
+        res.push({ group, section, item, score });
+      }
+    }
+    for (const group of SL.SETTINGS_SCHEMA || []) {
+      if (words.every((w) => fold(group.title).includes(w))) res.push({ group, section: null, item: null, score: -1 });
+    }
+    return res.sort((a, b) => a.score - b.score).slice(0, 40);
+  }
+
   function create(cfg) {
     let S = cfg.S;
     const mounted = []; // { item, row, sync(S) }
@@ -497,25 +519,7 @@
       for (let i = shows.length - 1; i >= 0; i--) if (!shows[i].el.isConnected) shows.splice(i, 1);
     }
 
-    function search(q) {
-      const words = fold(q).split(/\s+/).filter(Boolean);
-      if (!words.length) return [];
-      const res = [];
-      for (const f of flat()) {
-        const { group, section, item } = f;
-        if (!item.label) continue;
-        const own = fold([item.label, item.help, item.search, ...(item.type === 'select' && item.style !== 'list' && typeof item.options !== 'function' ? opts(item).map((o) => o[1]) : [])].join(' '));
-        const ctx = fold([group.title, section.title].join(' '));
-        if (words.every((w) => own.includes(w) || ctx.includes(w))) {
-          const score = (fold(item.label).startsWith(words[0]) ? 0 : own.includes(words[0]) ? 1 : 2) + (section.showIf && !shown(section.showIf) ? 3 : 0);
-          res.push({ group, section, item, score });
-        }
-      }
-      for (const group of SL.SETTINGS_SCHEMA || []) {
-        if (words.every((w) => fold(group.title).includes(w))) res.push({ group, section: null, item: null, score: -1 });
-      }
-      return res.sort((a, b) => a.score - b.score).slice(0, 40);
-    }
+    const search = (q) => find(q, (cond) => shown(cond));
 
     SL.onSettings((s) => update(Object.assign(s, pending)));
     g.addEventListener('pagehide', saveNow);
@@ -538,5 +542,5 @@
     return api;
   }
 
-  SL.SettingsUI = { create, capsHTML, specText, normSpec, CUSTOM_DEFAULT };
+  SL.SettingsUI = { create, find, capsHTML, specText, normSpec, CUSTOM_DEFAULT };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

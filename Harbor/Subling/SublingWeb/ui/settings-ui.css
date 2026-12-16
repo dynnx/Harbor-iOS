@@ -3,9 +3,9 @@
 .sx-group{display:flex;flex-direction:column;padding:4px 0 18px}
 .sx-sec{margin-top:18px}
 .sx-sec:first-child{margin-top:6px}
-.sx-sh{font-size:12px;font-weight:600;color:var(--text2);margin:0 0 6px 14px;letter-spacing:0}
+.sx-sh{font-size:12px;font-weight:600;color:var(--text2);margin:0 0 6px 4px;letter-spacing:0}
 .sx-intro{font-size:12px;line-height:1.4;color:var(--text2);margin:0 14px 12px}
-.sx-note{font-size:11.5px;line-height:1.4;color:var(--text2);margin:6px 14px 0}
+.sx-note{font-size:12px;line-height:1.4;color:var(--text2);margin:6px 14px 0}
 .sx-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden}
 
 /* one row */
@@ -16,24 +16,24 @@ label.sx-row{cursor:pointer}
 .sx-listwrap .sx-opt + .sx-opt::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--sep)}
 .sx-l{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3}
 .sx-t{font-size:13px;color:var(--text)}
-.sx-h{font-size:11.5px;color:var(--text2);line-height:1.35}
-.sx-h kbd,.sx-warn kbd{font-size:10px;padding:0 4px}
+.sx-h{font-size:12px;color:var(--text2);line-height:1.35}
+.sx-h kbd,.sx-warn kbd{font-size:11px;padding:0 4px}
 .sx-subrow{padding-left:28px}
 .sx-card > .sx-subrow:not([hidden])::before{left:28px !important}
-.sx-err,.sx-warn{font-size:11.5px;color:var(--bad);line-height:1.35}
+.sx-err,.sx-warn{font-size:12px;color:var(--bad);line-height:1.35}
 
 /* stacked rows: label on top, a wide control below */
 .sx-stack{flex-direction:column;align-items:stretch;gap:7px;padding-top:10px;padding-bottom:11px}
-.sx-stack input[type=text],.sx-stack input[type=password],.sx-stack input[type=url]{width:100%;height:30px;font-size:12.5px;border-radius:8px;background:var(--fill);border-color:transparent}
+.sx-stack input[type=text],.sx-stack input[type=password],.sx-stack input[type=url]{width:100%;height:30px;font-size:13px;border-radius:8px;background:var(--fill);border-color:transparent}
 .sx-stack input:focus{outline:2px solid var(--accent);outline-offset:0;background:var(--bg2)}
 .sx-lrow{flex-direction:row;align-items:baseline;justify-content:space-between;gap:10px}
-.sx-lrow output{font-size:12.5px;color:var(--text2);font-variant-numeric:tabular-nums}
+.sx-lrow output{font-size:13px;color:var(--text2);font-variant-numeric:tabular-nums}
 .sx-segwide{display:flex;width:100%}
 .sx-segwide button{flex:1;padding:0 4px}
 
 /* select: compact menu button */
 .sx-sel{position:relative;flex:none;max-width:56%}
-.sx-sel select{appearance:none;-webkit-appearance:none;height:28px;max-width:100%;padding:0 24px 0 10px;border-radius:7px;border:0;background:var(--fill);font-size:12.5px;color:var(--text);cursor:pointer;text-overflow:ellipsis}
+.sx-sel select{appearance:none;-webkit-appearance:none;height:28px;max-width:100%;padding:0 24px 0 10px;border-radius:6px;border:0;background:var(--fill);font-size:13px;color:var(--text);cursor:pointer;text-overflow:ellipsis}
 .sx-sel::after{content:"";position:absolute;right:10px;top:50%;width:6px;height:6px;margin-top:-5px;border-right:1.6px solid var(--text2);border-bottom:1.6px solid var(--text2);transform:rotate(45deg);pointer-events:none}
 .sx-sel select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .sx-row > .seg{flex:none}
@@ -42,7 +42,7 @@ label.sx-row{cursor:pointer}
 
 /* number with unit */
 .sx-num{display:inline-flex;align-items:center;gap:5px;flex:none;color:var(--text2);font-size:12px}
-.sx-num input{width:68px;height:28px;text-align:right;border-radius:7px;border:0;background:var(--fill);font-size:12.5px;padding:0 8px}
+.sx-num input{width:68px;height:28px;text-align:right;border-radius:6px;border:0;background:var(--fill);font-size:13px;padding:0 8px}
 .sx-num input:focus{outline:2px solid var(--accent);outline-offset:1px}
 
 /* slider */
@@ -56,7 +56,7 @@ label.sx-row{cursor:pointer}
 .sx-stack input[type=range]:focus-visible::-webkit-slider-thumb{outline:2px solid var(--accent);outline-offset:1px}
 
 /* colour */
-.sx-color{display:inline-flex;align-items:center;gap:8px;flex:none;font-size:11.5px;color:var(--text2)}
+.sx-color{display:inline-flex;align-items:center;gap:8px;flex:none;font-size:12px;color:var(--text2)}
 .sx-color input[type=color]{width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;overflow:hidden}
 .sx-color input[type=color]::-webkit-color-swatch-wrapper{padding:0}
 .sx-color input[type=color]::-webkit-color-swatch{border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
@@ -71,12 +71,12 @@ label.sx-row{cursor:pointer}
 .sx-opt.on .sx-check{visibility:visible}
 
 /* shortcut field */
-.sx-kbtn{min-width:46px;height:28px;padding:0 8px;border-radius:7px;border:0;background:var(--fill);display:inline-flex;align-items:center;justify-content:center;gap:2px;cursor:pointer;flex:none;color:var(--text);font-size:12px;max-width:62%}
+.sx-kbtn{min-width:46px;height:28px;padding:0 8px;border-radius:6px;border:0;background:var(--fill);display:inline-flex;align-items:center;justify-content:center;gap:2px;cursor:pointer;flex:none;color:var(--text);font-size:12px;max-width:62%}
 .sx-kbtn kbd,.sx-kfixed kbd{min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
 .sx-kbtn:hover{background:var(--bg3)}
 .sx-kbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sx-kbtn.listen{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--link)}
-.sx-kmsg{font-size:11.5px;white-space:normal;line-height:1.25;text-align:center}
+.sx-kmsg{font-size:12px;white-space:normal;line-height:1.25;text-align:center}
 .sx-off{color:var(--text3);font-size:12px}
 .sx-kfixed{display:inline-flex;align-items:center;gap:4px;flex:none}
 .sx-or{font-size:11px;color:var(--text3);margin:0 2px}

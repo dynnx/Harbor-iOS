@@ -8,6 +8,7 @@
     "shared/langs.js",
     "shared/settings.js",
     "shared/flags.js",
+    "shared/transcripts.js",
     "content/parse.js",
     "content/tokenize.js",
     "content/kana.js",
@@ -19,7 +20,15 @@
     "content/tracks.js",
     "content/card.js",
     "content/tape.js",
+    "content/stream.js",
+    "content/fixes.js",
+    "content/made-lines.js",
+    "content/made.js",
+    "ios/ios-ears.js",
+    "content/delay.js",
+    "content/replay.js",
     "content/player.js",
+    "content/chat.js",
     "content/reader.js",
     "content/main.js"
   ],
@@ -27,7 +36,12 @@
     "shared/langs.js",
     "shared/settings.js",
     "shared/srs.js",
+    "shared/transcripts.js",
     "bg/net.js",
+    "bg/pinyin-data.js",
+    "bg/pinyin.js",
+    "bg/slang-data.js",
+    "bg/slang.js",
     "bg/translate.js",
     "bg/dict.js",
     "bg/anki.js",
@@ -35,6 +49,11 @@
     "bg/sync.js",
     "bg/home.js",
     "bg/background.js"
+  ],
+  "feed": [
+    "ios/feed/player.html",
+    "ios/feed/player.js",
+    "ios/feed/frame.js"
   ],
   "manifest": {
     "name": "Subling — Learn languages with subtitles",

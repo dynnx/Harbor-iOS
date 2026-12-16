@@ -28,8 +28,6 @@
   .sl-card .btn.sm{height:36px;font-size:13.5px}
   .sl-card select{height:38px;font-size:15px}
   .sl-card input,.sl-card textarea{font-size:16px !important}
-  .sl-bm{top:calc(.81em - 18px);height:36px}
-  .sl-bm .c{width:36px;height:36px}
   .sl-corner{width:40px;height:40px;top:10px;right:10px}
   .bb{height:36px;min-width:36px}
   .sl-sheet{top:auto !important;left:0 !important;right:0 !important;bottom:0 !important;width:auto !important;max-height:72vh;border-radius:16px 16px 0 0 !important;padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -39,6 +37,19 @@
   .sl-secondary{font-size:max(14px,var(--fs2))}
   .w{padding:0 .02em}
   .w:hover{background:none}
+  /* the line's buttons: one row above its right end, where none can fall off the screen's edge */
+  .sl-subs>.sl-bm,.sl-subs>.sl-lp,.sl-subs>.sl-fx,.sl-subs>.sl-dt,.sl-subs>.sl-sh{left:auto;top:auto;bottom:100%;height:32px;padding:0 0 4px}
+  .sl-subs>.sl-bm{right:0}
+  .sl-subs>.sl-lp{right:36px}
+  .sl-subs>.sl-fx{right:72px}
+  .sl-subs>.sl-dt{right:108px}
+  .sl-subs>.sl-sh{right:144px}
+  .sl-subs>.sl-bm .c{width:28px;height:28px}
+  /* correcting a line: at the top, above the keyboard */
+  .sl-fix{top:6px;bottom:auto;padding:10px}
+  .sl-fix input{font-size:16px}
+  .sl-fix .fxw{margin-top:6px}
+  .sl-fix .fxb{margin-top:6px}
 }
 @media (hover:none) and (pointer:coarse) and (orientation:landscape){
   .sl-card:not(.editing){left:auto !important;right:0 !important;top:0 !important;bottom:0 !important;width:min(400px,46vw) !important;max-height:none !important;border-radius:16px 0 0 16px !important;border-top:0 !important;padding-bottom:0;animation:sl-ios-side .22s cubic-bezier(.2,.9,.25,1) !important}
@@ -120,22 +131,36 @@ html.sl-ios-fs #player-container-id video{width:100% !important;height:100% !imp
   }
 
   let fsOn = false;
+  let fsTimer = 0;
   function setFullscreen(on) {
     on = !!on;
     if (on === fsOn) return fsOn;
     fsOn = on;
     pageStyle();
     for (const el of document.querySelectorAll('[data-sl-fs]')) el.removeAttribute('data-sl-fs');
-    if (on) {
-      const isYT = /(^|\.)youtube\.com$/.test(location.hostname);
-      const v = mainVideo();
-      if (!isYT && v) playerBox(v).setAttribute('data-sl-fs', '');
+    clearInterval(fsTimer);
+    if (on && !/(^|\.)youtube\.com$/.test(location.hostname)) {
+      markPlayer();
+      // A page opened in landscape has no video yet, and some make a new player for the next one.
+      fsTimer = setInterval(() => markPlayer() && resized(), 1000);
     }
     document.documentElement.classList.toggle('sl-ios-fs', on);
-    // Players lay out on resize; Subling's stage follows the video.
+    resized();
+    return fsOn;
+  }
+
+  /** The box that fills the screen, if none does yet. */
+  function markPlayer() {
+    const v = document.querySelector('[data-sl-fs]') ? null : mainVideo();
+    if (!v || !v.clientWidth) return false;
+    playerBox(v).setAttribute('data-sl-fs', '');
+    return true;
+  }
+
+  // Players lay out on resize; Subling's stage follows the video.
+  function resized() {
     setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
     setTimeout(() => window.dispatchEvent(new Event('resize')), 400);
-    return fsOn;
   }
 
   // The page world asked for the system's fullscreen player (ios-page.js): the app goes landscape.

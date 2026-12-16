@@ -173,7 +173,7 @@
     const lang = SL.normLang(S.targetLang);
     const L = SL.WORD_LEVELS;
     $('knowSel').innerHTML =
-      L.map((n, i) => `<option value="${i}">${i ? `${i} · the ${n.toLocaleString()} most common` : 'Off · every word new'}</option>`).join('') + '<option value="graph">See the graph…</option>';
+      L.map((n, i) => `<option value="${i}">${i ? `${i} · the ${n.toLocaleString()} most common` : 'Off · all words new'}</option>`).join('') + '<option value="graph">See the graph…</option>';
     $('knowSel').value = String(Math.max(0, Math.min(L.length - 1, Math.round(+((S.knownLevel || {})[lang]) || 0))));
   }
   renderLevelSel();
@@ -290,9 +290,7 @@
   // ------------------------------------------------------------ current tab
   let hasPlayer = false;
   async function tabState() {
-    $('goTranscript').hidden = true;
-    $('videoSettings').hidden = true;
-    $('fileBtn').hidden = true;
+    const none = () => ['goTranscript', 'videoSettings', 'fileBtn', 'makeBtn'].forEach((id) => ($(id).hidden = true));
     if (!tab || !/^https?:|^file:/.test(tabUrl)) {
       $('tabTitle').textContent = 'Open a video page to start';
       $('tabSub').textContent = 'YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll and any site with a video player.';
@@ -304,6 +302,7 @@
     } catch {
       st = null;
     }
+    if (!st || st.noPlayer) none();
     if (!st) {
       $('tabDot').className = 'dot warn';
       $('tabTitle').textContent = 'Reload the page to use Subling here';
@@ -331,18 +330,36 @@
       $('tabTitle').textContent = 'Video found, no subtitles yet';
       $('tabSub').textContent = `Turn on ${SL.langName(S.targetLang)} subtitles in the player, or load a subtitle file.`;
     }
+    makeState(st);
   }
+  // Subtitles made from the sound, for a video with none in the language being learned.
+  let making = 0;
+  function makeState(st) {
+    const m = st.made || {};
+    const p = st.tracks.find((t) => t.id === st.primary);
+    const fits = p && (!p.lang || SL.sameLang(p.lang, SL.normLang(S.targetLang)));
+    $('makeBtn').hidden = !(m.on || (m.can && !fits && S.enabled && S.subsEnabled && !(S.disabledSites || []).includes(host)));
+    $('goTranscript').hidden = !p; // no lines to browse yet
+    $('makeBtn').querySelector('span').textContent = m.on ? 'Stop making subtitles' : m.error ? 'Try again' : 'Make subtitles';
+    $('makeBtn').dataset.on = m.on ? '1' : '';
+    if (m.on && !fits) {
+      $('tabTitle').textContent = 'Making subtitles';
+      $('tabSub').textContent = m.message || 'The first line takes a few seconds.';
+    } else if (m.error && !fits) $('tabSub').textContent = m.error;
+    else if (!p && !$('makeBtn').hidden) $('tabSub').textContent = `Subling can listen and write them, or turn on ${SL.langName(S.targetLang)} subtitles in the player.`;
+    clearTimeout(making);
+    if (m.on) making = setTimeout(tabState, 1000);
+  }
+  $('makeBtn').onclick = async () => {
+    await api.tabs.sendMessage(tab.id, { type: 'makeSubs', on: !$('makeBtn').dataset.on }).catch(() => {});
+    tabState();
+  };
   $('videoSettings').onclick = async () => {
     if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'videoSettings' }).catch(() => {});
     close();
   };
   // YouTube search in the learning language, filtered to videos with subtitles (sp=EgIoAQ%3D%3D).
-  $('findVideos').onclick = async () => {
-    const info = SL.langInfo(S.targetLang);
-    const q = info.native || info.name;
-    await api.tabs.create({ url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIoAQ%3D%3D` }).catch(() => {});
-    close();
-  };
+  $('findVideos').onclick = () => openUrl(SL.findVideosUrl(SL.normLang(S.targetLang)));
 
   $('file').onchange = async (e) => {
     const f = e.target.files[0];
@@ -603,18 +620,14 @@
   $('feedback').onclick = () => setTimeout(close, 50);
 
   // ------------------------------------------------------------ language (only through the flag + sheet)
-  $('langBtn').onclick = () =>
-    SL.LangSheet.open({
-      full: true,
-      showNative: true,
-      onChange: (next) => {
-        S = next;
-        ui.update(S);
-        renderAll();
-        loadWordCounts();
-        tabState();
-      },
-    });
+  const languageChanged = (next) => {
+    S = next;
+    ui.update(S);
+    renderAll();
+    loadWordCounts();
+    tabState();
+  };
+  $('langBtn').onclick = () => SL.LangSheet.open({ full: true, showNative: true, onChange: languageChanged });
 
   // ============================================================ settings pages
   const ui = SL.SettingsUI.create({
@@ -627,6 +640,13 @@
     custom: {
       ankiStatus: customAnki,
       disabledSites: customSites,
+      made: (el) => {
+        const up = SL.madeSetup(el);
+        return (s) => up(s.targetLang);
+      },
+      pack: (el) => SL.packSetup(el),
+      madeSites: customMadeSites,
+      madeFixes: customMadeFixes,
       commands: customCommands,
       sync: customSync,
       about: customAbout,
@@ -806,7 +826,7 @@
     (next.closest('.sx-row,.nrow,.ctl,.tabst,.top') || next).scrollIntoView({ block: 'nearest' });
   }
   document.addEventListener('keydown', (e) => {
-    if (SL.LangSheet.isOpen() || ui.isListening() || e.defaultPrevented) return;
+    if (SL.LangSheet.isOpen() || SL.Palette.isOpen() || ui.isListening() || e.defaultPrevented) return;
     const t = e.target;
     const typing = t.matches && t.matches('input:not([type=checkbox]):not([type=range]), select, textarea');
     if (e.key === 'Escape') {
@@ -817,6 +837,11 @@
       return;
     }
     if (e.altKey || e.ctrlKey || e.metaKey) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        SL.Palette.open({ full: true, go: openPage, left: close, openSetting: (f) => openGroup(f.group.id, f.item), onLang: languageChanged });
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && stack.length === 1) {
         e.preventDefault();
         search.focus();
@@ -975,6 +1000,47 @@
     };
   }
 
+  function customMadeSites(el) {
+    return (s) => {
+      const list = s.madeSites || [];
+      el.innerHTML = list.length
+        ? list.map((x) => `<div class="sx-row"><span class="sx-l"><span class="sx-t ell">${SL.esc(x)}</span><span class="sx-h">Starts by itself</span></span><button class="btn sm" data-site="${SL.esc(x)}" aria-label="Stop making subtitles by themselves on ${SL.esc(x)}">Remove</button></div>`).join('')
+        : '<div class="sx-empty">They start when you ask. To have a site start them by itself, turn on “Always” in the subtitles menu on one of its videos.</div>';
+      el.querySelectorAll('[data-site]').forEach((b) => (b.onclick = () => ui.save({ madeSites: (ui.S.madeSites || []).filter((x) => x !== b.dataset.site) })));
+    };
+  }
+
+  /** Words corrected on the video (content/fixes.js): settings.madeFixes, { lang: { channel: { heard: right } } }. */
+  function customMadeFixes(el) {
+    return (s) => {
+      const list = [];
+      for (const [lang, by] of Object.entries(s.madeFixes || {})) for (const [key, m] of Object.entries(by || {})) for (const [heard, right] of Object.entries(m || {})) list.push({ lang, key, heard, right });
+      list.reverse();
+      el.innerHTML = list.length
+        ? list
+            .map(
+              (x, i) =>
+                `<div class="sx-row"><span class="sx-l"><span class="sx-t ell">${SL.esc(x.heard)} → ${SL.esc(x.right)}</span><span class="sx-h">${SL.esc(SL.langName(x.lang))}, ${
+                  x.key === '*' ? 'everywhere' : SL.esc(x.key.startsWith('youtube:') ? 'one YouTube channel' : x.key.split(':')[1])
+                }</span></span><button class="btn sm" data-i="${i}" aria-label="Forget the correction of ${SL.esc(x.heard)}">Remove</button></div>`
+            )
+            .join('')
+        : '<div class="sx-empty">No corrected words yet. When a word of a made line is wrong, point at the line and press the pencil beside it.</div>';
+      el.querySelectorAll('[data-i]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            const x = list[+b.dataset.i];
+            const next = structuredClone(ui.S.madeFixes || {});
+            if (!next[x.lang] || !next[x.lang][x.key]) return;
+            delete next[x.lang][x.key][x.heard];
+            if (!Object.keys(next[x.lang][x.key]).length) delete next[x.lang][x.key];
+            if (!Object.keys(next[x.lang]).length) delete next[x.lang];
+            ui.save({ madeFixes: next });
+          })
+      );
+    };
+  }
+
   /** The browser's own shortcuts for Subling (manifest commands). */
   function customCommands(el) {
     (async () => {
@@ -1042,7 +1108,8 @@
         msg(e.message, true);
         return;
       }
-      q('off').hidden = !!st.connected;
+      // A token GitHub no longer takes: connecting again is right here, without disconnecting first.
+      q('off').hidden = !!st.connected && !st.signinAgain;
       q('on').hidden = !st.connected;
       if (!st.connected) return;
       q('login').textContent = st.login ? '@' + st.login : st.fromApp ? 'From the Subling app' : '—';
@@ -1052,7 +1119,8 @@
       if (st.gistUrl && /^https:\/\/gist\.github\.com\//.test(st.gistUrl)) g.innerHTML = `<a href="${SL.esc(st.gistUrl)}" target="_blank" rel="noopener">Subling sync</a> <span class="muted">(secret)</span>`;
       else g.textContent = 'Not created yet';
       q('dot').className = 'dot ' + (st.lastError ? 'bad' : st.lastSync ? 'ok' : '');
-      q('state').textContent = st.lastError ? 'Sync problem' : 'Connected';
+      q('state').textContent = st.signinAgain ? 'Sign in again' : st.lastError ? 'Sync problem' : 'Connected';
+      q('now').hidden = !!st.signinAgain;
       if (st.lastError) msg(st.lastError, true);
     }
     async function busy(btn, label, fn) {
@@ -1114,7 +1182,12 @@
       clearTimeout(armT);
       q('disc').classList.remove('arm');
       t.textContent = 'Disconnect';
-      await SL.send('sync.disconnect').catch(() => {});
+      try {
+        await SL.send('sync.disconnect');
+      } catch (e) {
+        msg("Couldn't disconnect: " + e.message, true);
+        return;
+      }
       msg('Disconnected. Your words stay here and in the gist; the token is removed from this browser.');
       render();
     };

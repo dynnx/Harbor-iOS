@@ -1,6 +1,6 @@
 /* Subling — background: routes messages from pages, popup and settings. */
 if (typeof importScripts === 'function' && typeof window === 'undefined') {
-  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', 'net.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
+  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', '../shared/transcripts.js', 'net.js', 'pinyin-data.js', 'pinyin.js', 'slang-data.js', 'slang.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
 }
 
 (function (g) {
@@ -487,8 +487,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         .then(() =>
           api.offscreen.createDocument({
             url: OFFSCREEN,
-            reasons: ['AUDIO_PLAYBACK', 'USER_MEDIA'],
-            justification: 'Play pronunciation audio and record a subtitle line from the tab for Anki cards.',
+            reasons: ['AUDIO_PLAYBACK', 'USER_MEDIA', 'WORKERS'],
+            justification: 'Play pronunciation audio, record a subtitle line from the tab for Anki cards, and write subtitles from a video\'s sound.',
           })
         )
         .then(
@@ -505,6 +505,13 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     }
     return creatingOffscreen;
   }
+
+  // Chrome's own translator lives in a page (offscreen/translate.js); bg/translate.js asks for it here.
+  if (api.offscreen)
+    SL.deviceCall = async (m) => {
+      await ensureOffscreen();
+      return api.runtime.sendMessage(Object.assign({}, m, { target: 'translator' }));
+    };
 
   async function playAudio(b64, mime) {
     if (api.offscreen) {
@@ -631,19 +638,41 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   let seenChain = Promise.resolve();
   const handlers = {
     async translate(m) {
+      // Lines made from the sound: a sentence's lines so far, a part back for each (bg/translate.js).
+      if (Array.isArray(m.lines)) return SL.translateLive(m);
       return SL.translate(m.text, m.sl, m.tl, { translit: m.translit });
     },
     async translateBatch(m) {
       return SL.translateBatch(m.lines || [], m.sl, m.tl);
     },
+    /** Is Chrome's own translator there for these languages? { ready, sl, tl }: as Chrome spells them.
+     *  got: its pack was just downloaded, from a click. */
+    async pack(m) {
+      if (m.got) await SL.chromeGotPack(m.sl, m.tl);
+      const ready = await SL.deviceTranslate(['ok'], m.sl, m.tl, true).then(() => true, () => false);
+      return { ready, sl: SL.chromeCode(m.sl), tl: SL.chromeCode(m.tl, true) };
+    },
+    /** What a slang or gaming word means: { word, gloss, plain?, note?, register? } | null. line: the line it is in. */
+    async slang(m) {
+      const S = await SL.getSettings();
+      if (S.slang === false) return null;
+      const r = SL.slang(String(m.word || '').slice(0, 80), m.lang, String(m.line || '').slice(0, 400));
+      // The lists explain in English.
+      if (r && !SL.sameLang(S.nativeLang, 'en')) r.gloss = (await SL.translate(r.gloss, 'en', S.nativeLang).catch(() => r)).text || r.gloss;
+      return r;
+    },
     async readings(m) {
       // Light mode: no readings at all (the content script skips them too).
       if ((await SL.getSettings()).renderMode === 'light') return [];
       const words = (m.words || []).slice(0, 40);
-      const out = new Array(words.length).fill('');
+      // Chinese: from our own table (pinyin.js), at once; only what it lacks is asked for.
+      const zh = /^zh-/.test(SL.normLang(m.lang)) && SL.pinyin;
+      const out = words.map((w) => (zh ? SL.pinyin(w, true) : ''));
+      if (out.every(Boolean)) return out;
       for (let i = 0; i < words.length; i += 4) {
         await Promise.all(
           words.slice(i, i + 4).map(async (w, j) => {
+            if (out[i + j]) return;
             try {
               const r = (await SL.translate(w, m.lang, 'en', { translit: true, provider: 'google' })).translit || '';
               out[i + j] = SL.normLang(m.lang) === 'ja' ? jaOo(r, w) : r;
@@ -764,6 +793,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       if (SL.home && m.entry) await SL.home.addActivity(m.entry.lang, { lookups: 1 }).catch(() => {});
       return true;
     },
+    // The text of streams (shared/transcripts.js): pages add to it, only Subling's own pages remove.
+    'transcript.save': (m) => SL.Transcripts.save(m),
+    'transcript.last': (m) => SL.Transcripts.last(String(m.key || ''), SL.normLang(m.lang), m.live),
+    'transcript.remove': (m) => SL.Transcripts.remove(m.id ? String(m.id) : ''),
     async capture(m, sender) {
       return capture(sender, m.rect, m.vw, m.maxW);
     },
@@ -1013,6 +1046,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async 'capture.allow'(m, sender) {
       return allowCapture(m.tabId != null ? m.tabId : sender.tab && sender.tab.id);
     },
+    /** Subtitles made from a video's sound (offscreen/ears.js): that page has to be there first. */
+    async 'ears.open'() {
+      return { ok: await ensureOffscreen() };
+    },
     async 'capture.status'(m, sender) {
       // a web page asks about its own tab only
       return captureStatus(m.tabId != null && !fromWebPage(sender) ? m.tabId : sender.tab && sender.tab.id);
@@ -1071,11 +1108,12 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // Anki beyond the deck list, the card deck, every bookmark, history, settings of the capture
   // permission…) answers only Subling's own pages, the popup and the iPhone app.
   const FROM_WEB_PAGES = new Set([
-    'translate', 'translateBatch', 'readings', 'lookup.google', 'lookup.wiktionary', 'lookup.jisho', 'examples.tatoeba',
+    'translate', 'translateBatch', 'pack', 'slang', 'readings', 'lookup.google', 'lookup.wiktionary', 'lookup.jisho', 'examples.tatoeba',
     'tts.play', 'lookup.audio', 'audio.native', 'fetchText', 'words.set', 'words.families', 'words.top', 'history.add',
     'capture', 'tabAudio.start', 'tabAudio.stop', 'anki.call', 'anki.add', 'bookmarks.add', 'bookmarks.remove', 'bookmarks.list',
     'seen.add', 'seen.get', 'activity.add', 'activity.get', 'recent.update', 'jump.take', 'glosses', 'glossAlts', 'freq', 'gender',
-    'openPage', 'openOptions', 'capture.status',
+    'openPage', 'openOptions', 'capture.status', 'ears.open',
+    'transcript.save', 'transcript.last',
   ]);
   const ANKI_FROM_WEB_PAGES = ['deckNames'];
   /** A message from a content script on a web page (not one of Subling's own pages). */
@@ -1125,7 +1163,17 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   }
   // Cards come due as time passes and change as they are studied or synced.
   let badgeT = 0;
+  /** The languages picked as the learning language, and when: a stream in one of them is followed
+   *  without asking (content/stream.js studies). On this device only. */
+  async function noteLang(a, b) {
+    const used = Object.assign({}, (await api.storage.local.get('langsUsed')).langsUsed);
+    for (const l of [a, b]) if (l) used[SL.normLang(l)] = Date.now();
+    await api.storage.local.set({ langsUsed: used });
+  }
   api.storage.onChanged.addListener((changes, area) => {
+    const ch = area === 'sync' && changes.settings;
+    const lang = (o) => (o && o.targetLang) || SL.DEFAULTS.targetLang;
+    if (ch && ch.oldValue && lang(ch.oldValue) !== lang(ch.newValue)) noteLang(lang(ch.oldValue), lang(ch.newValue)).catch(() => {});
     const st = area === 'sync' && changes.settings;
     const flip = st && ((st.oldValue || {}).badgeDue !== false) !== ((st.newValue || {}).badgeDue !== false);
     // deck: cards; ankiQueue: cards waiting for Anki (also emptied by a restore or "Clear all data").

@@ -1,4 +1,4 @@
-/* Subling for Harbor — the bridge between Subling's player and mpv, the player inside Harbor.
+/* Subling for the Mac — the bridge between Subling's player and mpv, the player inside Harbor.
  *
  * Runs in the content scripts' world of the overlay page (mac/web/overlay.html), after
  * content/reader.js and before content/main.js. The Mac app (mac/Sources) talks to mpv over its
@@ -296,8 +296,11 @@
         rest = rest.slice(m[0].length);
       }
       if (!times.length) continue; // [ar:], [ti:] and other tags, or no stamp
+      // "v2: line": the other voice of a duet (AppleLyrics.swift), on the other side.
+      const voice = /^\s*v(\d+):\s*/.exec(rest);
+      if (voice) rest = rest.slice(voice[0].length);
       const line = SL.parse && SL.parse.cleanText ? SL.parse.cleanText(rest.trim()) : rest.trim();
-      for (const t of times) stamps.push({ t, text: line });
+      for (const t of times) stamps.push({ t, text: line, r: !!voice && voice[1] === '2' });
     }
     stamps.sort((a, b) => a.t - b.t);
     const cues = [];
@@ -308,9 +311,38 @@
       let end = next ? next.t : isFinite(duration) && duration > s.t ? duration : s.t + 6;
       end = Math.min(end, s.t + 10);
       if (end - s.t < 0.3) end = s.t + 0.3;
-      cues.push({ start: s.t, end, text: s.text });
+      const cue = { start: s.t, end, text: s.text };
+      if (s.r) cue.side = 'r';
+      cues.push(cue);
     }
     return cues;
+  }
+
+  /** Lyrics with no times: the lines spread over the song by their length (a little left free for
+   * the intro and the end). A guess, and said to be one; the whole text is in the list either way. */
+  function spreadLines(text, duration) {
+    const lines = String(text || '')
+      .split(/\r?\n/)
+      .map((l) => (SL.parse && SL.parse.cleanText ? SL.parse.cleanText(l.trim()) : l.trim()))
+      .filter((l) => l && !/^\[[^\]]*\]$/.test(l)); // [Chorus]
+    if (!lines.length) return [];
+    const len = isFinite(duration) && duration > 0 ? duration : lines.length * 4;
+    const from = Math.min(15, len * 0.07);
+    const room = len * 0.95 - from;
+    const weight = (l) => 12 + Math.min(60, l.length);
+    const total = lines.reduce((n, l) => n + weight(l), 0);
+    let t = from;
+    return lines.map((l) => {
+      const start = t;
+      t += (weight(l) / total) * room;
+      return { start, end: t, text: l };
+    });
+  }
+
+  // Under the artist: the lines' times are a guess for this song.
+  function guess(on) {
+    const g2 = document.querySelector('#art .g');
+    if (g2) g2.textContent = on ? 'No timings for this song, so the line is a guess' : '';
   }
 
   // The whole lyrics, not just the line: the subtitle browser opens by itself for songs, docked at
@@ -335,6 +367,7 @@
 
   function openLyricsList() {
     const p = SL.player;
+    if (layoutPref().lay === 'flow') return; // all the lyrics are there already
     if (!music || !p || !st.media || panelAuto === st.media.id || !lyricsListWanted()) return;
     panelAuto = st.media.id;
     if (!p.panelOpen) p.togglePanel(true);
@@ -360,6 +393,172 @@
   }
   setInterval(followLyricsList, 400);
 
+  // Where the line sits in the lyrics window: its own choice, apart from film subtitles (those keep
+  // subtitleX / subtitleBottom). x: the line's centre, b: its middle from the bottom, % of the room.
+  const LAYOUTS = {
+    flow: { x: 50, b: 50, maxW: 90, scale: 1.4 }, // all the lyrics, moving with the song (flow.js)
+    below: { x: 50, b: 17, maxW: 90, scale: 1.15 },
+    above: { x: 50, b: 81, maxW: 90, scale: 1.15 },
+    beside: { x: 73, b: 50, maxW: 48, scale: 1.15 },
+    big: { x: 50, b: 55, maxW: 92, scale: 1.8 },
+  };
+  const LAYOUT_PREF = 'sl-music-layout'; // { lay, moved: { <layout>: { x, b, mid } } } (dragged lines)
+  const CTL_H = 76; // the controls' height (overlay.html #ctl)
+  let pref = null;
+  function layoutPref() {
+    if (pref) return pref;
+    try {
+      pref = JSON.parse(localStorage.getItem(LAYOUT_PREF) || 'null');
+    } catch {}
+    if (!pref || !LAYOUTS[pref.lay]) pref = { lay: 'flow', moved: {} };
+    if (!pref.moved) pref.moved = {};
+    if (!pref.v) {
+      // Chosen before the flowing lyrics were there: they are the usual look now.
+      pref.lay = 'flow';
+      pref.v = 2;
+    }
+    return pref;
+  }
+  function saveLayout() {
+    try {
+      localStorage.setItem(LAYOUT_PREF, JSON.stringify(pref));
+    } catch {}
+    applyLayout();
+  }
+  function setLayout(lay) {
+    if (!LAYOUTS[lay]) return;
+    const p = layoutPref();
+    if (p.lay === lay) delete p.moved[lay]; // chosen again: the line back to its usual place
+    const was = p.lay;
+    p.lay = lay;
+    saveLayout();
+    if (was === lay) return;
+    // The list beside the cover holds the same lines: not next to the flowing ones.
+    if (lay === 'flow') closeLyricsList();
+    else if (was === 'flow') {
+      panelAuto = null;
+      openLyricsList();
+    }
+  }
+  function closeLyricsList() {
+    panelSeen = false; // closed by the layout, not by the person: not remembered
+    if (SL.player && SL.player.panelOpen) SL.player.togglePanel(false);
+  }
+  function applyLayout() {
+    const art = document.getElementById('art');
+    if (!music || !art) {
+      SL.linePos = null;
+      if (SL.Flow) SL.Flow.set(null);
+    } else {
+      const p = layoutPref();
+      const w = lastRect ? lastRect.w - Math.max(0, lastDock) : 900;
+      const lay = p.lay === 'beside' && w < 520 ? 'below' : p.lay; // no room for two columns
+      const own = p.moved[lay];
+      // Flowing, with the cover on the left where there is room for both.
+      const wide = lay === 'flow' && w >= 760;
+      const usual = wide ? Object.assign({}, LAYOUTS.beside, { scale: 1.4 }) : LAYOUTS[lay];
+      const at = Object.assign({ mid: true }, usual, own);
+      SL.linePos = Object.assign({}, at, {
+        set(x, b, mid) {
+          if (x == null) delete p.moved[lay];
+          else p.moved[lay] = { x, b, mid };
+          saveLayout();
+        },
+      });
+      art.dataset.lay = lay === 'flow' && !wide ? 'flow-only' : lay;
+      const L = usual;
+      art.style.setProperty('--nx', L.x + '%');
+      art.style.setProperty('--nb', L.b + '%');
+      art.style.setProperty('--nw', L.maxW + '%');
+      if (lastRect) art.style.setProperty('--top', lastRect.y + 'px');
+      art.querySelectorAll('.lay button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lay === p.lay)));
+    }
+    if (SL.player && SL.player.stage) SL.player.stage.classList.toggle('in-window', !!music);
+    if (SL.player && SL.player.applyStyle) SL.player.applyStyle();
+    if (music && art && SL.Flow) {
+      const w = lastRect ? lastRect.w - Math.max(0, lastDock) : 900;
+      const h = lastRect ? lastRect.h - CTL_H : 560;
+      const wide = w >= 760;
+      const room = wide ? w * 0.53 : w * 0.92;
+      const fs = Math.max(20, Math.min(54, room * 0.082, h * 0.085)) * ((SL.S && SL.S.subtitleScale) || 1);
+      SL.Flow.set(layoutPref().lay === 'flow' ? { w: Math.round(room) + 'px', fs, bottom: wide ? 0 : 50, tr: layoutPref().tr !== false } : null);
+      const b = art.querySelector('[data-song=tr]');
+      if (b) {
+        b.hidden = layoutPref().lay !== 'flow';
+        b.setAttribute('aria-pressed', String(layoutPref().tr !== false));
+      }
+    }
+  }
+
+  // The song's controls: previous, play or pause, next, and where in the song it is.
+  const clock = (t) => (isFinite(t) && t >= 0 ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : '0:00');
+  let scrub = false; // the position is being dragged
+  function showControls() {
+    const box = music && document.getElementById('ctl');
+    if (!box) return;
+    box.querySelector('.play').classList.toggle('on', !st.paused);
+    const r = box.querySelector('input');
+    const len = isFinite(st.duration) ? st.duration : 0;
+    const t = scrub ? (r.value / 1000) * len : now();
+    if (!scrub) r.value = len ? Math.round((t / len) * 1000) : 0;
+    r.style.setProperty('--p', r.value / 10 + '%');
+    r.setAttribute('aria-valuetext', clock(t) + ' of ' + clock(len));
+    box.querySelector('.now').textContent = clock(t);
+    box.querySelector('.len').textContent = clock(len);
+  }
+  function bindControls() {
+    const art = document.getElementById('art');
+    const box = document.getElementById('ctl');
+    if (!art || !box) return;
+    box.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) e.preventDefault(); // no focus left on it (Space would press it again)
+    });
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.song === 'library' || b.dataset.song === 'home') post(b.dataset.song).catch(() => {});
+      else if (b.dataset.song === 'tr') {
+        layoutPref().tr = layoutPref().tr === false;
+        saveLayout();
+      } else if (b.dataset.song === 'play') setPaused(!st.paused);
+      else if (b.dataset.song) post('skip', { to: b.dataset.song }).catch(() => {});
+      else if (b.dataset.lay) {
+        // Alone on show (a narrow window): on to the next one.
+        const all = [...box.querySelectorAll('.lay button')];
+        const alone = all.filter((x) => x.offsetParent).length === 1;
+        setLayout(alone ? all[(all.indexOf(b) + 1) % all.length].dataset.lay : b.dataset.lay);
+      }
+      showControls();
+    });
+    const r = box.querySelector('input');
+    r.addEventListener('input', () => {
+      scrub = true;
+      showControls();
+    });
+    r.addEventListener('change', () => {
+      scrub = false;
+      if (isFinite(st.duration)) seek((r.value / 1000) * st.duration);
+      r.blur(); // Subling's keys work again
+      showControls();
+    });
+    // The window moves with the pointer from anywhere that is not a button, a line or a list. From
+    // the first few pixels on, so a click there still is a click.
+    let from = null;
+    document.addEventListener('mousedown', (e) => {
+      from = music && e.button === 0 && e.target.closest && !e.target.closest('button, input') && (art.contains(e.target) || e.target === document.body || e.target === document.documentElement) ? e : null;
+    });
+    document.addEventListener('mouseup', () => (from = null));
+    document.addEventListener('mousemove', (e) => {
+      if (!from || !(e.buttons & 1)) return (from = null);
+      if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 3) return;
+      from = null;
+      post('dragWindow').catch(() => {});
+    });
+    setInterval(showControls, 250);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindControls, { once: true });
+  else bindControls();
+
   // The picture (the cover) and the line take the room left of the docked list.
   let lastRect = null;
   let lastDock = -1;
@@ -382,7 +581,8 @@
     s.left = m.x + 'px';
     s.top = m.y + 'px';
     s.width = Math.max(0, m.w - (d || 0)) + 'px';
-    s.height = Math.max(0, m.h) + 'px';
+    s.height = Math.max(0, m.h - (music ? CTL_H : 0)) + 'px';
+    applyLayout();
     if (SL.player && d !== undefined) SL.player.render(true);
   }
 
@@ -393,6 +593,8 @@
     const box = document.getElementById('art');
     if (!box) return;
     box.hidden = !music;
+    applyLayout();
+    if (lastRect && music) placeVideo(lastRect, Math.max(0, lastDock));
     if (!music) {
       hint = VIDEO_HINT;
       if (SL.player && SL.player.panelOpen && panelAuto) SL.player.togglePanel(false);
@@ -424,24 +626,20 @@
       if (note) note.textContent = text;
     };
     if (m.state === 'looking') return say('Looking for the lyrics…');
-    if (!m.lrc) {
+    const guessed = !m.lrc && m.state === 'plain' && !!m.plain;
+    guess(guessed);
+    if (!m.lrc && !guessed) {
       wanted = new Map();
-      return say(
-        m.state === 'plain'
-          ? 'Only lyrics without timings were found for this song, so Subling can’t follow along.'
-          : m.state === 'offline'
-            ? 'Couldn’t reach LRCLIB for the lyrics. Check your internet connection.'
-            : 'No synced lyrics for this song on LRCLIB yet.'
-      );
+      return say(m.state === 'offline' ? 'The lyrics sites aren’t answering. Subling keeps trying.' : 'No lyrics for this song anywhere Subling looks.');
     }
+    const cues = guessed ? spreadLines(m.plain, st.duration) : parseLrc(m.lrc, st.duration);
+    if (!cues.length) return say('No lyrics for this song anywhere Subling looks.');
     say('');
-    const cues = parseLrc(m.lrc, st.duration);
-    if (!cues.length) return say('No synced lyrics for this song on LRCLIB yet.');
     let lang = (await SL.guessTrackLang(m.title || '', cues).catch(() => '')) || '';
     lang = SL.normLang(lang);
     if (!st.media || m.media !== st.media.id) return;
     const id = 'mpv:' + st.media.id + ':lyrics';
-    wanted = new Map([[id, { id, lang, label: `Lyrics${lang ? ' · ' + SL.langName(lang) : ''} (LRCLIB)`, source: 'file', cues }]]);
+    wanted = new Map([[id, { id, lang, label: `Lyrics${lang ? ' · ' + SL.langName(lang) : ''} (${m.source || 'LRCLIB'}${guessed ? ', times are a guess' : ''})`, source: 'file', cues }]]);
     ensureTracks();
     if (SL.player) SL.player.render(true);
     setTimeout(openLyricsList, 300);
@@ -619,6 +817,7 @@
     },
   };
   api._parseLrc = parseLrc; // for tests
+  api._spreadLines = spreadLines;
   Object.defineProperty(g, '__slMpv', { value: api });
   post('ready', {}).catch(() => {});
 })(typeof globalThis !== 'undefined' ? globalThis : self);

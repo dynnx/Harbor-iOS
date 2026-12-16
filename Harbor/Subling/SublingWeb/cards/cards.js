@@ -7,8 +7,8 @@
   const api = SL.api;
   const $ = (id) => document.getElementById(id);
   const esc = SL.esc;
-  const shim = globalThis.__slShim || null; // inside the iPhone/iPad app
-  if (shim) document.documentElement.classList.add('sl-app');
+  const shim = globalThis.__slShim || null; // inside the iPhone/iPad app, or the Mac app
+  if (shim && !shim.mac) document.documentElement.classList.add('sl-app');
   const appEvent = (name, data) => (shim && shim.call ? shim.call('app.event', Object.assign({ name }, data)).catch(() => {}) : null);
   const nf = (n) => Math.round(n || 0).toLocaleString();
   let S = await SL.getSettings();
@@ -122,7 +122,11 @@
     $('cNew').textContent = nf(c.fresh);
     $('cLrn').textContent = nf(c.learning);
     $('cRev').textContent = nf(c.review);
+    $('today').hidden = !c.total; // no cards: the note below says how to make one
+    $('bar').hidden = !c.total;
+    $('tCounts').hidden = !c.due;
     $('study').disabled = !c.due;
+    $('study').hidden = !c.due;
     $('study').textContent = c.due ? `Study ${plural(c.due, 'card', 'cards')}` : 'Study now';
     let msg;
     if (!c.total) msg = `No ${SL.langName(lang())} cards yet.`;
@@ -193,6 +197,13 @@
     await SL.setSettings({ cardsKnown: e.target.checked });
     S = await SL.getSettings();
   };
+
+  // The settings stand open beside the cards; on a narrow window they are folded until asked for.
+  const wide = matchMedia('(min-width:1181px)');
+  const fold = () => ($('opts').open = wide.matches);
+  wide.addEventListener('change', fold);
+  fold();
+  $('opts').querySelector('summary').addEventListener('click', (e) => wide.matches && e.preventDefault());
 
   // ---------------------------------------------------------------- grid
   let filter = 'all';
@@ -268,6 +279,7 @@
     $('empty').hidden = !empty;
     if (empty) {
       const any = cards.length > 0;
+      $('emptyGo').hidden = any;
       $('emptyT').textContent = any ? 'No cards here' : 'No cards yet';
       $('emptyP').innerHTML = any
         ? 'Nothing matches this search or filter.'
@@ -346,7 +358,7 @@
     if (listen || say || mode === 'gap') {
       if (answer) row.push(PLAY_AGAIN);
     } else if (c.media.audio) row.push(`<button class="chipbtn" data-act="audio" title="Play the line (R)"><svg class="icon"><use href="#i-sound"/></svg>Play audio</button>`);
-    if (c.url) row.push(`<button class="chipbtn" data-act="watch" title="Open the video at this moment"><svg class="icon"><use href="#i-video"/></svg>Watch from ${esc(fmtT(Math.max(0, (c.time || 0) - 1)))}</button>`);
+    if (c.url) row.push(`<button class="chipbtn" data-act="watch" title="${c.time == null ? 'Open the page it is from' : 'Open the video at this moment'}"><svg class="icon"><use href="#i-video"/></svg>${c.time == null ? 'Open the page' : 'Watch from ' + esc(fmtT(Math.max(0, c.time - 1)))}</button>`);
     const back = [];
     if (word && c.sentence) back.push(`<div class="aw" lang="${esc(c.lang)}">${esc(c.word)}${c.reading && c.reading !== c.word ? `<span class="rd">${esc(c.reading)}</span>` : ''}</div>`);
     if (c.wordTranslation) back.push(`<div class="am">${esc(c.wordTranslation)}</div>`);
@@ -395,7 +407,8 @@
     stopAudio();
     const start = Math.max(0, Math.floor((c.time || 0) - 0.5));
     const end = Math.ceil(c.end != null && c.end > c.time ? c.end + 0.6 : start + 7);
-    // The app plays it in its own sheet (YouTube needs an http(s) page around the player).
+    // The iPhone app plays it in its own sheet, the Mac app opens it in the browser (YouTube needs an
+    // http(s) page around the player).
     if (shim) {
       appEvent('clip', { videoId: id, start, end, title: c.title || '' });
       return true;

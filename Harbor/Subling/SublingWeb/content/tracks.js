@@ -4,7 +4,7 @@
 (function (g) {
   const SL = (g.SL = g.SL || {});
 
-  const RANK = { file: 6, netflix: 5, tubi: 5, youtube: 5, network: 4, track: 4, 'youtube-asr': 3, 'youtube-tr': 2, machine: 2, dom: 1 };
+  const RANK = { file: 6, netflix: 5, tubi: 5, youtube: 5, network: 4, track: 4, 'youtube-asr': 3, made: 3, 'youtube-tr': 2, machine: 2, dom: 1 };
 
   const Tracks = {
     map: new Map(),
@@ -207,7 +207,69 @@
     return Tracks.put({ id: 'file:' + name + ':' + cues.length, lang, label: name, source: 'file', cues });
   }
 
+  // ------------------------------------------------------------ sentences over several lines
+  const ENDS = /[.!?…。！？｡؟۔।]["'”’»)\]」』]*\s*$/u;
+  const unspaced = (t) => /[぀-ヿ㐀-鿿가-힯฀-๿]/u.test(t);
+
+  /**
+   * The lines made from the sound that are one sentence with line i: [first, last]. Lines cut from
+   * the same sentence share a sid (made-lines.js). Without one, a line goes on in the next when it
+   * doesn't end like a sentence and the voice goes straight on; four lines at most then, as Chrome's
+   * speech recognition writes no full stops at all.
+   */
+  function sentenceLines(cues, i) {
+    const size = (c) => c.text.length * (unspaced(c.text) ? 2.5 : 1);
+    const goesOn = (a, b) => {
+      if (!a || !b || (a.voice != null && b.voice != null && a.voice !== b.voice)) return false;
+      if (a.sid != null && b.sid != null) return a.sid === b.sid;
+      return !ENDS.test(a.text) && b.start - a.end < 0.9 && b.start > a.start - 0.1;
+    };
+    let a = i;
+    let b = i;
+    let room = 260 - size(cues[i]);
+    // (counted from the sentence's start, so each of its lines finds the same ones)
+    while (a > 0 && i - a < 7 && goesOn(cues[a - 1], cues[a])) a--;
+    if (cues[a].sid == null) {
+      let n = 0;
+      let sum = 0;
+      for (let k = a; k <= i; k++) {
+        sum += size(cues[k]);
+        if (++n > 4 || sum > 260) {
+          a = k;
+          n = 1;
+          sum = size(cues[k]);
+        }
+      }
+      room = 260 - sum;
+    }
+    while (b < cues.length - 1 && goesOn(cues[b], cues[b + 1])) {
+      room -= size(cues[b + 1]);
+      if (cues[a].sid == null ? b - a >= 3 || room < 0 : b - a >= 7) break;
+      b++;
+    }
+    return [a, b];
+  }
+
+  /** Is b the same thing being said as a, some words further? (Recognizers still change words here and there.) */
+  function growsFrom(a, b) {
+    const w = (t) => {
+      const s = t.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim();
+      return unspaced(s) ? [...s.replace(/\s+/g, '')] : s.split(/\s+/).filter(Boolean);
+    };
+    const x = w(a);
+    const y = w(b);
+    const n = Math.min(x.length, y.length);
+    if (!n) return false;
+    const has = new Set(y.slice(0, n + 2));
+    return x.slice(0, n).filter((t) => has.has(t)).length >= n * 0.6;
+  }
+  /** How much is said: words, or every two signs of a language without spaces. */
+  const amount = (t) => (unspaced(t) ? Math.round([...t].filter((c) => /[\p{L}\p{N}]/u.test(c)).length / 2) : t.split(/\s+/).filter(Boolean).length);
+
   SL.Tracks = Tracks;
+  SL.sentenceLines = sentenceLines;
+  SL.growsFrom = growsFrom;
+  SL.amountSaid = amount;
   SL.trackFromCapture = fromCapture;
   SL.trackFromFile = fromFile;
   SL.guessTrackLang = guessLang;

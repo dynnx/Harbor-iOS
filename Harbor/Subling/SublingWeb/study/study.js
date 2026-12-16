@@ -4,7 +4,7 @@
 (async function () {
   const SL = globalThis.SL;
   const $ = (id) => document.getElementById(id);
-  if (globalThis.__slShim) document.documentElement.classList.add('sl-app');
+  if (globalThis.__slShim && !globalThis.__slShim.mac) document.documentElement.classList.add('sl-app');
   let S = await SL.loadSettings();
   SL.S = S;
 

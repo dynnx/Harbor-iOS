@@ -56,6 +56,58 @@
           ],
         },
         {
+          title: 'Subtitles made from the sound',
+          note: 'For a video that has none, like most Twitch streams: the subtitles menu on the video has “Make subtitles”. The sound stays on this computer.',
+          chromeOnly: true,
+          items: [
+            {
+              key: 'madeEngine',
+              type: 'select',
+              style: 'list',
+              label: 'What listens',
+              options: [
+                ['auto', 'The best one available', 'The Subling app, else the AI model if you downloaded it, else Chrome.'],
+                ['mac', 'The Subling app on this Mac', 'Apple’s speech recognition. Fast, with punctuation; needs macOS 26 and the app open.'],
+                ['chrome', 'Chrome', 'A small download per language. Less punctuation.'],
+                ['ai', 'AI model (Voxtral)', 'The most accurate, in 13 languages. A 2.8 GB download and a fast graphics card.'],
+              ],
+            },
+            {
+              key: 'madeDelay',
+              type: 'select',
+              style: 'seg',
+              label: 'Hold live streams back',
+              help: 'On Twitch: the stream plays a few seconds later than live, so each line is there when it is said. Chat stays live.',
+              search: 'delay live twitch late sync on time seconds behind',
+              options: [
+                [0, 'Off'],
+                [5, '5 s'],
+                [8, '8 s'],
+                [12, '12 s'],
+              ],
+            },
+            { type: 'custom', id: 'made', label: 'Speech recognition on this computer', search: 'twitch live auto generate captions transcribe ai model download voxtral mac app chrome speech' },
+            { key: 'madeDraftTranslation', type: 'toggle', label: 'Translate a line while it’s being said', help: 'A quick translation, lighter, until the line is finished' },
+            { type: 'custom', id: 'pack', label: 'Translation on this computer', search: 'chrome translator offline download language pack' },
+            { key: 'madeTranscripts', type: 'toggle', label: 'Keep the text of streams', help: 'The last 20, with translations, in Library → History. On this computer only.' },
+            { key: 'madeAutoLang', type: 'toggle', label: 'Follow the language of a stream', help: 'A stream in another language you study uses that one, in its tab only.', search: 'automatic switch french chinese' },
+            {
+              key: 'madeLines',
+              type: 'select',
+              label: 'On a live stream, show',
+              options: [
+                ['two', 'Two lines'],
+                ['one', 'One line'],
+              ],
+            },
+            { key: 'madeVoices', type: 'toggle', label: 'Mark who is speaking', help: 'A small coloured shape for each voice. Not every engine can tell voices apart.' },
+            { key: 'madeHints', type: 'toggle', label: 'Listen for the names and words of the stream', help: 'From its title, game and chat. They stay on this computer.' },
+            { type: 'custom', id: 'madeFixes', label: 'Corrected words', search: 'wrong word correction fix' },
+            { type: 'custom', id: 'madeSites', label: 'Sites where they start by themselves', search: 'twitch always automatic' },
+            { key: 'madeSecondPass', type: 'toggle', label: 'Correct lines with the AI model', help: 'Listens again to lines that just passed and fixes wrong words. Only with the AI model downloaded, and not on battery.', search: 'second pass voxtral accurate' },
+          ],
+        },
+        {
           title: 'Size and background',
           items: [
             { key: 'subtitleScale', type: 'range', label: 'Text size', min: 0.5, max: 2.5, step: 0.05, fmt: 'pct' },
@@ -219,6 +271,7 @@
           items: [
             { key: 'dictWiktionary', type: 'toggle', label: 'Wiktionary definitions' },
             { key: 'dictJisho', type: 'toggle', label: 'Jisho', help: 'Japanese readings and JLPT level' },
+            { key: 'slang', type: 'toggle', label: 'Slang and gaming words', help: 'What they mean in streams and chats, also when a line is translated' },
             { key: 'exTatoeba', type: 'toggle', label: 'Tatoeba example sentences' },
             { key: 'exGoogle', type: 'toggle', label: 'Google example phrases' },
             { key: 'externalLinks', type: 'toggle', label: 'Links to other dictionaries', help: 'Forvo, Reverso, Jisho, Naver…' },
@@ -332,6 +385,7 @@
                 ['Control', 'Control'],
               ],
             },
+            { key: 'chatLookup', type: 'toggle', label: 'Look up words in live chat', help: 'Click a word in Twitch, Kick or YouTube Live chat. Only messages in the language you’re learning.', search: 'twitch kick youtube chat message translate click' },
             { key: 'pageHighlight', type: 'toggle', label: 'Colour new and learning words in page text', help: 'Full mode only' },
           ],
         },
@@ -571,4 +625,6 @@
   ];
 
   SL.SETTINGS_SCHEMA = SCHEMA;
+  // Subtitles made from the sound need Chrome's offscreen page (offscreen/ears.js).
+  if (!(g.chrome && g.chrome.offscreen)) for (const x of SL.SETTINGS_SCHEMA) x.sections = x.sections.filter((y) => !y.chromeOnly);
 })(typeof globalThis !== 'undefined' ? globalThis : self);

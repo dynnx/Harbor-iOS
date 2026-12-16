@@ -66,6 +66,19 @@
     subtitleDelay: 0, // seconds, + means later
     secondaryDelay: 0, // seconds, the translation line's own timing on top of subtitleDelay
     hideSubsUntilHover: false,
+    madeEngine: 'auto', // subtitles made from the sound (docs/MADE-SUBTITLES.md): auto | mac | chrome | ai — what listens
+    madeSites: [], // hosts where they start by themselves on a video without subtitles
+    madeAutoLang: true, // a stream in another language you study is heard, shown and looked up in that language (this tab only)
+    madeHints: true, // give the recognizer the stream's own words (game, title, channel, chat) so names come out right
+    madeLines: 'two', // lines made live: two (the last one and the one being said) | one
+    madeDraftTranslation: true, // a quick translation while a line is still being said
+    madeSecondPass: true, // the AI model (if downloaded) corrects lines another engine finished
+    madeVoices: false, // a colour for each voice
+    madeDelay: 0, // seconds a live stream is held back so its lines are ready when they are said; 0: off
+    madeTranscripts: true, // keep the text of streams to read later (shared/transcripts.js; this computer only)
+    madeFixes: {}, // words corrected by hand: { lang: { 'twitch:<channel>' | '*': { heard: right } } } (content/fixes.js)
+    slang: true, // slang and gaming words explained (bg/slang.js)
+    chatLookup: true, // words in Twitch chat can be clicked (content/chat.js)
 
     // Lookups
     lookupTrigger: 'click', // click | hover
@@ -451,6 +464,11 @@
   /** How hard a video's subtitles are, from the share of their words already known: [id, name]. */
   SL.levelOf = (pct) => (pct >= 95 ? ['easy', 'Easy'] : pct >= 85 ? ['ok', 'Comfortable'] : pct >= 70 ? ['mid', 'Challenging'] : ['hard', 'Hard']);
   SL.videoKey = videoKey;
+  /** A YouTube search in a language, only videos with subtitles (sp=EgIoAQ%3D%3D). */
+  SL.findVideosUrl = (lang) => {
+    const i = SL.langInfo(lang);
+    return `https://www.youtube.com/results?search_query=${encodeURIComponent(i.native || i.name)}&sp=EgIoAQ%3D%3D`;
+  };
 
   /** What to tell someone after anki.add ({ text, kind: 'ok'|'warn'|'error' }). res as bg returns it. */
   SL.cardSavedText = function (res, deck) {
