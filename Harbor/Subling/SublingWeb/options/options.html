@@ -8,19 +8,14 @@
 <link rel="stylesheet" href="../ui/base.css">
 <link rel="stylesheet" href="../ui/langsheet.css">
 <link rel="stylesheet" href="../ui/nav.css">
+<link rel="stylesheet" href="../ui/palette.css">
 <link rel="stylesheet" href="options.css">
 <script src="../shared/langs.js"></script>
 <script src="../shared/settings.js"></script>
 <script src="../shared/flags.js"></script>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
-  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
-  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
-</svg>
+<script src="../ui/icons.js"></script>
 <div class="layout">
 <nav class="side" aria-label="Settings sections">
   <div class="brand"><span>Settings</span></div>
@@ -140,6 +135,15 @@
       <p class="small muted">Pick the subtitle tracks for a video, or import your own file, from the Subling button in the video's corner.</p>
     </div>
 
+    <div class="card form" id="made" hidden>
+      <h3 class="ch">Subtitles made from the sound</h3>
+      <p class="small muted">For a video that has none, like most Twitch streams: the subtitles menu on the video has “Make subtitles”. The sound stays on this computer.</p>
+      <label class="f"><span>What listens</span><select data-k="madeEngine"><option value="auto">The best one available</option><option value="mac">The Subling app on this Mac</option><option value="ai">AI model (Voxtral)</option><option value="chrome">Chrome</option></select></label>
+      <div id="madeSetup"></div>
+      <label class="f"><span>Translate a line while it’s being said <span class="small muted d">A quick translation, lighter, until the line is finished</span></span><span class="switch"><input type="checkbox" data-k="madeDraftTranslation"><span></span></span></label>
+      <div id="packSetup"></div>
+    </div>
+
     <div class="card form">
       <h3 class="ch">Size and background</h3>
       <label class="f"><span>Text size</span><span class="range"><input type="range" min="0.5" max="2.5" step="0.05" data-k="subtitleScale"><output data-out="subtitleScale" data-fmt="pct"></output></span></label>
@@ -206,6 +210,7 @@
       <h3 class="ch">Dictionaries</h3>
       <label class="f"><span>Wiktionary definitions</span><span class="switch"><input type="checkbox" data-k="dictWiktionary"><span></span></span></label>
       <label class="f"><span>Jisho <span class="small muted d">Japanese readings and JLPT level</span></span><span class="switch"><input type="checkbox" data-k="dictJisho"><span></span></span></label>
+      <label class="f"><span>Slang and gaming words <span class="small muted d">What they mean in streams and chats, also when a line is translated</span></span><span class="switch"><input type="checkbox" data-k="slang"><span></span></span></label>
       <label class="f"><span>Tatoeba example sentences</span><span class="switch"><input type="checkbox" data-k="exTatoeba"><span></span></span></label>
       <label class="f"><span>Google example phrases</span><span class="switch"><input type="checkbox" data-k="exGoogle"><span></span></span></label>
       <label class="f"><span>Links to other dictionaries <span class="small muted d">Forvo, Reverso, Jisho, Naver…</span></span><span class="switch"><input type="checkbox" data-k="externalLinks"><span></span></span></label>
@@ -404,7 +409,12 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../bg/anki.js"></script>
 <script src="../ui/langsheet.js"></script>
+<script src="../ui/settings-schema.js"></script>
+<script src="../ui/settings-ui.js"></script>
+<script src="../ui/palette.js"></script>
 <script src="../ui/nav.js"></script>
+<script src="../ui/made-setup.js"></script>
+<script src="../ui/pack-setup.js"></script>
 <script src="options.js"></script>
 <script src="sync.js"></script>
 </body>

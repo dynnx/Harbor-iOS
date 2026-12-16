@@ -42,6 +42,7 @@ enum M3UParser {
     private struct Pending {
         var title = ""
         var attrs: [String: String] = [:]
+        var duration: Int?
     }
 
     private struct State {
@@ -112,7 +113,12 @@ enum M3UParser {
                 referrer: entry.attrs["vlcopt-referrer"] ?? entry.attrs["http-referrer"]?.m3uTrimmedOrNil,
                 cookie: entry.attrs["vlcopt-cookie"],
                 catchup: catchupSource,
-                catchupDays: entry.attrs["catchup-days"].flatMap { Int($0) }
+                catchupDays: M3UParser.archiveDays(entry.attrs),
+                catchupMode: M3UParser.catchupMode(entry.attrs),
+                guideShift: entry.attrs["tvg-shift"].flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0 == 0 || abs($0) > 24 ? nil : $0 },
+                type: (entry.attrs["tvg-type"] ?? entry.attrs["type"])?.m3uTrimmedOrNil?.lowercased(),
+                country: entry.attrs["tvg-country"]?.m3uTrimmedOrNil,
+                duration: entry.duration
             ))
         }
 
@@ -157,6 +163,19 @@ enum M3UParser {
         return nil
     }
 
+    private static func catchupMode(_ attrs: [String: String]) -> String? {
+        guard let raw = (attrs["catchup"] ?? attrs["catchup-type"])?.m3uTrimmedOrNil?.lowercased(), catchupTemplate(raw) == nil else { return nil }
+        return raw
+    }
+
+    /// Days of archive the playlist declares, under any of the names in use.
+    private static func archiveDays(_ attrs: [String: String]) -> Int? {
+        for key in ["catchup-days", "timeshift", "tvg-rec"] {
+            if let days = attrs[key].flatMap({ Double($0) }), days > 0, days < 366 { return Int(days.rounded(.up)) }
+        }
+        return nil
+    }
+
     private static func hasPrefix(_ line: [UInt8], _ prefix: StaticString) -> Bool {
         let n = prefix.utf8CodeUnitCount
         guard line.count >= n else { return false }
@@ -178,7 +197,10 @@ enum M3UParser {
         let split = attrTitleSplit(rest)
         let attrsPart = split.map { rest[..<$0] } ?? rest
         let title = split.map { string(rest[($0 + 1)...]).trimmingCharacters(in: .whitespaces) } ?? ""
-        return Pending(title: title, attrs: attributes(attrsPart).attrs)
+        let parsed = attributes(attrsPart)
+        // "#EXTINF:5400 …" gives a film's length; live channels say -1 or 0.
+        let duration = parsed.bare.first.flatMap { Double($0) }.flatMap { $0 >= 60 && $0 < 100_000 ? Int($0) : nil }
+        return Pending(title: title, attrs: parsed.attrs, duration: duration)
     }
 
     /// Where the attribute list ends and the display title starts. Commas inside quoted values don't count.

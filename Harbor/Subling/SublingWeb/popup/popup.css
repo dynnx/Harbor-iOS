@@ -1,4 +1,29 @@
 /* Subling — toolbar popup: a small app whose pages slide in (Chrome caps a popup at 800 × 600). */
+/* The menu keeps its own look (greys, green switches, the big flag and round shortcuts), whatever the
+ * pages use: the person who uses it asked for this one back. */
+:root{
+  --bg:#f2f2f7;--bg2:#ffffff;--bg3:#ececf0;--fill:rgba(120,120,128,.12);--text:#1d1d1f;--text2:#636366;--text3:#6e6e73;
+  --border:rgba(0,0,0,.09);--sep:rgba(60,60,67,.14);--accent:#0a84ff;--accent-text:#fff;--accent-soft:rgba(10,132,255,.12);
+  --link:color-mix(in srgb,var(--accent) 75%,#000);--accent-strong:color-mix(in srgb,var(--accent) 85%,#000);--toast-link:color-mix(in srgb,var(--accent) 55%,#fff);
+  --good:#1c7c35;--warn:#b25000;--bad:#d70015;--switch-on:#30d158;--hover:rgba(0,0,0,.045);--seg-on:#ffffff;--seg-shadow:0 1px 2px rgba(0,0,0,.12);--btn:var(--bg3);--lift:none;
+  --new:#4ea1ff;--learning:#ffb02e;--known:#30d158;--ignored:#8e8e93;
+  color-scheme:light;
+}
+:root[data-theme=dark]{
+  --bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;--fill:rgba(120,120,128,.24);--text:#f2f2f7;--text2:#aeaeb2;--text3:#98989d;--link:color-mix(in srgb,var(--accent) 55%,#fff);--toast-link:color-mix(in srgb,var(--accent) 75%,#000);
+  --border:rgba(255,255,255,.08);--sep:rgba(84,84,88,.5);--accent-soft:rgba(10,132,255,.22);
+  --good:#30d158;--warn:#ff9f0a;--bad:#ff8178;--hover:rgba(255,255,255,.06);--seg-on:#636366;--seg-shadow:none;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    --bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;--fill:rgba(120,120,128,.24);--text:#f2f2f7;--text2:#aeaeb2;--text3:#98989d;--link:color-mix(in srgb,var(--accent) 55%,#fff);--toast-link:color-mix(in srgb,var(--accent) 75%,#000);
+    --border:rgba(255,255,255,.08);--sep:rgba(84,84,88,.5);--accent-soft:rgba(10,132,255,.22);
+    --good:#30d158;--warn:#ff9f0a;--bad:#ff8178;--hover:rgba(255,255,255,.06);--seg-on:#636366;--seg-shadow:none;
+    color-scheme:dark;
+  }
+}
+.btn.sm{height:26px;padding:0 9px;font-size:12px}
 html,body{width:380px;height:600px;overflow:hidden;font-size:13px}
 #stack{position:relative;width:100%;height:100%;overflow:hidden}
 .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

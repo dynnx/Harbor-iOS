@@ -20,15 +20,27 @@ struct XMLTVResult: Sendable {
 struct XMLTVChannelFilter: Sendable {
     var ids: Set<String>
     var nameKeys: Set<String>
+    /// Seconds of past programmes to keep, for channels that can replay them. By guide id or name key.
+    var archive: [String: Int] = [:]
 
-    init(channels: [LiveChannel]) {
+    /// Past programmes kept at most, however deep the provider's archive is.
+    static let maxArchive = 7 * 86_400
+    /// For channels with an archive of unknown depth.
+    static let defaultArchive = 3 * 86_400
+
+    /// `matched` maps channel ids to the guide channel picked for them by hand.
+    init(channels: [LiveChannel], matched: [String: String] = [:]) {
         var ids = Set<String>(), keys = Set<String>()
         for ch in channels {
-            if let id = ch.tvgID, !id.isEmpty { ids.insert(id) }
+            let behind = LiveCatchup.isAvailable(for: ch)
+                ? ch.catchupDays.map { min($0 * 86_400, Self.maxArchive) } ?? Self.defaultArchive : 0
+            func note(_ key: String) { if behind > 0 { archive[key] = max(archive[key] ?? 0, behind) } }
+            if let id = matched[ch.id] { ids.insert(id); note(id) }
+            if let id = ch.tvgID, !id.isEmpty { ids.insert(id); note(id) }
             let strict = LiveTVText.nameKey(ch.name)
-            if strict.count >= 3 { keys.insert(strict) }
+            if strict.count >= 3 { keys.insert(strict); note(strict) }
             let loose = LiveTVText.looseKey(ch.name)
-            if loose.count >= 3 { keys.insert(loose) }
+            if loose.count >= 3 { keys.insert(loose); note(loose) }
         }
         self.ids = ids
         self.nameKeys = keys
@@ -37,17 +49,18 @@ struct XMLTVChannelFilter: Sendable {
 
 /// Streaming XMLTV reader on `XMLParser` (SAX). Keeps only programmes inside the time window.
 final class XMLTVParser: NSObject, XMLParserDelegate {
-    /// Guide window relative to now: two hours back, a day and a half ahead.
+    /// Guide window relative to now: two hours back (more for channels with catch-up), a day and a half ahead.
     static let lookBehind = 2 * 3600
     static let lookAhead = 36 * 3600
     private static let maxDescriptionLength = 600
 
-    private let windowStart: Int
+    private let now: Int
     private let windowEnd: Int
     private let filter: XMLTVChannelFilter?
     private var result = XMLTVResult()
 
-    private var keepDecision: [String: Bool] = [:]
+    /// Seconds of past programmes to keep per guide channel; -1 leaves the channel out.
+    private var keepDecision: [String: Int] = [:]
     private var sawChannelElements = false
 
     // Element state
@@ -63,7 +76,7 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
 
     init(now: Date = Date(), filter: XMLTVChannelFilter? = nil) {
         let t = Int(now.timeIntervalSince1970)
-        windowStart = t - Self.lookBehind
+        self.now = t
         windowEnd = t + Self.lookAhead
         self.filter = filter
     }
@@ -111,7 +124,9 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
             guard let channel = attributes["channel"], !channel.isEmpty,
                   let start = attributes["start"].flatMap(Self.parseTime),
                   let stop = attributes["stop"].flatMap(Self.parseTime),
-                  stop > start, stop > windowStart, start < windowEnd, shouldKeep(channel) else { return }
+                  stop > start, start < windowEnd, stop > now - XMLTVChannelFilter.maxArchive else { return }
+            let behind = lookBehind(channel)
+            guard behind >= 0, stop > now - behind else { return }
             programmeChannel = channel
             programmeStart = start
             programmeEnd = stop
@@ -184,24 +199,25 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
         return t.isEmpty ? nil : t
     }
 
-    private func shouldKeep(_ channel: String) -> Bool {
-        guard let filter else { return true }
+    private func lookBehind(_ channel: String) -> Int {
+        guard let filter else { return Self.lookBehind }
         if let known = keepDecision[channel] { return known }
         var keep = filter.ids.contains(channel)
+        var behind = filter.archive[channel] ?? 0
         if !keep {
             // Files that list programmes before (or without) their <channel> blocks can't be matched by
             // display name yet, so keep everything rather than drop a channel that would have matched.
-            if !sawChannelElements { return true }
-            let candidates = (result.displayNames[channel] ?? []) + [channel]
-            keep = candidates.contains { name in
-                let strict = LiveTVText.nameKey(name)
-                if strict.count >= 3, filter.nameKeys.contains(strict) { return true }
-                let loose = LiveTVText.looseKey(name)
-                return loose.count >= 3 && filter.nameKeys.contains(loose)
+            if !sawChannelElements { return Self.lookBehind }
+            for name in (result.displayNames[channel] ?? []) + [channel] {
+                for key in [LiveTVText.nameKey(name), LiveTVText.looseKey(name)] where key.count >= 3 && filter.nameKeys.contains(key) {
+                    keep = true
+                    behind = max(behind, filter.archive[key] ?? 0)
+                }
             }
         }
-        keepDecision[channel] = keep
-        return keep
+        let decision = keep ? max(behind, Self.lookBehind) : -1
+        keepDecision[channel] = decision
+        return decision
     }
 
     // MARK: Time

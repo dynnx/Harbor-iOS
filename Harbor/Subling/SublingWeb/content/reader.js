@@ -16,9 +16,10 @@
     // page's style sheet, never more CSS.
     const color = (c, d) => (/^#[0-9a-f]{3,8}$|^[a-z]{3,20}$|^(rgb|hsl)a?\([\d\s.,%/]{1,40}\)$/i.test(String(c || '').trim()) ? String(c).trim() : d);
     pageStyle.textContent = `
-      ::highlight(subling-hover){background-color:rgba(255,214,10,.45);color:inherit}
-      ::highlight(subling-new){text-decoration:underline 2px ${color(SL.S.colorNew, '#4ea1ff')};text-underline-offset:3px}
-      ::highlight(subling-learning){text-decoration:underline 2px ${color(SL.S.colorLearning, '#ffb02e')};text-underline-offset:3px}`;
+      ::highlight(subling-hover),::highlight(subling-chat-hover){background-color:rgba(255,214,10,.45);color:inherit}
+      html[data-subling-word] :is([data-a-target=chat-message-text],.text-token,#chatroom-messages .font-normal,yt-live-chat-text-message-renderer #message){cursor:pointer!important}
+      ::highlight(subling-new),::highlight(subling-chat-new){text-decoration:underline 2px ${color(SL.S.colorNew, '#4ea1ff')};text-underline-offset:3px}
+      ::highlight(subling-learning),::highlight(subling-chat-learning){text-decoration:underline 2px ${color(SL.S.colorLearning, '#ffb02e')};text-underline-offset:3px}`;
     (document.head || document.documentElement).appendChild(pageStyle);
   }
 
@@ -81,8 +82,9 @@
     return { node: c.node, hit, range, rect, lang };
   }
 
-  function openFor(w) {
-    const { text, offset } = blockText(w.node);
+  /** block: the text around the word and where its node begins in it, when the caller knows better (chat.js). */
+  function openFor(w, block) {
+    const { text, offset } = block || blockText(w.node);
     const sent = SL.sentenceAt(text, offset + w.hit.token.i, w.lang);
     if (HAS_HL) {
       ensurePageStyle();
@@ -199,6 +201,7 @@
         if (!p || !n.data.trim()) return NodeFilter.FILTER_REJECT;
         if (SKIP.has(p.tagName) || p.isContentEditable) return NodeFilter.FILTER_REJECT;
         if (p.closest('script,style,noscript,textarea,code,pre,svg,subling-ui')) return NodeFilter.FILTER_REJECT;
+        if (SL.Chat && SL.Chat.owns && SL.Chat.owns(p)) return NodeFilter.FILTER_REJECT; // chat.js reads it message by message
         return NodeFilter.FILTER_ACCEPT;
       },
     });
@@ -241,7 +244,7 @@
       scheduleHighlight(300);
       if (!observer) {
         observer = new MutationObserver((muts) => {
-          if (muts.some((m) => !SL.isOurs(m.target))) scheduleHighlight(1200);
+          if (muts.some((m) => !SL.isOurs(m.target) && !(SL.Chat && SL.Chat.owns && SL.Chat.owns(m.target)))) scheduleHighlight(1200);
         });
         observer.observe(document.body, { childList: true, subtree: true, characterData: true });
       }
@@ -291,5 +294,5 @@
     document.removeEventListener('mousemove', onMove, { passive: true, capture: true });
   }
 
-  SL.Reader = { init, stop, lookupSelection, highlightPage: scheduleHighlight };
+  SL.Reader = { init, stop, lookupSelection, highlightPage: scheduleHighlight, wordUnder, openFor, style: ensurePageStyle };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

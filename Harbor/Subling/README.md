@@ -8,7 +8,7 @@ Off by default: Settings → Subling, or the player's More panel. No web view ex
 
 ## What is vendored, and from where
 
-Source: the Subling repo (MIT), commit `337fe9a`, version 2.81.0.
+Source: the Subling repo (MIT), commit `e2f09eb`, version 2.81.0.
 
 | Here | From Subling | Changed? |
 | --- | --- | --- |

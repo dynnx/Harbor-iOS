@@ -268,6 +268,10 @@
     return {
       videoId: (resp.videoDetails && resp.videoDetails.videoId) || '',
       title: (resp.videoDetails && resp.videoDetails.title) || '',
+      author: (resp.videoDetails && resp.videoDetails.author) || '',
+      channelId: (resp.videoDetails && resp.videoDetails.channelId) || '',
+      description: ((resp.videoDetails && resp.videoDetails.shortDescription) || '').slice(0, 1000),
+      live: !!(resp.videoDetails && resp.videoDetails.isLive),
       tracks: ((r && r.captionTracks) || []).map((t) => ({
         url: t.baseUrl,
         lang: t.languageCode,
@@ -322,6 +326,23 @@
         case 'yt-enable':
           reply(ytEnable(msg.lang, msg.kind));
           break;
+        case 'hold-rate': {
+          // A live stream held back (delay.js): the player's own small speed-up to catch up is left out.
+          const v = document.querySelectorAll('video')[msg.n];
+          if (!v) return reply(false);
+          delete v.playbackRate;
+          if (msg.on) {
+            const own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'playbackRate');
+            Object.defineProperty(v, 'playbackRate', {
+              configurable: true,
+              enumerable: true,
+              get: () => own.get.call(v),
+              set: (x) => (x > 0.9 && x < 1.1 && x !== 1 ? undefined : own.set.call(v, x)),
+            });
+          }
+          reply(true);
+          break;
+        }
         case 'reset':
           seen.clear();
           reply(true);

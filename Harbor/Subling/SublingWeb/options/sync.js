@@ -97,7 +97,8 @@
     last = st;
     $('sySignin').hidden = !st.signin;
     if (!st.signin) $('syTok').open = true;
-    $('syOff').hidden = st.connected;
+    // A token GitHub no longer takes: signing in again is right here, without disconnecting first.
+    $('syOff').hidden = st.connected && !st.signinAgain;
     $('syOn').hidden = !st.connected;
     if (!st.connected) return;
     $('syLogin').textContent = st.login ? '@' + st.login : st.fromApp ? 'From the Subling app' : '—';
@@ -108,7 +109,8 @@
     else g.textContent = 'Not created yet';
     const err = st.lastError;
     $('syDot').className = 'dot ' + (err ? 'bad' : st.lastSync ? 'ok' : '');
-    $('syState').textContent = err ? 'Sync problem' : 'Connected';
+    $('syState').textContent = st.signinAgain ? 'Sign in again' : err ? 'Sync problem' : 'Connected';
+    $('syNow').hidden = !!st.signinAgain;
     if (err) msg(err, true);
     else if ($('syMsg').classList.contains('sy-err')) msg('');
   }
@@ -241,7 +243,12 @@
 
   $('syOffBtn').onclick = async () => {
     if (!confirm('Stop syncing this browser? Your words stay here and in the gist; the token is removed from this browser.')) return;
-    await SL.send('sync.disconnect').catch(() => {});
+    try {
+      await SL.send('sync.disconnect');
+    } catch (e) {
+      msg("Couldn't disconnect: " + e.message, true);
+      return;
+    }
     msg('Disconnected. The gist is still in your GitHub account.');
     render();
   };

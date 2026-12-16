@@ -2,7 +2,8 @@
  * The learning language changes only here (owner 2026-12-07: "not easily changed"): a round flag
  * opens the sheet; leaving a language that has saved words asks first.
  *
- * SL.LangSheet.open({ full, showNative, onChange(settings) })
+ * SL.LangSheet.open({ full, showNative, showLevel, onGraph, onChange(settings) })
+ *   showLevel: "My level" for the language being learned; onGraph adds "See the graph…" to it
  * SL.LangSheet.counts()            -> { lang: { known, learning, ignored, total } }
  * SL.LangSheet.shortName(code)     -> "Chinese" for zh-CN, "Spanish" …
  * SL.LangSheet.POPULAR
@@ -77,8 +78,12 @@
     <div class="ls-list" role="listbox" aria-label="All languages"></div>
   </div>
   ${
-    opts.showNative
-      ? `<div class="ls-foot"><span class="lbl">I speak</span><span class="nflag"></span><select aria-label="I speak">${nativeOptions()}</select></div>`
+    opts.showNative || opts.showLevel
+      ? `<div class="ls-foot">${
+          opts.showLevel
+            ? `<label class="ls-fr" title="The most common words of the language count as known: only the rest get underlines and translations. Nothing is marked; words you set keep their status."><span class="lbl">My level</span><select id="lsLevel"></select></label>`
+            : ''
+        }${opts.showNative ? `<label class="ls-fr"><span class="lbl">I speak</span><span class="nflag"></span><select id="lsNative" aria-label="I speak">${nativeOptions()}</select></label>` : ''}</div>`
       : ''
   }
 </div>`;
@@ -122,7 +127,15 @@
             }</span>${has(l.code) ? `<span class="cnt">${state.wc[l.code].total.toLocaleString()}</span>${STAR}` : ''}${l.code === cur ? '<span class="check" aria-hidden="true">✓</span>' : ''}</button>`
         )
         .join('');
-      const sel = q('.ls-foot select');
+      const lev = q('#lsLevel');
+      if (lev) {
+        // The language's most common words count as known (SL.levelWords); nothing is marked.
+        const L = SL.WORD_LEVELS;
+        lev.innerHTML = L.map((n, i) => `<option value="${i}">${i ? `${i} · the ${n.toLocaleString()} most common words` : 'Off · every word is new'}</option>`).join('') + (opts.onGraph ? '<option value="graph">See the graph…</option>' : '');
+        lev.value = String(Math.max(0, Math.min(L.length - 1, Math.round(+(S.knownLevel || {})[cur]) || 0)));
+        lev.setAttribute('aria-label', `My level in ${shortName(cur)}`);
+      }
+      const sel = q('#lsNative');
       if (sel) {
         sel.value = S.nativeLang;
         q('.ls-foot .nflag').innerHTML = SL.flagHTML(S.nativeLang);
@@ -196,7 +209,20 @@
         if (first) pick(first.dataset.code);
       }
     });
-    const sel = q('.ls-foot select');
+    const lev = q('#lsLevel');
+    if (lev)
+      lev.addEventListener('change', async () => {
+        if (lev.value === 'graph') return render(), opts.onGraph();
+        const map = Object.assign({}, state.S.knownLevel || {});
+        const cur = SL.normLang(state.S.targetLang);
+        if (+lev.value) map[cur] = +lev.value;
+        else delete map[cur];
+        const next = await SL.setSettings({ knownLevel: map });
+        if (!state) return;
+        state.S = next;
+        if (state.opts.onChange) state.opts.onChange(next);
+      });
+    const sel = q('#lsNative');
     if (sel)
       sel.addEventListener('change', async () => {
         const S = state.S;

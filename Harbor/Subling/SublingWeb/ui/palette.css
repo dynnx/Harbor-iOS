@@ -1,0 +1,29 @@
+/* Subling — Search everything (ui/palette.js): fills the toolbar menu; a dialog on the other pages. */
+.pal-back{position:fixed;inset:0;z-index:50;display:flex;justify-content:center;align-items:flex-start;padding:min(14vh,120px) 24px 24px;background:rgba(0,0,0,.36)}
+.pal{display:flex;flex-direction:column;width:560px;max-width:100%;max-height:min(520px,100%);background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.28);animation:pal-in .12s ease-out}
+.pal-back.full{padding:0;background:none}
+.pal-back.full .pal{width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none;background:var(--bg)}
+@keyframes pal-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.pal{animation:none}}
+.pal-top{flex:none;display:flex;align-items:center;gap:8px;height:52px;padding:0 12px 0 16px;border-bottom:1px solid var(--sep);color:var(--text2)}
+.pal-top input[type=text]{flex:1;height:100%;border:0;border-radius:0;background:none;padding:0;font-size:16px;color:var(--text)}
+.pal-top input[type=text]:focus{outline:0}
+.pal-top input::placeholder{color:var(--text3)}
+.pal-x{border:0;background:none;padding:4px;border-radius:6px;cursor:pointer}
+.pal-x:focus-visible{outline:2px solid var(--accent)}
+.pal-list{flex:1;min-height:0;overflow-y:auto;padding:0 8px 8px;scrollbar-width:thin;overscroll-behavior:contain}
+.pal-h{padding:12px 8px 4px;font-size:12px;font-weight:600;color:var(--text2)}
+.pal-i{display:flex;align-items:center;gap:12px;min-height:44px;padding:5px 8px;border-radius:8px;cursor:pointer}
+.pal-i .icon{color:var(--text2)}
+.pal-i.on{background:var(--accent-soft)}
+.pal-i.on .icon{color:var(--link)}
+.pal-i kbd{visibility:hidden}
+.pal-i.on kbd{visibility:visible}
+.pal-l{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.pal-t{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-s{font-size:12px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-none{display:flex;flex-direction:column;align-items:center;gap:4px;padding:56px 16px;color:var(--text2);text-align:center;font-size:13px}
+.pal-none b{color:var(--text);font-size:14px}
+/* a setting found from another page */
+@keyframes sl-found{0%,35%{background-color:var(--accent-soft)}100%{background-color:transparent}}
+.f.sx-flash,.krow.sx-flash{animation:sl-found 1.6s ease-out;border-radius:8px}

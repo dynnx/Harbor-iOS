@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../ui/base.css">
 <link rel="stylesheet" href="../ui/langsheet.css">
 <link rel="stylesheet" href="../ui/nav.css">
+<link rel="stylesheet" href="../ui/palette.css">
 <link rel="stylesheet" href="cards.css">
 <script src="../shared/langs.js"></script>
 <script src="../shared/settings.js"></script>
@@ -15,68 +16,59 @@
 <script src="../shared/srs.js"></script>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
-  <symbol id="i-voice" viewBox="0 0 24 24"><circle cx="8.5" cy="8" r="3.3"/><path d="M2.5 20.5c0-3.6 2.7-6 6-6s6 2.4 6 6"/><path d="M17 6a4.2 4.2 0 0 1 0 6M19.8 3.6a7.8 7.8 0 0 1 0 10.8"/></symbol>
-  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
-  <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="14" height="13" rx="2"/><path d="m16.5 10 5-3v10l-5-3"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
-  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
-  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
-  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7"/></symbol>
-  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4.5h6a4 4 0 0 1 4 4V20a3 3 0 0 0-3-3H2z"/><path d="M22 4.5h-6a4 4 0 0 0-4 4V20a3 3 0 0 1 3-3h7z"/></symbol>
-  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
-  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/></symbol>
-  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h12M11 6l6 6-6 6M20 5v14"/></symbol>
-  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="13" height="14" rx="2"/><path d="M7.5 3.5h11a2 2 0 0 1 2 2v12"/></symbol>
-</svg>
+<script src="../ui/icons.js"></script>
 
 <div class="wrap" id="page">
-  <header class="head">
+  <header class="pagehead">
     <h1 class="grow">Cards</h1>
   </header>
 
   <section class="today card" id="today" aria-label="Today">
+    <div class="t-counts" id="tCounts">
+      <div class="tc"><b class="num c-new" id="cNew">0</b><span>new</span></div>
+      <div class="tc"><b class="num c-lrn" id="cLrn">0</b><span>learning</span></div>
+      <div class="tc"><b class="num c-rev" id="cRev">0</b><span>to review</span></div>
+    </div>
     <div class="t-main">
-      <div class="t-counts">
-        <div class="tc"><b class="num c-new" id="cNew">0</b><span>New</span></div>
-        <div class="tc"><b class="num c-lrn" id="cLrn">0</b><span>Learning</span></div>
-        <div class="tc"><b class="num c-rev" id="cRev">0</b><span>To review</span></div>
-      </div>
-      <p class="t-msg muted" id="tMsg"></p>
+      <p class="t-msg" id="tMsg"></p>
       <p class="t-ahead muted" id="tAhead" hidden></p>
     </div>
-    <div class="t-side">
-      <button class="btn primary big" id="study" disabled>Study now</button>
-    </div>
-    <div class="t-opts">
-        <span class="opt">
-        <label class="small muted" for="newPerDay">New cards a day</label>
+    <button class="btn primary big" id="study" disabled>Study now</button>
+  </section>
+
+  <!-- Beside the cards on a wide window; folded under Today on a narrow one (cards.js) -->
+  <details class="opts" id="opts" open>
+    <summary><h2>Study settings</h2><svg class="icon chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+    <div class="opts-in">
+      <div class="opt">
+        <label for="newPerDay">New cards a day</label>
         <select id="newPerDay">
           <option value="0">None</option><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option><option value="100">100</option><option value="9999">No limit</option>
         </select>
-        </span>
-        <span class="opt">
-        <label class="small muted" for="retain">Remember</label>
+      </div>
+      <div class="opt">
+        <label for="retain">Remember</label>
         <select id="retain" title="How many cards you remember when they come back. Lower: fewer reviews. Higher: more reviews, stronger memory.">
           <option value="0.85">85% (fewer reviews)</option><option value="0.9">90%</option><option value="0.95">95% (more reviews)</option>
         </select>
-        </span>
-        <span class="opt">
-        <label class="small muted" for="front">Card front</label>
+      </div>
+      <div class="opt">
+        <label for="front">Card front</label>
         <select id="front" title="Read: the line written. Listen: hear it first, text with the answer. Say it: the meaning first, say the line yourself, then hear it. Fill the gap: the line without your word; type it. Mix: a different one of these each time the card comes back.">
           <option value="read">Read the line</option><option value="listen">Listen to the line</option><option value="say">Say it (from the meaning)</option><option value="gap">Fill the gap (type the word)</option><option value="mix">Mix (a different way each time)</option>
         </select>
-        </span>
-        <span class="opt" id="remindBox"><label class="small muted" for="remind">Daily reminder</label>
-        <select id="remind" title="A notification at this hour on this computer when cards are due"><option value="0">Off</option></select></span>
-        <label class="chk small"><input type="checkbox" id="autoplay"> Play audio</label>
-        <label class="chk small" title="When you remember a card three weeks out, its word is marked Known"><input type="checkbox" id="cardsKnown"> Mark remembered words known</label>
-        <label class="chk small" title="The Subling button in the toolbar shows how many cards are due"><input type="checkbox" id="badgeDue"> Count on toolbar button</label>
+      </div>
+      <div class="opt" id="remindBox"><label for="remind">Daily reminder</label>
+        <select id="remind" title="A notification at this hour on this computer when cards are due"><option value="0">Off</option></select></div>
+      <div class="chks">
+        <label class="chk"><input type="checkbox" id="autoplay"> Play audio</label>
+        <label class="chk" title="When you remember a card three weeks out, its word is marked Known"><input type="checkbox" id="cardsKnown"> Mark remembered words known</label>
+        <label class="chk" title="The Subling button in the toolbar shows how many cards are due"><input type="checkbox" id="badgeDue"> Count on toolbar button</label>
+      </div>
     </div>
-  </section>
+  </details>
 
+  <div class="deck">
   <div class="bar" id="bar">
     <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search cards" aria-label="Search cards" autocomplete="off"></label>
     <div class="seg" id="filter" role="tablist" aria-label="Show">
@@ -97,10 +89,12 @@
   </div>
 
   <div class="grid" id="grid" aria-live="polite"></div>
-  <div class="empty card" id="empty" hidden>
-    <svg class="icon"><use href="#i-cards"/></svg>
+  <div class="empty" id="empty" hidden>
+    <div class="emi"><svg class="icon"><use href="#i-cards"/></svg></div>
     <h2 id="emptyT">No cards yet</h2>
     <p class="muted" id="emptyP">Click a word on a subtitle and choose <b>Add card</b>. The card keeps the line, a picture and the audio of that moment, and you can go back to the video from it.</p>
+    <a class="btn" id="emptyGo" href="../home/home.html">Find a video to start with</a>
+  </div>
   </div>
 </div>
 
@@ -163,6 +157,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../ui/langsheet.js"></script>
+<script src="../ui/settings-schema.js"></script>
+<script src="../ui/settings-ui.js"></script>
+<script src="../ui/palette.js"></script>
 <script src="../ui/nav.js"></script>
 <script src="cards.js"></script>
 </body>

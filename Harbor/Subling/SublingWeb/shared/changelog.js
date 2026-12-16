@@ -9,8 +9,8 @@
       version: '2.81.0',
       date: '2026-12-08',
       items: [
-        'Your level, on a graph: the Words page shows the language’s 10,000 most common words in five bands and how many of each you have marked. Pick level 1–5 (or Off) and the words of those bands count as known: no underline, no word translation, and they count in % understood. Nothing is marked, so changing the level changes nothing else, and a word you set yourself keeps its status.',
-        'The level check (tick the words you know) is gone, and so is “Words I already know”, which marked the most common words known: the popup’s My level picks the level instead. Words the old check marked can be unmarked from the graph.',
+        'Your level on a graph: pick 1–5 on the Words page, and the most common words up to that level count as known.',
+        'It replaces the level check and “Words I already know”. Words they marked can be unmarked from the graph.',
       ],
     },
     {

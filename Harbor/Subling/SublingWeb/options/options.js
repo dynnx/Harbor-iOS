@@ -17,12 +17,40 @@
   }
 
   // ---------------------------------------------------------------- navigation
-  const ALIAS = { subtitles: 'video' }; // older links
+  const ALIAS = { subtitles: 'video', made: 'video' }; // older links, and a part of a page
   function show(page) {
+    // #set=<setting>/<section>, from Search everything: the page it is on, with its row marked.
+    const want = /^set=([^/]*)\/?(.*)$/.exec(page);
+    let row = null;
+    if (want) {
+      const k = decodeURIComponent(want[1]);
+      const el = $$('[data-k],[data-cm],[data-keyname]').find((x) => x.dataset.k === k || 'customMode.' + x.dataset.cm === k);
+      const on = el && el.closest('.page');
+      page = on ? on.id : want[2];
+      setTimeout(() => {
+        const b = el || $(`[data-key="${CSS.escape(k)}"]`);
+        row = b && b.closest('.f,.krow,label,.row');
+        if (!row || row.closest('[hidden]')) return;
+        row.scrollIntoView({ block: 'center' });
+        row.classList.add('sx-flash');
+        setTimeout(() => row.classList.remove('sx-flash'), 1800);
+        const c = b.matches('input,select,button') ? b : b.querySelector('input,select,button');
+        if (c) c.focus({ preventScroll: true });
+      }, 80);
+    }
+    const part = page === 'made' ? document.getElementById(page) : null;
     page = ALIAS[page] || page;
     if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'languages' : 'welcome';
     $$('.page').forEach((p) => p.classList.toggle('on', p.id === page));
-    $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === page));
+    $$('[data-nav]').forEach((a) => {
+      const on = a.dataset.nav === page;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+      // On a narrow window the sections are one row: keep the open one in sight.
+      const side = a.parentElement;
+      if (on && side.scrollWidth > side.clientWidth) side.scrollLeft = a.offsetLeft - (side.clientWidth - a.offsetWidth) / 2;
+    });
     if (page === 'words') renderLangStats();
     if (page === 'languages' || page === 'welcome') renderLearn();
     if (page === 'anki') {
@@ -34,6 +62,16 @@
       });
     }
     window.scrollTo(0, 0);
+    if (part) setTimeout(() => part.scrollIntoView({ block: 'center' }), 50);
+  }
+  // Subtitles made from the sound: only where Chrome's offscreen page can listen (offscreen/ears.js).
+  if (api.offscreen) {
+    $('#made').hidden = false;
+    const up = SL.madeSetup($('#madeSetup'));
+    const pack = SL.packSetup($('#packSetup'));
+    up(S.targetLang);
+    pack(S);
+    api.storage.onChanged.addListener((c) => c.settings && SL.getSettings().then((s) => (up(s.targetLang), pack(s))));
   }
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 
@@ -901,9 +939,9 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   // Never in a backup file, never restored from one: the sync token and sync bookkeeping,
-  // word change times (wt:<lang>, re-stamped when words are written), the Anki queue and the
-  // update-check cache. Home base data (activity, recent) is backed up like everything else.
-  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k.startsWith('sync');
+  // word change times (wt:<lang>, re-stamped when words are written), the Anki queue, the
+  // text of streams (large, shared/transcripts.js) and the update-check cache. Home base data (activity, recent) is backed up like everything else.
+  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k === 'transcripts' || k.startsWith('tr:') || k.startsWith('sync');
   $('#bExport').onclick = async () => {
     const local = await api.storage.local.get(null);
     for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];

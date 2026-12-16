@@ -1,15 +1,24 @@
-/* Subling — home base: progress, the year's activity, continue watching, review (Anki + in-page
- * practice), what's new, recent lookups and bookmarks. Every background call has a fallback that
+/* Subling — home base: what to do today (cards, practice, Anki), continue watching, then progress
+ * and the year's activity; recent lookups, bookmarks and what's new at the side. A new user sees how
+ * to start instead. Every background call has a fallback that
  * reads storage directly or shows an empty state, so the page works on its own. */
 (async function () {
   const SL = globalThis.SL;
   const api = SL.api;
   const $ = (id) => document.getElementById(id);
-  if (globalThis.__slShim) document.documentElement.classList.add('sl-app'); // inside the iPhone/iPad app
+  const phone = !!globalThis.__slShim && !globalThis.__slShim.mac; // inside the iPhone/iPad app (the Mac app has the sidebar, as in a browser)
+  if (phone) document.documentElement.classList.add('sl-app');
   const esc = SL.esc;
   const nf = (n) => Math.round(n || 0).toLocaleString();
   let S = await SL.getSettings();
   const lang = () => SL.normLang(S.targetLang);
+  /** A flag only where the language isn't the one being learned: the same flag on every row says nothing. */
+  const otherFlag = (l) => (l && l !== lang() ? SL.flagHTML(l) : '');
+  /** In a list of several languages every row has its flag; in a list of one, only another language's has. */
+  const flagsFor = (list) => {
+    const mixed = new Set(list.map((x) => (x.lang ? SL.normLang(x.lang) : '')).filter(Boolean)).size > 1;
+    return (l) => (mixed && l ? SL.flagHTML(l) : otherFlag(l));
+  };
   const shortName = (l) => (SL.LangSheet ? SL.LangSheet.shortName(l) : SL.langName(l));
 
   // ---------------------------------------------------------------- dates (local days)
@@ -57,6 +66,20 @@
       t = addDays(t, -1);
     }
     return { streak, best };
+  }
+
+  /** The last 7 days in the language being learned: the progress panel is about that one. */
+  async function getWeek() {
+    const l = lang();
+    try {
+      const r = await SL.send('activity.get', { days: 7, lang: l });
+      if (r && r.week) return { week: r.week, today: r.today || zero() };
+    } catch {}
+    const raw = (await api.storage.local.get('activity')).activity || {};
+    const of = (d) => (raw[ymd(d)] || {})[l] || {};
+    const week = zero();
+    for (let i = 0; i < 7; i++) for (const f of FIELDS) week[f] += Number(of(addDays(today0(), -i))[f]) || 0;
+    return { week, today: Object.assign(zero(), of(today0())) };
   }
 
   async function getActivity() {
@@ -134,15 +157,24 @@
   // ---------------------------------------------------------------- header
   function renderHeader(act, ws) {
     const h = new Date().getHours();
-    $('greet').textContent = h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    if (document.body.classList.contains('first')) $('greet').textContent = 'Welcome to Subling';
+    else $('greet').textContent = h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     const l = lang();
     $('heroFlag').innerHTML = SL.flagHTML(l);
     $('heroLangText').innerHTML = `Learning <b>${esc(shortName(l))}</b>${ws && ws.known ? ` · <span class="num">${nf(ws.known)}</span> words known` : ''}`;
     if (act) {
       $('streakN').textContent = nf(act.streak);
       $('streakL').textContent = act.streak === 1 ? 'day in a row' : 'days in a row';
-      $('bestN').textContent = nf(Math.max(act.best || 0, act.streak || 0));
+      const best = Math.max(act.best || 0, act.streak || 0);
+      $('bestN').textContent = nf(best);
+      $('bestBox').hidden = best <= act.streak; // only while there is a longer run to beat
       $('streak').classList.toggle('lit', act.streak > 0);
+      $('week').innerHTML = Array.from({ length: 7 }, (_, i) => {
+        const d = addDays(today0(), i - 6);
+        const on = active((act.days || {})[ymd(d)]);
+        const name = d.toLocaleDateString(undefined, { weekday: 'long' });
+        return `<li class="${on ? 'on' : ''}${i === 6 ? ' now' : ''}" title="${esc(name)}: ${on ? 'practised' : i === 6 ? 'nothing yet' : 'nothing'}"><i></i><span aria-hidden="true">${esc(d.toLocaleDateString(undefined, { weekday: 'narrow' }))}</span><span class="sr">${esc(name)}: ${on ? 'practised' : 'nothing'}</span></li>`;
+      }).join('');
       $('streak').title = act.today && active(act.today) ? 'You practised today' : act.streak ? 'Watch or look something up today to keep it going' : '';
       renderGoal(act);
     }
@@ -166,9 +198,14 @@
 
   // ---------------------------------------------------------------- progress tiles
   function renderTiles(act, ws) {
-    const wk = (act && act.week) || zero();
+    const wk = Object.assign(zero(), act && act.week);
+    // Counted from the words as they are now, so a word marked and unmarked isn't “+1” next to 0.
+    for (const f of ['known', 'learning']) {
+      wk[f] = 0;
+      for (let i = 0; i < 7; i++) wk[f] += Number(((ws.byDay || {})[ymd(addDays(today0(), -i))] || {})[f]) || 0;
+    }
     const mins = Math.round((wk.watch || 0) / 60);
-    const todayMin = Math.round(((act && act.today && act.today.watch) || 0) / 60);
+    const todayMin = Math.floor(((act && act.today && act.today.watch) || 0) / 60);
     const plus = (n, what) => (n > 0 ? `<span class="up">+${nf(n)}</span> ${what}` : `None ${what}`);
     const T = [
       ['Known words', nf(ws.known), plus(wk.known, 'this week'), 'var(--known)'],
@@ -206,44 +243,43 @@
     }
     $('chartBig').textContent = nf(ws.known);
     const gained = inWindow;
-    $('chartSub').innerHTML = gained ? `<span style="color:var(--good);font-weight:600">+${nf(gained)}</span> in the last ${N === 365 ? 'year' : N + ' days'}` : `No new known words in the last ${N === 365 ? 'year' : N + ' days'}`;
+    $('chartSub').innerHTML = gained ? `<span class="up">+${nf(gained)}</span> in the last ${N === 365 ? 'year' : N + ' days'}` : `No new known words in the last ${N === 365 ? 'year' : N + ' days'}`;
+    el.classList.toggle('none', !ws.known);
+    $('rangeSeg').hidden = $('chartSub').hidden = !ws.known; // nothing to choose a range of yet
     if (!ws.known) {
       el.innerHTML = `<div class="chart-empty"><span>Mark words Known while you watch or read, and your progress shows here.</span><span>Know some ${esc(SL.langName(lang()))} already? <a href="../library/library.html#level" id="chartLevel">Set your level</a></span></div>`;
       return;
     }
     const W = Math.max(300, Math.round(el.clientWidth || 640));
-    const H = 150;
-    const padL = 0;
+    const H = 180;
+    const padL = 2;
     const padR = 48;
-    const padT = 8;
-    const padB = 22;
+    const padT = 10;
+    const padB = 26;
     const lo0 = Math.min(...pts.map((p) => p.v));
     const hi0 = Math.max(...pts.map((p) => p.v));
-    const span = Math.max(4, hi0 - lo0);
-    const lo = Math.max(0, Math.floor(lo0 - span * 0.15));
-    const hi = Math.ceil(hi0 + span * 0.1);
+    // Round numbers on the axis: steps of 1, 2 or 5 × 10ⁿ, three or four of them.
+    const raw = Math.max(3, hi0 - lo0) / 3;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    const step = Math.max(1, [1, 2, 5, 10].find((m) => m * mag >= raw) * mag);
+    const lo = Math.floor(lo0 / step) * step;
+    const hi = Math.max(lo + step, Math.ceil(hi0 / step) * step);
     const x = (i) => padL + (i / (N - 1)) * (W - padL - padR);
-    const y = (val) => padT + (1 - (val - lo) / Math.max(1, hi - lo)) * (H - padT - padB);
-    const maxAdd = Math.max(1, ...pts.map((p) => p.add));
-    const bw = Math.max(1.5, ((W - padL - padR) / N) * 0.6);
+    const y = (val) => padT + (1 - (val - lo) / (hi - lo)) * (H - padT - padB);
     const base = H - padB;
-    const bars = pts
-      .map((p, i) => (p.add ? `<rect class="bar" x="${(x(i) - bw / 2).toFixed(1)}" y="${(base - (p.add / maxAdd) * 26).toFixed(1)}" width="${bw.toFixed(1)}" height="${((p.add / maxAdd) * 26).toFixed(1)}" rx="1"/>` : ''))
-      .join('');
     const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-    const area = `M${x(0).toFixed(1)},${base} L${line.replace(/ /g, ' L')} L${x(N - 1).toFixed(1)},${base} Z`;
-    const ticks = [...new Set([lo, Math.round((lo + hi) / 2), hi])];
+    const ticks = [];
+    for (let t = lo; t <= hi; t += step) ticks.push(t);
     const fmtD = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     const mid = pts[Math.floor((N - 1) / 2)].d;
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Known words over the last ${N} days, from ${nf(pts[0].v)} to ${nf(pts[N - 1].v)}">
       <g class="grid">${ticks.map((t) => `<line x1="${padL}" x2="${W - padR + 6}" y1="${Math.round(y(t)) + 0.5}" y2="${Math.round(y(t)) + 0.5}"/>`).join('')}</g>
       ${ticks.map((t) => `<text class="ax" x="${W}" y="${(y(t) + 3.5).toFixed(1)}" text-anchor="end">${nf(t)}</text>`).join('')}
-      <text class="ax" x="${padL}" y="${H - 6}">${esc(fmtD(pts[0].d))}</text>
-      <text class="ax" x="${x((N - 1) / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(fmtD(mid))}</text>
-      <text class="ax" x="${x(N - 1).toFixed(1)}" y="${H - 6}" text-anchor="end">Today</text>
-      ${bars}
-      <path class="area" d="${area}"/>
+      <text class="ax" x="${padL}" y="${H - 5}">${esc(fmtD(pts[0].d))}</text>
+      <text class="ax" x="${x((N - 1) / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle">${esc(fmtD(mid))}</text>
+      <text class="ax" x="${x(N - 1).toFixed(1)}" y="${H - 5}" text-anchor="end">Today</text>
       <polyline class="line" points="${line}"/>
+      <circle class="end" cx="${x(N - 1).toFixed(1)}" cy="${y(pts[N - 1].v).toFixed(1)}" r="4"/>
       <g class="cur" visibility="hidden"><line y1="${padT}" y2="${base}"/><circle r="4"/></g>
       <rect x="0" y="0" width="${W - padR}" height="${H}" fill="transparent" class="hit"/>
     </svg>`;
@@ -450,7 +486,7 @@
             <div class="pl"><span><svg class="icon"><use href="#i-play"/></svg></span></div>${lvTag}</div>
           <div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div>
           <div class="vb"><div class="vt" dir="auto">${esc(r.title || siteName(r))}</div>
-            <div class="vm">${l ? SL.flagHTML(l) : ''}<span class="grow">${esc(siteName(r))}</span><span class="num">${esc(left(r))}</span></div></div>
+            <div class="vm">${otherFlag(l)}<span class="grow">${esc(siteName(r))}</span><span class="num">${esc(left(r))}</span></div></div>
           <button class="rm" data-rm="${esc(r.key)}" title="Remove from this list" aria-label="Remove ${esc(r.title || siteName(r))} from Continue watching"><svg class="icon"><use href="#i-x"/></svg></button>
         </div>`;
       })
@@ -534,7 +570,12 @@
     const ok = !!(r && r.ok);
     // Anki is optional: until a card has reached it, the tile offers it rather than reporting it missing.
     const used = ok || S.ankiUse === 'on' || !!(await api.storage.local.get('ankiSeen').catch(() => ({}))).ankiSeen;
-    $('ankiCard').classList.toggle('optional', !used);
+    const card = $('ankiCard');
+    card.classList.toggle('optional', !used);
+    card.classList.toggle('card', used);
+    if (used) $('review').append(card);
+    else $('newsCard').before(card);
+    card.hidden = false;
     $('ankiDot').hidden = !used;
     $('ankiRetry').textContent = used ? 'Check again' : 'Connect';
     $('ankiDot').className = 'dot ' + (ok ? 'ok' : '');
@@ -554,10 +595,10 @@
       $('heatAnki').hidden = false;
       $('heatSeg').hidden = false;
     } else {
-      $('ankiDeck').textContent = used ? 'Not connected' : 'Optional';
+      $('ankiDeck').textContent = used ? 'Not connected' : '';
       $('ankiMsg').innerHTML = used
-        ? 'Open Anki with the AnkiConnect add-on (code <kbd>2055492159</kbd>) and keep it running, then check again.'
-        : 'Use Anki as well? Add the AnkiConnect add-on in Anki (code <kbd>2055492159</kbd>), keep Anki open and connect: new cards go there too.';
+        ? 'Open Anki with the AnkiConnect add-on (code <kbd>2055492159</kbd>), then check again.'
+        : 'Optional. With the AnkiConnect add-on (code <kbd>2055492159</kbd>) and Anki open, new cards go there too.';
       ankiReviews = null;
       $('heatAnki').hidden = true;
       $('heatSeg').hidden = true;
@@ -580,8 +621,8 @@
   };
 
   // ---------------------------------------------------------------- Subling's own cards
-  // Inside the app, Cards is a tab of its own: switch to it instead of loading the page here.
-  if (globalThis.__slShim && globalThis.__slShim.call) {
+  // Inside the iPhone app, Cards is a tab of its own: switch to it instead of loading the page here.
+  if (phone && globalThis.__slShim.call) {
     for (const a of document.querySelectorAll('#cardsCard a')) {
       a.addEventListener('click', (e) => {
         e.preventDefault();
@@ -601,10 +642,12 @@
     const b = $('cardsStudy');
     b.textContent = c.due ? `Study ${nf(c.due)} ${c.due === 1 ? 'card' : 'cards'}` : 'Study';
     b.setAttribute('aria-disabled', c.due ? 'false' : 'true');
+    b.hidden = $('cardsNums').hidden = !c.due; // nothing due: one line says so instead of three zeros
+    $('cardsNone').hidden = $('cardsRead').hidden = !!c.total;
     $('cardsMsg').textContent = !c.total
-      ? `Click a word on a subtitle and choose Add card.`
+      ? ''
       : c.due
-        ? `${nf(c.total)} ${shortName(lang())} ${c.total === 1 ? 'card' : 'cards'} in all`
+        ? `${nf(c.total)} in all`
         : q && q.nextDue
           ? `All done. Next card in ${SL.srs ? SL.srs.fmt(Math.max(60e3, q.nextDue - Date.now())) : 'a while'}.`
           : 'All done for now.';
@@ -634,11 +677,13 @@
     pool = { words, lines };
     $('pWords').textContent = nf(words.length);
     $('pLines').textContent = nf(lines.length);
-    $('pStart').disabled = !words.length && !lines.length;
+    const none = !words.length && !lines.length;
+    $('pStart').disabled = $('pStart').hidden = $('pNums').hidden = none;
+    $('pStart').title = 'Words you looked up and lines you saved. Grading a word sets its status.';
     $('pMsg').textContent =
-      words.length || lines.length
-        ? 'From your recent lookups and bookmarks. Grading a word sets its status.'
-        : `Look up ${shortName(l)} words in videos or the Reader, and they show up here to practise.`;
+      !none
+        ? '' // the numbers say it
+        : `Look up ${shortName(l)} words in videos or the Reader, and practise them here.`;
   }
 
   const D = { queue: [], i: 0, total: 0, revealed: false, stats: { again: 0, learning: 0, known: 0 }, open: false, done: false };
@@ -823,12 +868,13 @@
     return new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   }
   function renderLookups(hist) {
-    const list = hist.filter((x) => x && x.word).slice(0, 8);
+    const list = hist.filter((x) => x && x.word).slice(0, 7);
+    const flag = flagsFor(list);
     $('lookups').innerHTML = list.length
       ? list
           .map((x) => {
             const l = SL.normLang(x.lang);
-            return `<a class="row-i" href="../library/library.html#history"><span class="rw">${SL.flagHTML(l)}<b lang="${esc(l)}" dir="auto">${esc(x.word)}</b><span class="when">${x.at ? esc(ago(x.at)) : ''}</span></span>${
+            return `<a class="row-i" href="../library/library.html#history"><span class="rw">${flag(l)}<b lang="${esc(l)}" dir="auto">${esc(x.word)}</b><span class="when">${x.at ? esc(ago(x.at)) : ''}</span></span>${
               x.sentence ? `<span class="rs" lang="${esc(l)}" dir="auto">${markIn(x.sentence, x.word)}</span>` : ''
             }</a>`;
           })
@@ -836,12 +882,13 @@
       : '<div class="rows-empty">Words you look up show up here.</div>';
   }
   function renderBookmarks(bms) {
-    const list = bms.slice(0, 5);
+    const list = bms.slice(0, 4);
+    const flag = flagsFor(list);
     $('bookmarks').innerHTML = list.length
       ? list
           .map((b) => {
             const l = b.lang ? SL.normLang(b.lang) : '';
-            return `<button class="row-i" data-bm="${esc(b.id)}" title="Open the video at ${esc(SL.fmtTime(b.time || 0))}"><span class="rw">${l ? SL.flagHTML(l) : ''}<b dir="auto">${esc(b.title || 'Video')}</b><span class="when">${esc(SL.fmtTime(b.time || 0))}</span></span><span class="rs" dir="auto" ${l ? `lang="${esc(l)}"` : ''}>${esc(b.text || '')}</span></button>`;
+            return `<button class="row-i" data-bm="${esc(b.id)}" title="Open the video at ${esc(SL.fmtTime(b.time || 0))}"><span class="rl" dir="auto" ${l ? `lang="${esc(l)}"` : ''}>${esc(b.text || '')}</span><span class="rw">${flag(l)}<span class="rs" dir="auto">${esc(b.title || 'Video')}</span><span class="when">${esc(SL.fmtTime(b.time || 0))}</span></span></button>`;
           })
           .join('')
       : '<div class="rows-empty">Press <kbd>B</kbd> while a video plays to save the line on screen.</div>';
@@ -866,7 +913,7 @@
         .slice(0, 8)
         .map((i) => `<li>${esc(i)}</li>`)
         .join('')}</ul>`;
-    $('newsVer').textContent = '';
+    $('newsVer').textContent = first.version;
     $('news').innerHTML = block(first) + (rest.length ? `<details><summary>Earlier versions</summary>${rest.slice(0, 4).map(block).join('')}</details>` : '');
   }
 
@@ -901,14 +948,15 @@
   }
 
   async function renderSync() {
-    const el = $('syncState');
+    const els = [...document.querySelectorAll('.sync-state')];
+    const el = { set innerHTML(h) { for (const x of els) x.innerHTML = h; } };
     try {
       const s = await SL.send('sync.status', {});
-      if (!s || !s.connected) el.innerHTML = '<span class="dot"></span> Off';
-      else if (s.lastError) el.innerHTML = '<span class="dot warn"></span> Needs a look';
-      else el.innerHTML = `<span class="dot ok"></span> ${s.lastSync ? esc(ago(s.lastSync)) + (ago(s.lastSync) === 'now' ? '' : ' ago') : 'On'}`;
+      if (!s || !s.connected) el.innerHTML = 'off';
+      else if (s.lastError) el.innerHTML = '<span class="dot warn"></span> needs a look';
+      else el.innerHTML = `<span class="dot ok"></span> ${s.lastSync ? (ago(s.lastSync) === 'now' ? 'just now' : esc(ago(s.lastSync)) + ' ago') : 'on'}`;
     } catch {
-      el.innerHTML = '<span class="dot"></span> Unknown';
+      el.innerHTML = 'unknown';
     }
   }
 
@@ -921,19 +969,24 @@
   }
   async function loadAll() {
     document.body.classList.add('loading');
-    const [act, ws, rec, h, b] = await Promise.all([
+    const [act, ws, rec, h, b, wk] = await Promise.all([
       safe(getActivity(), null),
       safe(getWordStats(), { known: 0, learning: 0, byDay: {} }),
       safe(getRecent(), []),
       safe(getHistory(), []),
       safe(getBookmarks(), []),
+      safe(getWeek(), null),
     ]);
     lastAct = act;
     recent = rec;
     hist = h;
     bms = b;
+    // Nothing watched, looked up or saved yet: how to start, instead of empty panels.
+    const fresh = !Object.keys((act && act.days) || {}).length && !rec.length && !h.length && !b.length && !(ws.known || ws.learning || ws.total);
+    document.body.classList.toggle('first', fresh);
+    $('hWatch').textContent = fresh ? 'Start here' : 'Continue watching';
     renderHeader(act, ws);
-    renderTiles(act, ws);
+    renderTiles(wk, ws);
     renderChart(ws);
     renderHeat();
     renderWatch();
@@ -942,7 +995,7 @@
     renderBookmarks(bms);
     await buildPool(hist, bms);
     $('lnWords').textContent = ws.total ? nf(ws.total) : '';
-    document.body.classList.remove('loading');
+    document.body.classList.remove('loading', 'boot');
   }
 
   function onLang(next) {

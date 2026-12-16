@@ -12,8 +12,13 @@
   // stops mouse events (stopPropagation in its own window listener) still lets this one run.
   // A tap on a touch screen wakes it too, a little longer, like the sites' own controls on phones.
   const wakeOpts = { capture: true, passive: true };
-  window.addEventListener('mousemove', (e) => SL.player && !SL.dead && SL.player.onMouseMove(e), wakeOpts);
-  window.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && SL.player && !SL.dead && SL.player.onMouseMove(e, 4000), wakeOpts);
+  let offTab = null; // the switch left on the video while Subling is off (player.js OffTab)
+  const wake = (e, ms) => {
+    const p = offTab || SL.player;
+    if (p && !SL.dead) p.onMouseMove(e, ms);
+  };
+  window.addEventListener('mousemove', (e) => wake(e), wakeOpts);
+  window.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && wake(e, 4000), wakeOpts);
 
   await SL.loadSettings();
   const site = SL.sites.detect(location.hostname);
@@ -23,6 +28,7 @@
 
   SL.siteHint = (S) => {
     const lang = SL.langName(S.targetLang);
+    if (MS.message()) return MS.message();
     switch (site.id) {
       case 'youtube':
         return `Looking for ${lang} captions on this video…`;
@@ -32,6 +38,9 @@
         // Tubi lists each film's subtitles: say so when it has none, instead of asking to turn them on.
         if (TB.none()) return 'Tubi has no subtitles for this video. If you have a subtitle file, drop it onto the video.';
         return `Turn on subtitles in the player, or drop a subtitle file onto the video.`;
+      case 'twitch':
+        if (SL.Made.supported()) return 'Twitch streams rarely have subtitles. “Make subtitles” in the subtitles menu writes them from the sound.';
+        return 'Turn on subtitles in the player, or drop a subtitle file onto the video.';
       case 'crunchyroll':
       case 'hulu':
       case 'disney':
@@ -57,11 +66,201 @@
   let curKey = pageKey();
   SL.pageKey = pageKey;
 
+  // ------------------------------------------------------------ subtitles made from the sound
+  // (made.js) for a video that has none, or none in the learning language: asked for in the
+  // subtitles menu or the note over the video, or by themselves on the sites in settings.madeSites.
+  const MS = {
+    off: '', // the page it was stopped on, or failed: it doesn't start by itself there again
+    played: 0,
+    key: '',
+    can() {
+      // Protected video (Netflix and the like) keeps its sound to itself.
+      return !!(player && SL.Made.supported() && !player.video.mediaKeys && !['netflix', 'disney', 'prime', 'max', 'hulu'].includes(site.id));
+    },
+    vod() {
+      return site.id === 'twitch' ? (location.pathname.match(/\/videos\/(\d+)/) || [])[1] || (new URLSearchParams(location.search).get('video') || '').replace(/^v/, '') : '';
+    },
+    /** lang: a language to make them in that isn't the one learned here: this tab uses it from now on. */
+    start(auto, lang) {
+      if (!this.can()) return;
+      if (lang) AL.use(lang);
+      const key = curKey;
+      const p = player;
+      this.off = '';
+      SL.Made.start({
+        video: p.video,
+        key,
+        lang: SL.normLang(SL.S.targetLang),
+        vod: this.vod(),
+        onTrack: (t) => {
+          if (player !== p || curKey !== key) return;
+          if (!auto) p.userPrimary = t.id;
+          p.onTracks();
+        },
+      });
+    },
+    stop() {
+      this.off = curKey;
+      SL.Made.stop();
+    },
+    /** Open the Subling app, without leaving the page: it tells ears.js it is there, and the subtitles start. */
+    openApp() {
+      const a = document.createElement('a');
+      a.href = 'subling://listen';
+      a.style.display = 'none';
+      (document.body || document.documentElement).appendChild(a);
+      a.click();
+      a.remove();
+      if (!SL.Made.state.on) this.start();
+    },
+    /** What to say over the video until the first line is there. */
+    message() {
+      const st = SL.Made.state;
+      const run = SL.Made.run;
+      if (!st.on || !run || st.phase === 'waiting') return '';
+      const lang = SL.langName(SL.S.targetLang);
+      if (st.phase === 'loading') return run.engine === 'ai' ? 'Starting the AI model…' : `Downloading speech recognition for ${lang}. This happens once…`;
+      if (st.phase === 'starting') return 'Getting ready to listen…';
+      if (st.silent) return 'Subling hears no sound in this video.';
+      if (run.count || run.open) return '';
+      return st.phase === 'done' ? `No ${lang} speech found.` : st.ahead ? 'Writing the subtitles…' : 'Listening. The first line takes a few seconds…';
+    },
+    /** For the toolbar menu: can they be made here, and how it is going. */
+    info() {
+      const st = SL.Made.state;
+      return { can: this.can(), on: !!st.on, message: st.phase === 'waiting' ? 'Waiting for the Subling app on this Mac. It goes on by itself once it is open.' : this.message(), error: st.phase === 'error' ? st.error || 'It stopped.' : '' };
+    },
+    /** Is this stream in the language learned in this tab? (Twitch and Kick say so themselves.) */
+    async speaks() {
+      const i = await SL.Stream.load();
+      if (!i) return !SL.Stream.where(location.href) || site.id === 'youtube'; // not a stream's page; or it didn't answer
+      return !i.lang || SL.sameLang(i.lang, SL.S.targetLang);
+    },
+    /** Every 1.5 s (scan): follow the page, offer, or start by itself. */
+    tick() {
+      SL.Stream.keep(player && player.video);
+      const run = SL.Made.run;
+      if (run) {
+        if (!player || curKey !== run.key) return SL.Made.stop();
+        if (run.video !== player.video || run.lang !== SL.normLang(SL.S.targetLang)) this.start(!player.userPrimary);
+        return;
+      }
+      if (!this.can() || this.off === curKey) return;
+      if (this.key !== curKey) {
+        this.key = curKey;
+        this.played = 0;
+      }
+      const v = player.video;
+      if (v.paused || v.clientWidth < (g.__SL_CTX ? 240 : 480) || document.hidden || SL.Made.ad()) return; // a phone is about 400 wide
+      if (SL.Tracks.list().some((t) => t.cues.length && (!t.lang || SL.sameLang(t.lang, SL.S.targetLang)))) return;
+      this.played += 1.5;
+      const offer = SL.subsOffer ? SL.subsOffer() : null;
+      if (this.played < 6 || (offer && offer.hasTarget)) return;
+      if ((SL.S.madeSites || []).includes(location.hostname)) {
+        const key = (this.off = curKey); // once
+        this.speaks().then((ok) => {
+          if (curKey !== key || SL.Made.run || !player) return;
+          if (ok) this.start(true);
+          else this.offer();
+        });
+      } else if (!v.muted && !SL.Tracks.list().some((t) => t.cues.length) && (!isFinite(v.duration) || v.duration > 60)) this.offer();
+    },
+    offer() {
+      const i = SL.Stream.info();
+      if (!i || !i.lang || SL.sameLang(i.lang, SL.S.targetLang)) player.offerMade();
+      // In another language: its own subtitles are offered, not ones that can't come out right.
+      else if (!SL.sameLang(i.lang, SL.S.nativeLang) && SL.S.madeAutoLang !== false && !AL.hand.has(curKey)) player.offerMade(i.lang);
+    },
+  };
+  SL.makeSubs = MS;
+
+  // ------------------------------------------------------------ this tab's language
+  // A stream in another language you study: this tab uses that one, for everything (SL.setTabLang).
+  // Nothing is saved, and the next page is asked again.
+  const AL = {
+    hand: new Set(), // pages where the language was picked by hand
+    chosen: new Map(), // page → a language asked for there (“Make French subtitles”)
+    async follow() {
+      const page = curKey;
+      if (SL.S.madeAutoLang === false || disabledHere() || this.hand.has(page)) return this.set('');
+      if (this.chosen.has(page)) return this.set(this.chosen.get(page));
+      const i = await SL.Stream.load();
+      if (page !== curKey || SL.dead) return;
+      const lang = i && i.lang && (i.live || i.vod || i.site !== 'youtube') ? await SL.Stream.studies(i.lang) : '';
+      if (page !== curKey || SL.dead || this.hand.has(page) || this.chosen.has(page)) return;
+      const on = !!lang && !SL.sameLang(lang, SL.savedLang());
+      this.set(on ? lang : '');
+      if (on) this.say(lang, page);
+    },
+    set(lang) {
+      if (!SL.setTabLang(lang) || !player) return;
+      player.userPrimary = null;
+      player.userSecondary = null;
+      player.onTracks();
+    },
+    /** Said over the video the first time a language comes by itself; after that the flag shows it. */
+    async say(lang, page) {
+      try {
+        const told = (await api.storage.local.get('tabLangTold')).tabLangTold || {};
+        if (told[lang]) return;
+        for (let i = 0; i < 40 && curKey === page && !(player && player.video.clientWidth >= (g.__SL_CTX ? 240 : 480) && !player.video.paused); i++) await SL.sleep(500);
+        if (curKey !== page || !player || !SL.tabLang()) return;
+        await api.storage.local.set({ tabLangTold: Object.assign({}, told, { [lang]: 1 }) });
+        player.sayTabLang(lang, () => this.byHand());
+      } catch {}
+    },
+    /** “Make French subtitles”: this page in that language, which counts as studied from now on. */
+    use(lang) {
+      const code = SL.normLang(lang);
+      this.hand.delete(curKey);
+      this.chosen.set(curKey, code);
+      this.set(code);
+      api.storage.local
+        .get('langsUsed')
+        .then((r) => api.storage.local.set({ langsUsed: Object.assign({}, r.langsUsed, { [code]: Date.now() }) }))
+        .catch(() => {});
+    },
+    byHand() {
+      this.hand.add(curKey);
+      this.chosen.delete(curKey);
+      this.set('');
+    },
+  };
+  SL.tabByHand = () => AL.byHand();
+  AL.follow();
+  let wasLang = SL.savedLang();
+  let wasAuto = SL.S.madeAutoLang;
+  let wasFixes = SL.S.madeFixes;
+  SL.watchSettings((S) => {
+    if (S.madeFixes !== wasFixes) {
+      if (JSON.stringify(S.madeFixes) !== JSON.stringify(wasFixes)) SL.Made.refix();
+      wasFixes = S.madeFixes;
+    }
+    const now = SL.savedLang();
+    // Another learning language picked in the popup while this tab is the one looked at: it is meant for here.
+    if (now !== wasLang && SL.tabLang() && document.visibilityState === 'visible') AL.hand.add(curKey);
+    if (now !== wasLang || S.madeAutoLang !== wasAuto) {
+      wasLang = now;
+      wasAuto = S.madeAutoLang;
+      setTimeout(() => AL.follow());
+    }
+  });
+  SL.Made.onState = (st) => {
+    if (st.phase === 'error') MS.off = curKey;
+    if (player) player.onMade(st);
+  };
+  SL.Made.onLine = (t, n) => player && player.onMadeLine(t, n);
+  SL.Made.onRewrite = (t, cue) => player && player.onMadeRewrite(t, cue);
+  SL.Made.looking = (cue) => !!player && player.looksAt(cue);
+
   function onNavigate() {
     if (SL.dead) return; // retired: the new copy follows the page now (YouTube's event still reaches this one)
     const k = pageKey();
     if (k === curKey) return;
     curKey = k;
+    SL.Made.stop();
+    SL.Fixes.close();
+    AL.follow();
     SL.Tracks.clear();
     NF.loading.clear();
     SL.page.call('reset', null, 1000); // let a revisited video's subtitle files be reported again
@@ -718,27 +917,97 @@
     timers.forEach(clearInterval);
     clearInterval(navTimer);
     try {
+      SL.Made.stop();
+    } catch {}
+    try {
       if (player) player.destroy();
     } catch {}
     player = null;
     SL.player = null;
+    dropOffTab();
+    if (ytBtn) ytBtn.remove();
     try {
       SL.Reader.stop();
+      SL.Chat.stop();
     } catch {}
     const host = SL.hostEl && SL.hostEl();
     if (host) host.remove();
   };
 
+  // ------------------------------------------------------------ on/off in YouTube's toolbar
+  // Subling's switch among the player's own buttons (beside CC and settings), underlined while on
+  // as CC is. Where YouTube shows no toolbar (Shorts), the switch is on the picture as elsewhere.
+  const YT_BTN = 'subling-yt-btn';
+  let ytBtn = null;
+  SL.siteSwitch = () => !!(ytBtn && ytBtn.isConnected && ytBtn.getClientRects().length);
+  function syncYtButton() {
+    if (site.id !== 'youtube' || !SL.HAS_POWER || SL.dead) return;
+    const bar = document.querySelector('#movie_player .ytp-right-controls');
+    if (!bar) return;
+    if (!ytBtn || !bar.contains(ytBtn)) {
+      // One left by a copy of Subling that was updated meanwhile no longer works.
+      document.querySelectorAll('#' + YT_BTN).forEach((el) => el.remove());
+      ytBtn = document.createElement('button');
+      ytBtn.id = YT_BTN;
+      ytBtn.className = 'ytp-button';
+      ytBtn.setAttribute('role', 'switch');
+      ytBtn.setAttribute('aria-label', 'Subling');
+      ytBtn.innerHTML =
+        `<style>#${YT_BTN}{display:inline-flex!important;align-items:center;justify-content:center;vertical-align:top;position:relative}` +
+        `#${YT_BTN} svg{width:24px;height:24px;color:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.35))}` +
+        `#${YT_BTN} .u{opacity:0;color:#0a84ff}#${YT_BTN}[aria-checked=true] .u{opacity:1}` +
+        `#${YT_BTN} .x{opacity:0}#${YT_BTN}[aria-checked=false] .x{opacity:1}#${YT_BTN}[aria-checked=false] .b{opacity:.6}` +
+        `#${YT_BTN}:focus-visible{outline:2px solid #0a84ff;outline-offset:-6px;border-radius:8px}</style>` +
+        '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        '<g class="b"><path d="M6.5 3.5h11a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5H12l-4 3v-3H6.5A2.5 2.5 0 0 1 4 13V6a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M8 8h8M8 11.5h5"/></g>' +
+        '<path class="x" d="M4 2.5 20 18.5"/><path class="u" d="M5 22h14" stroke-width="2.4"/></svg>';
+      ytBtn.addEventListener('mousedown', (e) => e.preventDefault()); // Space stays YouTube's play / pause after a click
+      ytBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const S = SL.S;
+        if (!disabledHere()) return SL.setSettings({ enabled: false });
+        // On again, also where it was off for YouTube only.
+        SL.setSettings({ enabled: true, disabledSites: (S.disabledSites || []).filter((h) => h !== location.hostname) });
+      });
+      bar.prepend(ytBtn);
+    }
+    const on = !disabledHere();
+    ytBtn.setAttribute('aria-checked', String(on));
+    ytBtn.title = on ? 'Turn Subling off' : 'Turn Subling on';
+  }
+  document.addEventListener('yt-navigate-finish', () => setTimeout(syncYtButton, 300));
+
+  function dropOffTab() {
+    if (offTab) offTab.destroy();
+    offTab = null;
+  }
+
+  /** Subling is off: its switch stays on the video, so it can be turned on again from there. Not
+   *  where it is off for this site only (the popup turns that on), nor on YouTube's previews. */
+  function scanOff() {
+    const S = SL.S;
+    const here = !S.enabled && !(S.disabledSites || []).includes(location.hostname) && !(site.id === 'youtube' && pageKey().startsWith('/'));
+    const v = here ? bestVideo() : null;
+    if (!v || !SL.OffTab.wants(v, S)) return dropOffTab();
+    if (offTab && offTab.video === v) return;
+    dropOffTab();
+    offTab = new SL.OffTab(v, site);
+  }
+
   let lostAt = 0;
   function scan() {
     if (!SL.alive()) return SL.retire();
+    syncYtButton();
     if (disabledHere()) {
       if (player) {
+        SL.Made.stop();
         player.destroy();
         player = null;
+        SL.player = null;
       }
-      return;
+      return scanOff();
     }
+    dropOffTab();
     const v = bestVideo();
     if (v && (!player || player.video !== v)) {
       if (player) player.destroy();
@@ -758,6 +1027,7 @@
       return;
     }
     lostAt = 0;
+    MS.tick();
     if (player) scanTextTracks(player.video).catch(() => {});
   }
 
@@ -781,7 +1051,9 @@
     switch (msg.type) {
       case 'state':
         if (player) {
-          sendResponse(Object.assign({ ok: true, host: location.hostname }, player.state()));
+          const st = Object.assign({ ok: true, host: location.hostname, top, siteId: site.id, made: MS.info() }, player.state());
+          if (msg.picture) st.video.shot = player.shot(); // the toolbar menu shows the video
+          sendResponse(st);
           return false;
         }
         if (top) {
@@ -793,6 +1065,14 @@
       case 'panel':
         if (player) {
           player.togglePanel();
+          sendResponse({ ok: true });
+        }
+        return false;
+      case 'makeSubs':
+        // The menu's "Make subtitles" and "Stop".
+        if (player) {
+          if (msg.on) MS.start();
+          else MS.stop();
           sendResponse({ ok: true });
         }
         return false;
@@ -857,4 +1137,5 @@
   });
 
   SL.Reader.init();
+  SL.Chat.start();
 })(typeof globalThis !== 'undefined' ? globalThis : self);
