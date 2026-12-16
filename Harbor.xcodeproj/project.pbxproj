@@ -277,6 +277,7 @@
 		DEE746CFD0EB532F593220F4 /* AniListEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4345905DB52B82D0FCAA98CA /* AniListEditor.swift */; };
 		DF9AD2CF275A5D2A8A90151A /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 035731BF0CA9C36A22399349 /* DiscoverView.swift */; };
 		E14E7583F8C7DE128417C876 /* MediaServerBrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 368149ECEFD2D9F76E178DD0 /* MediaServerBrowseView.swift */; };
+		E4257E7FC96634C01B996B27 /* SubtitleSoundSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 355E2E4F1407AB0D2F1E1613 /* SubtitleSoundSync.swift */; };
 		E57C1A65CB23B31C8F2E867E /* SportsLineupSpots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D335C97537EE0D2D0E746BD /* SportsLineupSpots.swift */; };
 		E65F3DC89E37EE84BCBA4526 /* SportsMatchTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB88B6BFFFAA7EBCA1120CF /* SportsMatchTabs.swift */; };
 		E6CE3DFD7D29EB7FA4DFB713 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47B0B8F2E4CC0A5F0DC150DF /* LibraryStore.swift */; };
@@ -403,6 +404,7 @@
 		33751D5F7E05D603632E23EA /* TVPlayLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlayLink.swift; sourceTree = "<group>"; };
 		339ED942434306A00F228F52 /* DetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailView.swift; sourceTree = "<group>"; };
 		33E8EB88D434324F20D89867 /* StreamPreferences+Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StreamPreferences+Settings.swift"; sourceTree = "<group>"; };
+		355E2E4F1407AB0D2F1E1613 /* SubtitleSoundSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleSoundSync.swift; sourceTree = "<group>"; };
 		368149ECEFD2D9F76E178DD0 /* MediaServerBrowseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerBrowseView.swift; sourceTree = "<group>"; };
 		36873144CB0F651C21686384 /* LiveTVPlaylists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVPlaylists.swift; sourceTree = "<group>"; };
 		38EAEE09F619A777952153E8 /* MangaCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaCatalog.swift; sourceTree = "<group>"; };
@@ -1361,6 +1363,7 @@
 				6CB134536532DE6839FC2240 /* PlayerViewModel+Flow.swift */,
 				0210ED41E875AF7EE388EBBE /* SeekPreview.swift */,
 				2068092F0CE8A4E35C6C52EE /* SkipSegments.swift */,
+				355E2E4F1407AB0D2F1E1613 /* SubtitleSoundSync.swift */,
 			);
 			path = Player;
 			sourceTree = "<group>";
@@ -1772,6 +1775,7 @@
 				B161AE9E5EAB5FB03EC63C99 /* SublingOverlay.swift in Sources */,
 				D3F061F43D1A5806247455E8 /* SublingPages.swift in Sources */,
 				968EC3D008FE2B906563B174 /* SublingRuntime.swift in Sources */,
+				E4257E7FC96634C01B996B27 /* SubtitleSoundSync.swift in Sources */,
 				93491B210E9A5ADF2732A0F7 /* Support.swift in Sources */,
 				366B5168F4C9C31897824ED0 /* SuwayomiClient.swift in Sources */,
 				D4CE0FB1B747D41CEB44FAEC /* TMDB.swift in Sources */,

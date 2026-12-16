@@ -203,6 +203,9 @@ private struct TracksPanel: View {
         PlayerStepperRow(title: "Subtitle delay", value: vm.subtitleDelay.delayString,
                          decrement: { vm.nudgeSubtitleDelay(-0.1) }, increment: { vm.nudgeSubtitleDelay(0.1) },
                          reset: vm.subtitleDelay == 0 ? nil : { vm.nudgeSubtitleDelay(-vm.subtitleDelay) })
+        if !vm.isLive, !vm.subtitleTracks.isEmpty, MadeSound.isSupported {
+            PlayerPanelRow(title: "Match subtitles to the sound", detail: vm.soundSync.detail, isLoading: vm.soundSync.isOn) { vm.toggleSoundSync() }
+        }
         if vm.subtitleTracks.count > 1 {
             PlayerSectionHeader(title: "Second subtitle (top of screen)")
             PlayerPanelRow(title: "Off", isSelected: vm.secondarySubtitleID == nil) {
@@ -390,6 +393,9 @@ private struct MorePanel: View {
         PlayerStepperRow(title: "Subtitle delay", value: vm.subtitleDelay.delayString,
                          decrement: { vm.nudgeSubtitleDelay(-0.1) }, increment: { vm.nudgeSubtitleDelay(0.1) },
                          reset: vm.subtitleDelay == 0 ? nil : { vm.nudgeSubtitleDelay(-vm.subtitleDelay) })
+        if !vm.isLive, !vm.subtitleTracks.isEmpty, MadeSound.isSupported {
+            PlayerPanelRow(title: "Match subtitles to the sound", detail: vm.soundSync.detail, isLoading: vm.soundSync.isOn) { vm.toggleSoundSync() }
+        }
         PlayerStepperRow(title: "Audio delay", value: vm.audioDelay.delayString,
                          decrement: { vm.nudgeAudioDelay(-0.05) }, increment: { vm.nudgeAudioDelay(0.05) },
                          reset: vm.audioDelay == 0 ? nil : { vm.nudgeAudioDelay(-vm.audioDelay) })

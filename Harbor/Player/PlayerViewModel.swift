@@ -88,6 +88,7 @@ final class PlayerViewModel {
     var isMuted = false
     var audioDelay = 0.0
     var subtitleDelay = 0.0
+    let soundSync = SubtitleSoundSync()
     var audioTracks: [PlayerTrack] = []
     var subtitleTracks: [PlayerTrack] = []
     var chapters: [PlayerChapter] = []
@@ -361,6 +362,7 @@ final class PlayerViewModel {
     func close() {
         guard !closed else { return }
         closed = true
+        soundSync.stop()
         if started { reportEnded(finished: isFinished) }
         for task in [hideTask, hudTask, feedbackTask, toastTask, sleepTask, statsTask, upNextTask,
                      segmentTask, sourceTask, retryTask, subtitleLoadTask] { task?.cancel() }

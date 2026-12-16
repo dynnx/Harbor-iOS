@@ -278,6 +278,24 @@ extension PlayerViewModel {
         engine?.set("sub-delay", subtitleDelay)
     }
 
+    /// Finds the subtitle delay by listening to the film.
+    func toggleSoundSync() {
+        if soundSync.isOn { return soundSync.stop() }
+        guard subtitleTracks.contains(where: \.isSelected) else { return showToast("Turn subtitles on first.") }
+        let track = audioTracks.first(where: \.isSelected), delay = subtitleDelay
+        var source = MadeSound.Source(url: currentURL, headers: currentHeaders)
+        source.language = track?.lang
+        soundSync.start(source, language: track?.lang, sample: { [weak self] in
+            // A delay changed by hand meanwhile makes the measured lines worthless.
+            guard let self, !self.closed, abs(self.subtitleDelay - delay) < 0.001, let engine = self.engine else { return nil }
+            let out = await withCheckedContinuation { go in engine.read(["sub-text", "time-pos"]) { go.resume(returning: $0) } }
+            return (out["sub-text"] ?? "", out["time-pos"].flatMap(Double.init) ?? self.position)
+        }, done: { [weak self] shift, message in
+            if let shift { self?.nudgeSubtitleDelay((shift * 100).rounded() / 100) }
+            self?.showToast(message)
+        })
+    }
+
     func nudgeAudioDelay(_ delta: Double) {
         audioDelay = abs(audioDelay + delta) < 0.001 ? 0 : audioDelay + delta
         engine?.set("audio-delay", audioDelay)
