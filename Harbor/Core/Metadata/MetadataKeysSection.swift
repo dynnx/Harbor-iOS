@@ -5,6 +5,8 @@ import SwiftUI
 struct MetadataKeysSection: View {
     var body: some View {
         MetadataKeyEditor(service: .omdb)
+        MetadataKeyEditor(service: .mdblist)
+        MetadataKeyEditor(service: .fanart)
         MetadataKeyEditor(service: .rpdb)
         MetadataRegionSection()
     }
@@ -39,17 +41,30 @@ private struct MetadataRegionSection: View {
 
 private struct MetadataKeyEditor: View {
     enum Service {
-        case omdb, rpdb
+        case omdb, mdblist, fanart, rpdb
 
-        var name: String { self == .omdb ? "OMDb" : "RPDB" }
-        var header: String { self == .omdb ? "Ratings (OMDb)" : "Rating posters (RPDB)" }
+        var name: String {
+            switch self { case .omdb: "OMDb"; case .mdblist: "MDBList"; case .fanart: "Fanart.tv"; case .rpdb: "RPDB" }
+        }
+        var header: String {
+            switch self { case .omdb: "Ratings (OMDb)"; case .mdblist: "More ratings (MDBList)"; case .fanart: "Artwork (Fanart.tv)"; case .rpdb: "Rating posters (RPDB)" }
+        }
         var keyPage: URL {
-            URL(string: self == .omdb ? "https://www.omdbapi.com/apikey.aspx" : "https://ratingposterdb.com/api-key/")!
+            switch self {
+            case .omdb: URL(string: "https://www.omdbapi.com/apikey.aspx")!
+            case .mdblist: URL(string: "https://mdblist.com/preferences/")!
+            case .fanart: URL(string: "https://fanart.tv/get-an-api-key/")!
+            case .rpdb: URL(string: "https://ratingposterdb.com/api-key/")!
+            }
         }
         var footer: String {
             switch self {
             case .omdb:
                 "A free OMDb key adds IMDb, Rotten Tomatoes and Metascore ratings to detail pages (1,000 lookups a day). The key is kept in this device's Keychain and sent only to OMDb."
+            case .mdblist:
+                "A free MDBList key adds the Letterboxd, Trakt and audience scores to detail pages. The key is kept in this device's Keychain and sent only to MDBList."
+            case .fanart:
+                "A free Fanart.tv key adds clearer title logos and more artwork to detail pages. The key is kept in this device's Keychain and sent only to Fanart.tv."
             case .rpdb:
                 "A Rating Poster Database key swaps posters for versions with the scores drawn on. If a rating poster can't be loaded the normal one is shown. The key is kept in this device's Keychain and sent only to RPDB."
             }
@@ -64,7 +79,10 @@ private struct MetadataKeyEditor: View {
     @Environment(\.openURL) private var openURL
 
     private var store: MetadataStore { MetadataStore.shared }
-    private var saved: Bool { service == .omdb ? store.hasOMDB : store.hasRPDB }
+    private var key: String {
+        switch service { case .omdb: store.omdbKey; case .mdblist: store.mdblistKey; case .fanart: store.fanartKey; case .rpdb: store.rpdbKey }
+    }
+    private var saved: Bool { !key.isEmpty }
 
     var body: some View {
         Section {
@@ -103,7 +121,6 @@ private struct MetadataKeyEditor: View {
     }
 
     private var maskedKey: String {
-        let key = service == .omdb ? store.omdbKey : store.rpdbKey
         return "••••" + key.suffix(min(3, max(0, key.count - 4)))
     }
 
@@ -115,6 +132,7 @@ private struct MetadataKeyEditor: View {
             if let until = store.omdbExhaustedUntil, until > Date() {
                 return "Today's OMDb limit is used up. Ratings come back \(until.formatted(date: .omitted, time: .shortened))."
             }
+        case .mdblist, .fanart: break
         case .rpdb:
             if store.rpdbSuspended { return "RPDB posters kept failing, so normal posters are showing for now. Check the key." }
         }
@@ -147,13 +165,18 @@ private struct MetadataKeyEditor: View {
         Button {
             openURL(service.keyPage)
         } label: {
-            Label("Get \(service == .omdb ? "a free OMDb" : "an RPDB") key", systemImage: "arrow.up.right.square")
+            Label("Get \(service == .rpdb ? "an RPDB" : "a free \(service.name)") key", systemImage: "arrow.up.right.square")
         }
         .font(.callout)
     }
 
     private func save(_ key: String) {
-        if service == .omdb { store.setOMDBKey(key) } else { store.setRPDBKey(key) }
+        switch service {
+        case .omdb: store.setOMDBKey(key)
+        case .mdblist: store.setMDBListKey(key)
+        case .fanart: store.setFanartKey(key)
+        case .rpdb: store.setRPDBKey(key)
+        }
     }
 
     private func submit() {
@@ -170,6 +193,12 @@ private struct MetadataKeyEditor: View {
                 case .valid, .limitReached: break
                 case .invalid: problem = "OMDb didn't accept that key. New keys must be activated from the email OMDb sends."
                 case .unreachable: problem = "Couldn't reach OMDb to check the key. Try again in a moment."
+                }
+            case .mdblist, .fanart:
+                switch service == .mdblist ? await MDBList.validate(candidate) : await Fanart.validate(candidate) {
+                case .some(true): break
+                case .some(false): problem = "\(service.name) didn't accept that key."
+                case .none: problem = "Couldn't reach \(service.name) to check the key. Try again in a moment."
                 }
             case .rpdb:
                 switch await RPDB.validate(candidate) {

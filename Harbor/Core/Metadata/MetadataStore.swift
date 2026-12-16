@@ -52,6 +52,10 @@ final class MetadataStore {
     private(set) var omdbKey: String
     /// RPDB key (posters with ratings baked in).
     private(set) var rpdbKey: String
+    /// MDBList key (Letterboxd, Trakt and audience scores).
+    private(set) var mdblistKey: String
+    /// Fanart.tv key (clearer logos, more backdrops).
+    private(set) var fanartKey: String
 
     /// OMDb rejected the stored key. Cleared when a new key is saved or a request succeeds.
     var omdbKeyInvalid: Bool { didSet { d.set(omdbKeyInvalid, forKey: "metadata.omdb.invalid") } }
@@ -64,6 +68,8 @@ final class MetadataStore {
     private init() {
         omdbKey = MetadataKeychain.get("omdb") ?? ""
         rpdbKey = MetadataKeychain.get("rpdb") ?? ""
+        mdblistKey = MetadataKeychain.get("mdblist") ?? ""
+        fanartKey = MetadataKeychain.get("fanart") ?? ""
         omdbKeyInvalid = d.bool(forKey: "metadata.omdb.invalid")
         omdbExhaustedUntil = d.object(forKey: "metadata.omdb.exhaustedUntil") as? Date
     }
@@ -77,6 +83,15 @@ final class MetadataStore {
         omdbKey = k
         omdbKeyInvalid = false
         omdbExhaustedUntil = nil
+    }
+
+    func setMDBListKey(_ key: String) { mdblistKey = Self.keep(key, as: "mdblist") }
+    func setFanartKey(_ key: String) { fanartKey = Self.keep(key, as: "fanart") }
+
+    private static func keep(_ key: String, as account: String) -> String {
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if k.isEmpty { MetadataKeychain.remove(account) } else { MetadataKeychain.set(k, for: account) }
+        return k
     }
 
     func setRPDBKey(_ key: String) {

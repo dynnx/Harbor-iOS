@@ -17,6 +17,19 @@ struct TMDBDetails {
     var logo: URL?
     var status: String?
     var networks: [String] = []
+    /// Directors, creators and writers, with the job as their role.
+    var crew: [CastMember] = []
+    var reviews: [TitleReview] = []
+    var backdrops: [URL] = []
+    var posters: [URL] = []
+    var seasons: [TitleSeason] = []
+    var companies: [BrandRef] = []
+    var networkRefs: [BrandRef] = []
+    /// Out of 10.
+    var rating: String?
+    var tvdbId: Int?
+
+    struct BrandRef: Hashable, Identifiable { var id: Int; var name: String }
     /// The film series this movie belongs to ("Part of the X Collection").
     var collection: TMDBCollectionRef?
     /// Where the title streams in the user's region (see `MetadataStore.region`).
@@ -105,7 +118,7 @@ enum TMDB {
         }
         guard let tmdbId,
               let json = try? await get("/\(kind)/\(tmdbId)",
-                                        ["append_to_response": "credits,recommendations,videos,images,watch/providers",
+                                        ["append_to_response": "credits,recommendations,videos,images,watch/providers,reviews,external_ids",
                                          "include_image_language": "en,null"],
                                         key: k) else { return nil }
         var d = TMDBDetails(tmdbId: tmdbId)
@@ -118,11 +131,41 @@ enum TMDB {
             return CastMember(id: String(id), name: name, role: (c["character"] as? String)?.nilIfEmpty,
                               photo: image(c["profile_path"] as? String, "w185").flatMap(URL.init(string:)))
         }
+        let crew = ((json["credits"] as? [String: Any])?["crew"] as? [[String: Any]]) ?? []
+        func people(_ rows: [[String: Any]], _ role: String) -> [CastMember] {
+            rows.compactMap { c in
+                guard let name = c["name"] as? String, let id = c["id"] as? Int else { return nil }
+                return CastMember(id: String(id), name: name, role: role, photo: image(c["profile_path"] as? String, "w185").flatMap(URL.init(string:)))
+            }
+        }
+        var known = Set<String>()
+        d.crew = (people(crew.filter { $0["job"] as? String == "Director" }, "Director") + people(json["created_by"] as? [[String: Any]] ?? [], "Creator")
+            + people(crew.filter { ["Writer", "Screenplay", "Story", "Novel"].contains($0["job"] as? String ?? "") }, "Writer")
+            + people(crew.filter { $0["job"] as? String == "Original Music Composer" }, "Music")).filter { known.insert($0.id).inserted }.prefix(14).map { $0 }
+        d.reviews = ((json["reviews"] as? [String: Any])?["results"] as? [[String: Any]] ?? []).compactMap(TitleReview.init(tmdb:))
+        func art(_ name: String, _ size: String, textless: Bool) -> [URL] {
+            ((json["images"] as? [String: Any])?[name] as? [[String: Any]] ?? []).filter { !textless || !($0["iso_639_1"] is String) }
+                .prefix(24).compactMap { image($0["file_path"] as? String, size).flatMap(URL.init(string:)) }
+        }
+        d.backdrops = art("backdrops", "w1280", textless: true)
+        d.posters = art("posters", "w780", textless: false)
+        d.seasons = (json["seasons"] as? [[String: Any]] ?? []).compactMap(TitleSeason.init)
+        func brands(_ name: String) -> [TMDBDetails.BrandRef] {
+            (json[name] as? [[String: Any]] ?? []).compactMap { c in (c["id"] as? Int).flatMap { id in (c["name"] as? String).map { .init(id: id, name: $0) } } }
+        }
+        d.companies = brands("production_companies")
+        d.networkRefs = brands("networks")
+        if let v = json["vote_average"] as? Double, v > 0, json["vote_count"] as? Int ?? 0 >= 10 { d.rating = String(format: "%.1f", v) }
+        d.tvdbId = (json["external_ids"] as? [String: Any])?["tvdb_id"] as? Int
         let recs = ((json["recommendations"] as? [String: Any])?["results"] as? [[String: Any]]) ?? []
         d.recommendations = recs.compactMap { item(from: $0, fallbackType: kind) }
         let videos = ((json["videos"] as? [String: Any])?["results"] as? [[String: Any]]) ?? []
-        d.trailers = videos.filter { ($0["site"] as? String) == "YouTube" && ["Trailer", "Teaser"].contains($0["type"] as? String ?? "") }
-            .sorted { (($0["type"] as? String) == "Trailer" ? 0 : 1) < (($1["type"] as? String) == "Trailer" ? 0 : 1) }
+        d.trailers = videos.filter { ($0["site"] as? String) == "YouTube" && ["Trailer", "Teaser", "Clip", "Featurette", "Behind the Scenes"].contains($0["type"] as? String ?? "") }
+            .enumerated().sorted { a, b in
+                func rank(_ v: [String: Any]) -> Int { ["Trailer", "Teaser"].firstIndex(of: v["type"] as? String ?? "") ?? 2 }
+                return (rank(a.element), a.offset) < (rank(b.element), b.offset)
+            }
+            .map(\.element)
             .compactMap { v in (v["key"] as? String).map { MetaTrailer(ytId: $0, title: v["name"] as? String) } }
         let logos = ((json["images"] as? [String: Any])?["logos"] as? [[String: Any]]) ?? []
         d.logo = image(logos.first?["file_path"] as? String, "w500").flatMap(URL.init(string:))

@@ -7,6 +7,11 @@ final class DetailModel {
     private(set) var meta: MetaItem
     private(set) var tmdb: TMDBDetails?
     private(set) var omdb: OMDBScores?
+    private(set) var mdblist: MDBListScores?
+    private(set) var fanart: FanartArt?
+    private(set) var episodeRatings: [String: Double] = [:]
+    /// The other films of the series this one belongs to, in release order.
+    private(set) var parts: [MetaItem] = []
     private(set) var related: [MetaItem] = []
     private(set) var isLoading = true
     private(set) var failed = false
@@ -46,6 +51,12 @@ final class DetailModel {
         omdb = await scores
         tmdb = await details
         related = tmdb?.recommendations.isEmpty == false ? (tmdb?.recommendations ?? []) : await fallback
+        async let more = MDBList.scores(imdb: meta.imdb, isMovie: meta.isMovie)
+        async let episodes = meta.seasons.isEmpty ? [:] : EpisodeRatings.load(meta.imdb)
+        (mdblist, episodeRatings) = await (more, episodes)
+        guard let tmdb else { return }
+        fanart = await Fanart.art(tmdbId: tmdb.tmdbId, tvdbId: tmdb.tvdbId, isMovie: meta.isMovie)
+        if let id = tmdb.collection?.id { parts = await TMDB.collection(id: id)?.parts ?? [] }
     }
 
     private func fallbackRelated() async -> [MetaItem] {
@@ -82,6 +93,8 @@ struct DetailView: View {
     @State private var autoStream: StreamRoute?
     @State private var didAutoPlay = false
     @State private var editsAniList = false
+    @State private var sheet: DetailSheet?
+    @State private var myRating: Int?
     /// The trailer playing over the page, in YouTube's embedded player.
     @State private var trailer: SportsWebVideo?
     /// The manga an anime was made from.
@@ -98,6 +111,10 @@ struct DetailView: View {
     }
 
     private var meta: MetaItem { model.meta }
+    private var pictures: [URL] {
+        var seen = Set<URL>()
+        return ((model.fanart?.backdrops ?? []) + (model.tmdb?.backdrops ?? [])).filter { seen.insert($0).inserted }
+    }
     private var trailers: [MetaTrailer] { (model.tmdb?.trailers.isEmpty == false ? model.tmdb?.trailers : meta.trailers) ?? [] }
 
     var body: some View {
@@ -126,14 +143,20 @@ struct DetailView: View {
                         VStack(spacing: 10) { ForEach(0..<4, id: \.self) { _ in Skeleton().frame(height: 82) } }
                             .padding(.horizontal, Spacing.page)
                     }
-                    if let providers = model.tmdb?.watchProviders, !providers.isEmpty {
+                    if !KidsGate.isActive, let providers = model.tmdb?.watchProviders, !providers.isEmpty {
                         WatchProvidersRow(providers: providers, region: MetadataStore.shared.region)
                     }
                     // For a child the page ends here: people, awards and similar titles lead past the age limit.
                     if !KidsGate.isActive {
                     castSection
+                    if let crew = model.tmdb?.crew, !crew.isEmpty { people("Behind the camera", crew) }
+                    DetailMoreRows(hasEpisodeRatings: !model.episodeRatings.isEmpty, hasReviews: meta.imdb != nil || model.tmdb?.reviews.isEmpty == false,
+                                   hasGuide: meta.imdb != nil) { sheet = $0 }
+                    if trailers.count > 1 { DetailVideosRow(videos: trailers, play: play) }
+                    if !pictures.isEmpty { DetailGalleryRow(urls: pictures) { sheet = .gallery($0) } }
                     AwardLaurelsRow(imdbId: meta.imdb, title: meta.name, year: meta.yearInt, linksToAwards: true)
                     if let collection = model.tmdb?.collection { CollectionRow(collection: collection) }
+                    if model.parts.count > 1 { PosterRail(title: "The whole series", metas: model.parts) }
                     if !related.isEmpty { PosterRail(title: "More Like This", metas: related) }
                     }
                     facts
@@ -147,7 +170,7 @@ struct DetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if let imdb = meta.imdb, let url = URL(string: "https://www.imdb.com/title/\(imdb)/") {
+                if !KidsGate.isActive, let imdb = meta.imdb, let url = URL(string: "https://www.imdb.com/title/\(imdb)/") {
                     ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
                         .accessibilityLabel("Share")
                 }
@@ -155,6 +178,16 @@ struct DetailView: View {
         }
         .navigationDestination(item: $autoStream) { StreamPickerView(route: $0) }
         .sportsWebPlayer($trailer)
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .ratings: EpisodeRatingsView(meta: meta, ratings: model.episodeRatings) { v in withAnimation(.harbor()) { season = v.season } }
+            case .parents: ParentsGuideView(imdb: meta.imdb ?? "")
+            case .reviews: TitleReviewsView(meta: meta, known: model.tmdb?.reviews ?? [])
+            case .rate: TraktRateView(meta: meta, rating: $myRating)
+            case .gallery(let index): DetailGalleryView(urls: pictures, index: index)
+            }
+        }
+        .task(id: TraktStore.shared.isConnected) { if !KidsGate.isActive, TraktStore.canRate(meta) { myRating = await TraktStore.shared.myRating(of: meta) } }
         .refreshable { await model.load() }
         .task {
             await model.load()
@@ -215,7 +248,7 @@ struct DetailView: View {
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            RemoteImage(url: model.tmdb?.logo ?? meta.heroLogoURL, contentMode: .fit, maxPoints: 320) {
+            RemoteImage(url: model.fanart?.logo ?? model.tmdb?.logo ?? meta.heroLogoURL, contentMode: .fit, maxPoints: 320) {
                 Text(meta.name)
                     .font(.display(34, weight: .semibold))
                     .foregroundStyle(Color.ink)
@@ -235,7 +268,7 @@ struct DetailView: View {
             }
 
             if hasCriticScores {
-                ScrollView(.horizontal, showsIndicators: false) { DetailRatingChips(meta: meta, omdb: model.omdb) }
+                ScrollView(.horizontal, showsIndicators: false) { DetailRatingChips(meta: meta, omdb: model.omdb, mdblist: model.mdblist, tmdb: model.tmdb?.rating) }
                     .scrollClipDisabled()
             }
             HStack(spacing: 8) {
@@ -265,6 +298,7 @@ struct DetailView: View {
 
     /// OMDb returned something worth its own chip row (otherwise the plain star score stays in the meta line).
     private var hasCriticScores: Bool {
+        if model.mdblist != nil { return true }
         guard let o = model.omdb else { return false }
         return !o.isEmpty
     }
@@ -346,7 +380,11 @@ struct DetailView: View {
                         Haptics.tap()
                     }
                 }
-                if AniListStore.shared.isConnected, AddonStore.isAnimeId(meta.id) {
+                if TraktStore.shared.isConnected, !KidsGate.isActive, TraktStore.canRate(meta) {
+                    ActionTile(symbol: myRating == nil ? "star" : "star.fill", title: myRating.map { "\($0) of 10" } ?? "Rate", active: myRating != nil) { sheet = .rate }
+                        .accessibilityHint("Saves your rating on Trakt")
+                }
+                if AniListStore.shared.isConnected, !KidsGate.isActive, AddonStore.isAnimeId(meta.id) {
                     let mine = AniListLibrary.shared.anime(for: meta)
                     ActionTile(symbol: mine?.status?.symbol ?? "plus.circle", title: mine?.progressText ?? "AniList", active: mine?.status != nil) {
                         editsAniList = true
@@ -369,16 +407,19 @@ struct DetailView: View {
                 } else if let tv = TVRemoteStore.shared.target, !isEpisodic || nextUp != nil {
                     ActionTile(symbol: tv.symbol, title: tv.brand, active: false) { playOnTV(isEpisodic || meta.isSeries ? nextUp : nil) }
                 }
-                if let source {
+                if let source, !KidsGate.isActive {
                     NavigationLink(value: AniListMangaRoute(entry: source)) { ActionTileLabel(symbol: "book.pages", title: "Read manga", active: false) }.buttonStyle(.pressScale)
                 }
-                if let t = trailers.first, let url = URL(string: "https://www.youtube.com/watch?v=\(t.ytId)") {
-                    ActionTile(symbol: "play.rectangle", title: "Trailer", active: false) {
-                        trailer = SportsWebVideo(url: url, title: meta.name)
-                    }
+                if !KidsGate.isActive, let t = trailers.first {
+                    ActionTile(symbol: "play.rectangle", title: "Trailer", active: false) { play(t) }
                 }
             }
         }
+    }
+
+    private func play(_ video: MetaTrailer) {
+        guard let url = URL(string: "https://www.youtube.com/watch?v=\(video.ytId)") else { return }
+        trailer = SportsWebVideo(url: url, title: video.title ?? meta.name)
     }
 
     private func playOnTV(_ video: Video?) {
@@ -429,6 +470,11 @@ struct DetailView: View {
                     Button {
                         library.setWatched(false, meta: meta, videoIds: episodes.map(\.id))
                     } label: { Label("Mark Season as Unwatched", systemImage: "circle") }
+                    if meta.orderedEpisodes.filter(\.hasAired).count > 1 {
+                        Button {
+                            if let video = meta.orderedEpisodes.filter(\.hasAired).randomElement() { start(StreamRoute(meta: meta, video: video, autoPlay: true)) }
+                        } label: { Label("Play a Random Episode", systemImage: "shuffle") }
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.system(size: 19)).foregroundStyle(Color.inkMuted)
                         .frame(width: 44, height: 44)
@@ -437,7 +483,9 @@ struct DetailView: View {
             }
             .padding(.horizontal, Spacing.page)
 
-            if meta.seasons.count > 1 {
+            if meta.seasons.count > 1, model.tmdb?.seasons.contains(where: { $0.poster != nil }) == true {
+                SeasonPicker(numbers: meta.seasons, seasons: model.tmdb?.seasons ?? [], current: current) { s in withAnimation(.harbor()) { season = s } }
+            } else if meta.seasons.count > 1 {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -457,7 +505,8 @@ struct DetailView: View {
 
             LazyVStack(spacing: 10) {
                 ForEach(episodes) { ep in
-                    EpisodeRow(meta: meta, video: ep, fallbackArt: meta.heroBackgroundURL)
+                    EpisodeRow(meta: meta, video: ep, fallbackArt: meta.heroBackgroundURL,
+                               rating: ep.episode.flatMap { model.episodeRatings["\(current):\($0)"] })
                 }
             }
             .padding(.horizontal, Spacing.page)
@@ -479,40 +528,7 @@ struct DetailView: View {
     @ViewBuilder
     private var castSection: some View {
         if let cast = model.tmdb?.cast, !cast.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Cast")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(cast) { c in
-                            NavigationLink(value: PersonRoute(id: Int(c.id) ?? 0, name: c.name, photo: c.photo)) {
-                            VStack(spacing: 6) {
-                                RemoteImage(url: c.photo, maxPoints: 90) {
-                                    ZStack {
-                                        Color.elevated
-                                        Image(systemName: "person.fill").font(.system(size: 26)).foregroundStyle(Color.inkSubtle)
-                                    }
-                                }
-                                .frame(width: 78, height: 78)
-                                .clipShape(Circle())
-                                Text(c.name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.ink)
-                                    .lineLimit(2).multilineTextAlignment(.center)
-                                if let role = c.role {
-                                    Text(role).font(.system(size: 11.5)).foregroundStyle(Color.inkSubtle)
-                                        .lineLimit(2).multilineTextAlignment(.center)
-                                }
-                            }
-                            .frame(width: 86)
-                            .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.pressScale)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityHint("Opens their page")
-                        }
-                    }
-                    .padding(.horizontal, Spacing.page)
-                }
-            }
+            people("Cast", cast)
         } else if let cast = meta.cast, !cast.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(title: "Cast")
@@ -532,16 +548,72 @@ struct DetailView: View {
         }
     }
 
+    private func people(_ title: String, _ people: [CastMember]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(people) { c in
+                        NavigationLink(value: PersonRoute(id: Int(c.id) ?? 0, name: c.name, photo: c.photo)) {
+                        VStack(spacing: 6) {
+                            RemoteImage(url: c.photo, maxPoints: 90) {
+                                ZStack {
+                                    Color.elevated
+                                    Image(systemName: "person.fill").font(.system(size: 26)).foregroundStyle(Color.inkSubtle)
+                                }
+                            }
+                            .frame(width: 78, height: 78)
+                            .clipShape(Circle())
+                            Text(c.name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.ink)
+                                .lineLimit(2).multilineTextAlignment(.center)
+                            if let role = c.role {
+                                Text(role).font(.system(size: 11.5)).foregroundStyle(Color.inkSubtle)
+                                    .lineLimit(2).multilineTextAlignment(.center)
+                            }
+                        }
+                        .frame(width: 86)
+                        .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.pressScale)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Opens their page")
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+        }
+    }
+
     @ViewBuilder
     private var facts: some View {
         let rows: [(String, String)] = [
-            ("Director", (meta.director ?? []).prefix(3).joined(separator: ", ")),
-            ("Writers", (meta.writer ?? []).prefix(3).joined(separator: ", ")),
-            ("Network", (model.tmdb?.networks ?? []).prefix(2).joined(separator: ", ")),
+            ("Director", model.tmdb?.crew.isEmpty == false ? "" : (meta.director ?? []).prefix(3).joined(separator: ", ")),
+            ("Writers", model.tmdb?.crew.isEmpty == false ? "" : (meta.writer ?? []).prefix(3).joined(separator: ", ")),
             ("Country", meta.country ?? ""),
             ("Released", meta.released.flatMap(DateParsing.parse).map { $0.formatted(date: .long, time: .omitted) } ?? ""),
             ("Awards", meta.awards?.nilIfEmpty ?? model.omdb?.awards ?? ""),
         ].filter { !$0.1.isEmpty }
+        let brands = (model.tmdb?.networkRefs.prefix(2).map { (BrowseBrandKind.network, $0) } ?? []) + (model.tmdb?.companies.prefix(5).map { (BrowseBrandKind.studio, $0) } ?? [])
+        if !brands.isEmpty, !KidsGate.isActive {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: "Made by")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(brands, id: \.1) { kind, brand in
+                            NavigationLink(value: BrowseRoute.brand(kind, id: brand.id, name: brand.name)) {
+                                Text(brand.name).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ink)
+                                    .padding(.horizontal, 14).frame(height: 40).background(Color.surface, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(Color.edgeSoft, lineWidth: 1))
+                            }
+                            .buttonStyle(.pressScale)
+                        }
+                    }
+                    .padding(.horizontal, Spacing.page)
+                }
+                .scrollClipDisabled()
+            }
+        }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Details").font(.display(21, weight: .medium)).foregroundStyle(Color.ink).padding(.bottom, 10)
@@ -603,6 +675,8 @@ struct EpisodeRow: View {
     let meta: MetaItem
     let video: Video
     var fallbackArt: URL?
+    /// Its IMDb score, when known.
+    var rating: Double?
 
     var body: some View {
         let library = LibraryStore.shared
@@ -638,8 +712,14 @@ struct EpisodeRow: View {
                         .foregroundStyle(watched ? Color.inkMuted : Color.ink)
                         .lineLimit(2)
                     if let date = video.releaseDate {
-                        Text(aired ? date.formatted(date: .abbreviated, time: .omitted) : "Airs \(date.formatted(date: .abbreviated, time: .omitted))")
-                            .font(.system(size: 12.5)).foregroundStyle(aired ? Color.inkSubtle : Color.accent)
+                        HStack(spacing: 8) {
+                            Text(aired ? date.formatted(date: .abbreviated, time: .omitted) : "Airs \(date.formatted(date: .abbreviated, time: .omitted))")
+                                .font(.system(size: 12.5)).foregroundStyle(aired ? Color.inkSubtle : Color.accent)
+                            if let rating, aired {
+                                Label(String(format: "%.1f", rating), systemImage: "star.fill").labelStyle(.titleAndIcon)
+                                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accent)
+                            }
+                        }
                     }
                     if let o = video.overview, !o.isEmpty {
                         Text(o).font(.system(size: 12.5)).foregroundStyle(Color.inkSubtle).lineLimit(2)

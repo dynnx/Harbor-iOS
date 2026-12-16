@@ -29,13 +29,17 @@ extension View {
 struct DetailRatingChips: View {
     let meta: MetaItem
     let omdb: OMDBScores?
+    var mdblist: MDBListScores?
+    /// TMDB's own score, shown only when IMDb's isn't known.
+    var tmdb: String?
 
     private var imdbRating: String? {
         omdb?.imdbRating ?? (meta.imdb != nil ? OMDB.validRating(meta.imdbRating) : nil)
     }
 
     var body: some View {
-        let hasCritics = omdb?.rtCritics != nil || omdb?.metascore != nil
+        let hasCritics = omdb?.rtCritics != nil || omdb?.metascore != nil || mdblist != nil
+        let metascore = omdb?.metascore ?? mdblist?.metacritic
         if hasCritics || (omdb != nil && imdbRating != nil) {
             HStack(spacing: 8) {
                 if let r = imdbRating {
@@ -61,7 +65,10 @@ struct DetailRatingChips: View {
                         Text("\(rt)%")
                     }
                 }
-                if let mc = omdb?.metascore {
+                if let audience = mdblist?.rtAudience {
+                    chip(label: "\(audience) percent from the Rotten Tomatoes audience") { plain("Audience"); Text("\(audience)%") }
+                }
+                if let mc = metascore {
                     chip(label: "Metascore \(mc)") {
                         Text("\(mc)")
                             .font(.system(size: 11.5, weight: .heavy)).monospacedDigit()
@@ -74,6 +81,11 @@ struct DetailRatingChips: View {
                         Text("Metascore").foregroundStyle(Color.inkMuted)
                     }
                 }
+                if let letterboxd = mdblist?.letterboxd {
+                    chip(label: "\(String(format: "%.1f", letterboxd)) of 5 on Letterboxd") { plain("Letterboxd"); Text(String(format: "%.1f", letterboxd)) }
+                }
+                if let trakt = mdblist?.trakt { chip(label: "\(trakt) percent on Trakt") { plain("Trakt"); Text("\(trakt)%") } }
+                if imdbRating == nil, let tmdb { chip(label: "\(tmdb) on TMDB") { plain("TMDB"); Text(tmdb) } }
             }
         } else if let r = meta.ratingValue {
             HStack(spacing: 3) {
@@ -85,6 +97,8 @@ struct DetailRatingChips: View {
             .accessibilityLabel("Rated \(String(format: "%.1f", r)) out of 10")
         }
     }
+
+    private func plain(_ name: String) -> some View { Text(name).foregroundStyle(Color.inkMuted) }
 
     private func chip<Content: View>(label: String, @ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 6) { content() }

@@ -622,6 +622,40 @@ extension TraktStore {
         return out
     }
 
+    private static func ratingIds(_ meta: MetaItem) -> [String: Any]? {
+        if let imdb = meta.imdb { return ["imdb": imdb] }
+        return meta.id.hasPrefix("tmdb:") ? Int(meta.id.dropFirst(5)).map { ["tmdb": $0] } : nil
+    }
+
+    static func canRate(_ meta: MetaItem) -> Bool { ratingIds(meta) != nil }
+
+    /// What the person gave this title on Trakt, 1 to 10.
+    func myRating(of meta: MetaItem) async -> Int? {
+        guard isConnected, let ids = Self.ratingIds(meta) else { return nil }
+        let kind = meta.type == "movie" ? "movie" : "show"
+        let rows = (try? await request("/sync/ratings/\(kind)s"))?.list ?? []
+        return rows.first { row in
+            let other = (row[kind] as? [String: Any])?["ids"] as? [String: Any]
+            return ids.contains { key, value in (value as? String).map { $0 == other?[key] as? String } ?? ((value as? Int) == other?[key] as? Int) }
+        }?["rating"] as? Int
+    }
+
+    /// Rates a title, or takes the rating back with nil.
+    func rate(_ meta: MetaItem, _ rating: Int?) async -> Bool {
+        guard isConnected, let ids = Self.ratingIds(meta) else { return false }
+        var entry: [String: Any] = ["ids": ids]
+        if let rating { entry["rating"] = min(10, max(1, rating)) }
+        return (try? await request(rating == nil ? "/sync/ratings/remove" : "/sync/ratings", method: "POST",
+                                   body: [meta.type == "movie" ? "movies" : "shows": [entry]])) != nil
+    }
+
+    /// What people wrote about a title on Trakt, most liked first. Public, so no account is needed.
+    static func comments(imdb: String, isMovie: Bool) async -> [TitleReview] {
+        guard let url = URL(string: api + "/\(isMovie ? "movies" : "shows")/\(imdb)/comments/likes?limit=30"),
+              let res = try? await TrackerHTTP.send(url, headers: ["trakt-api-version": "2", "trakt-api-key": harborClientId]), res.ok else { return [] }
+        return res.list.compactMap(TitleReview.init(trakt:))
+    }
+
     /// The premieres and releases people on Trakt look forward to most. Public, so no account is needed.
     static func anticipated() async -> [TraktDated] {
         func load(_ kind: String, _ node: String, _ dateKey: String) async -> [TraktDated] {

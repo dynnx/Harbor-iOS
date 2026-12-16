@@ -82,6 +82,7 @@
 		3C9056BB6F99ACAB072AA89A /* LiveSuggestionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49B0545EEE4357D16B303A73 /* LiveSuggestionViews.swift */; };
 		3DB05F741BAF1B761E62474B /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 6327D0914DE26C1EADAFF969 /* README.md */; };
 		3DD9C227C234A1AB99023356 /* PlayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9383003A754547BD5AAA65E /* PlayerPanels.swift */; };
+		3DE914429084EE70E374A6DE /* MetadataExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2371D4958581485E91C0F78D /* MetadataExtras.swift */; };
 		3F4D7A3F1ABE20957C670823 /* DownloadChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B91BD2D47A3C8F7EED94D114 /* DownloadChoice.swift */; };
 		3F85A3A8ED7AFA70178AB674 /* SportsFavorites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E987DBC5C21DB1CBEB405D8 /* SportsFavorites.swift */; };
 		40598B1C46CDB6B428E08A38 /* MALStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46255E4BCCB7275F9C1192B6 /* MALStore.swift */; };
@@ -114,6 +115,7 @@
 		661C2CAE053E3EDA7B8E7170 /* SettingsData.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB90CA664874AB2C24BC5D42 /* SettingsData.swift */; };
 		66BF3F563886E440FBEB2AA1 /* awards-catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = FB04FDB79B6B1DA28429432C /* awards-catalog.json */; };
 		66C919125CAEFB916C24D3BA /* LiveTVStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C9B2B7F8990BB97A3508D6 /* LiveTVStore.swift */; };
+		68C1BB2A2AE2468A15C108A4 /* DetailExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = A756B76707465ABCDB2D0D55 /* DetailExtras.swift */; };
 		6AF6E1BABF86C5B1ED7F2BF5 /* SportsNetworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B12061E494A3E4D6479300E /* SportsNetworks.swift */; };
 		6B56EBBF9D2CC54B6630C339 /* StreamPreferences+Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33E8EB88D434324F20D89867 /* StreamPreferences+Settings.swift */; };
 		6BE5A9EF9A68AACD8040F5A3 /* TVRemoteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F95E57C70E3F8D16423D229 /* TVRemoteStore.swift */; };
@@ -331,6 +333,7 @@
 		2068092F0CE8A4E35C6C52EE /* SkipSegments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkipSegments.swift; sourceTree = "<group>"; };
 		2235B4D67C7B86799A9F1D9C /* BrowseMoods.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseMoods.swift; sourceTree = "<group>"; };
 		22E2172E4A201C1D7B09CAA5 /* LiveTVGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVGuideView.swift; sourceTree = "<group>"; };
+		2371D4958581485E91C0F78D /* MetadataExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataExtras.swift; sourceTree = "<group>"; };
 		283DD304B4F2944515C7C1C3 /* PlayerOrientation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerOrientation.swift; sourceTree = "<group>"; };
 		29072D637A656E628B782D69 /* SportsHomeRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsHomeRows.swift; sourceTree = "<group>"; };
 		29FFC607CA48B833F2761007 /* PersonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonView.swift; sourceTree = "<group>"; };
@@ -467,6 +470,7 @@
 		A4BDD71472BC393E821658B8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A4DA019AF57D0F109F1739B9 /* PlaybackBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackBuilder.swift; sourceTree = "<group>"; };
 		A502CA57603CCC6A070923E2 /* PlayerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerViewModel.swift; sourceTree = "<group>"; };
+		A756B76707465ABCDB2D0D55 /* DetailExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailExtras.swift; sourceTree = "<group>"; };
 		A9E453CC073F42B3E68B282C /* NotificationsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsStore.swift; sourceTree = "<group>"; };
 		ABA67B6478A536DEE0D894F8 /* SportsESPNParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsESPNParser.swift; sourceTree = "<group>"; };
 		ACEEED85996011D98472F3AB /* HomeCustomizeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCustomizeView.swift; sourceTree = "<group>"; };
@@ -727,6 +731,7 @@
 		36FBAEFCBFC1B78EAE52A102 /* Metadata */ = {
 			isa = PBXGroup;
 			children = (
+				2371D4958581485E91C0F78D /* MetadataExtras.swift */,
 				6780BDEB092E24C857218B86 /* MetadataKeysSection.swift */,
 				423317281051FB233DC8EEE7 /* MetadataStore.swift */,
 				5FCDA9F7CB6AA0D1D7239170 /* OMDB.swift */,
@@ -1142,6 +1147,7 @@
 			isa = PBXGroup;
 			children = (
 				E8BB43EBE8EFC4E1C942CC54 /* CollectionView.swift */,
+				A756B76707465ABCDB2D0D55 /* DetailExtras.swift */,
 				814CA8FA3E3EE646D2E97855 /* DetailMetadataViews.swift */,
 				339ED942434306A00F228F52 /* DetailView.swift */,
 				29FFC607CA48B833F2761007 /* PersonView.swift */,
@@ -1396,6 +1402,7 @@
 				8F79962FC8DAF10047783346 /* DebridClient.swift in Sources */,
 				5F2D8A4A41E96BD03EDA8105 /* DebridSettingsView.swift in Sources */,
 				135B795A74FCBB5BD4F59F25 /* DebridStore.swift in Sources */,
+				68C1BB2A2AE2468A15C108A4 /* DetailExtras.swift in Sources */,
 				CDD5CF4DB4AE142D1B55F842 /* DetailMetadataViews.swift in Sources */,
 				79ECCDB4D68F7F5776800BF4 /* DetailView.swift in Sources */,
 				8AA952524D5494B6A913E711 /* DiscoverForYou.swift in Sources */,
@@ -1466,6 +1473,7 @@
 				045A603B889F95776202E4F2 /* MediaServerClient.swift in Sources */,
 				C87BB989D37BA776544C8A38 /* MediaServerStore.swift in Sources */,
 				154F42A4485FAC0E8D4B0BD8 /* MediaServersSettingsView.swift in Sources */,
+				3DE914429084EE70E374A6DE /* MetadataExtras.swift in Sources */,
 				F0E59B932F86EEAC129D51B5 /* MetadataKeysSection.swift in Sources */,
 				A2D1C89841431BB00CFD00C8 /* MetadataStore.swift in Sources */,
 				1B8D5C9B2C3EF6B7DD9656CD /* Models.swift in Sources */,
