@@ -94,7 +94,7 @@ struct LibraryCalendarView: View {
                 Section("Also show") {
                     ForEach(model.availableFeeds) { feed in
                         Toggle(feed.title, isOn: Binding(get: { model.feeds.contains(feed) },
-                                                         set: { on in if on { model.feeds.insert(feed) } else { model.feeds.remove(feed) } }))
+                                                         set: { _ in model.feeds.toggle(feed) }))
                     }
                 }
                 Toggle("Weeks start on Monday", isOn: $model.weekStartsMonday)
@@ -394,7 +394,8 @@ private struct CalendarMonthView: View {
                 arrow("chevron.right", 1, "Next month")
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
-                ForEach(Array(cells.prefix(7)), id: \.self) { d in
+                // Counted, as the same days come again below and a grid wants every id once.
+                ForEach(Array(cells.prefix(7).enumerated()), id: \.offset) { _, d in
                     Text(d.formatted(.dateTime.weekday(.narrow))).font(.caption.weight(.semibold)).foregroundStyle(Color.inkSubtle).accessibilityHidden(true)
                 }
                 ForEach(cells, id: \.self) { d in cell(d, counts[d] ?? 0) }

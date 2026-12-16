@@ -488,7 +488,7 @@ private struct LetterboxdSettingsSection: View {
                 ForEach(LetterboxdStore.Shelf.allCases) { shelf in
                     SettingToggle(title: "\(shelf.title) on Home", isOn: Binding(
                         get: { store.homeShelves.contains(shelf.rawValue) },
-                        set: { if $0 { store.homeShelves.insert(shelf.rawValue) } else { store.homeShelves.remove(shelf.rawValue) } }))
+                        set: { _ in store.homeShelves.toggle(shelf.rawValue) }))
                 }
                 TrackerDisconnectButton(service: "Letterboxd") { store.disconnect(); typed = "" }
             } else {
