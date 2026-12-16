@@ -34,6 +34,8 @@ Subling's data is kept apart from Harbor's, in `Application Support/Subling/` in
   only inside the rectangles the page reports.
 - `SublingHarborScript.swift`: a content script added after Subling's: phone viewport, room for
   Harbor's controls, the touch rectangles.
+- `Made/`: subtitles made from the sound. `SublingEars.swift` answers Subling's `ios/ios-ears.js`; the other three files
+  are the Apple TV app's (read the sound, listen with Apple's recognizer). Nothing is downloaded without a yes.
 - `PlayerViewModel+Subling.swift`: on/off and the player commands the page may give.
 - `SublingPages.swift`: Settings → Subling and Subling's pages (Home, Words, Cards, Reader, Settings).
 

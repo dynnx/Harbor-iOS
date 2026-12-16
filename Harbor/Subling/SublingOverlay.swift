@@ -25,6 +25,7 @@ final class SublingOverlay: NSObject, SublingTab {
     private weak var vm: PlayerViewModel?
     private let runtime = SublingRuntime.shared
     private let handler = SublingGlueHandler()
+    private let ears = SublingEars()
     private(set) var pageReady = false
     private var mediaId: String?
     private var time = 0.0
@@ -64,6 +65,10 @@ final class SublingOverlay: NSObject, SublingTab {
         if !content.contains("ios/ios-content.js"), let at = content.firstIndex(of: "content/core.js") {
             content.insert("ios/ios-content.js", at: at + 1)
         }
+        // Subtitles made from the sound (SublingEars.swift answers it).
+        if !content.contains("ios/ios-ears.js"), let at = content.firstIndex(of: "content/made.js") {
+            content.insert("ios/ios-ears.js", at: at + 1)
+        }
         return Scripts(main: s.main, content: content, overlay: s.overlay)
     }
 
@@ -73,7 +78,7 @@ final class SublingOverlay: NSObject, SublingTab {
         self.vm = vm
         time = vm.position
         let c = WKWebViewConfiguration()
-        runtime.tabHandlers = [("mpv", handler), ("harbor", handler)]
+        runtime.tabHandlers = [("mpv", handler), ("harbor", handler), ("ears", ears)]
         if let s = Self.scripts() { runtime.tabScripts = (s.main, s.content) }
         runtime.configureWatch(c)
         c.allowsPictureInPictureMediaPlayback = false
@@ -82,6 +87,8 @@ final class SublingOverlay: NSObject, SublingTab {
         webView = WKWebView(frame: .zero, configuration: c)
         super.init()
         handler.overlay = self
+        ears.vm = vm
+        ears.webView = webView
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
@@ -116,6 +123,7 @@ final class SublingOverlay: NSObject, SublingTab {
         guard !tornDown else { return }
         tornDown = true
         subTask?.cancel()
+        ears.stop()
         if let engine = vm?.engine {
             engine.set("sub-visibility", true)
             engine.set("secondary-sub-visibility", true)

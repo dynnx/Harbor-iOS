@@ -18,8 +18,8 @@ SUBLING_DIST="$work" node "$from/scripts/build.mjs" mac
 web="$work/mac/Web"
 [ -f "$web/mac/app.json" ] && [ -f "$web/ios/engine.html" ] || { echo "The build is not complete" >&2; exit 1 }
 
-# What Harbor leans on (SublingOverlay.swift, SublingHarborScript.swift, SublingEars.swift, SublingPages.swift).
-for need in ios/app.json ios/shim.js ios/ios-content.js mac/overlay.html mac/mpv-glue.js content/made.js content/made-lines.js \
+# What Harbor leans on (SublingOverlay.swift, SublingHarborScript.swift, Made/SublingEars.swift, SublingPages.swift).
+for need in ios/app.json ios/shim.js ios/ios-content.js ios/ios-ears.js mac/overlay.html mac/mpv-glue.js content/made.js content/made-lines.js \
             popup/popup.html home/home.html library/library.html cards/cards.html reader/reader.html options/options.html; do
   [ -f "$web/$need" ] || { echo "Subling no longer has $need, which Harbor uses" >&2; exit 1 }
 done

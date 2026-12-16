@@ -239,6 +239,15 @@ enum SublingHarborScript {
       },
     },
   });
+  // ios/ios-ears.js asks the page's player for the address of its stream; Harbor reads the film's own sound instead
+  // (SublingEars.swift), so any address will do.
+  const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentSrc');
+  Object.defineProperty(HTMLMediaElement.prototype, 'currentSrc', {
+    configurable: true,
+    get() {
+      return this.id === 'mpv' ? 'https://harbor.invalid/film.m3u8' : real.get.call(this);
+    },
+  });
 })(typeof globalThis !== 'undefined' ? globalThis : self);
 """#
 }
