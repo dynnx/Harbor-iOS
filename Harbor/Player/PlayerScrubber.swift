@@ -77,7 +77,7 @@ struct PlayerScrubber: View {
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: vm.seek(by: Double(vm.seekStep))
-            case .decrement: vm.seek(by: -Double(vm.seekStep))
+            case .decrement: vm.seek(by: -Double(vm.seekBackStep))
             @unknown default: break
             }
         }

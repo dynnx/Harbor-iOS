@@ -140,6 +140,9 @@ enum StreamEngine {
         if preferences.cachedOnly {
             narrow("not-cached") { isCached($0) }
         }
+        if let filter = preferences.customFilter {
+            narrow("custom-filter") { filter.matches($0) && (!filter.cachedOnly || isCached($0)) }
+        }
 
         let run = StreamScoring.RunContext(scoreOpts, nowMs: nowMs)
         let scored = keep.map { StreamScoring.scoreStream($0, scoreOpts, corpus, run: run) }
@@ -218,6 +221,7 @@ enum StreamEngine {
         o.runtimeMinutes = c.runtimeMinutes.flatMap { $0 > 0 ? $0 : nil }
         o.respectAddonOrder = p.respectAddonOrder
         o.preferHDR = p.preferHDR
+        o.bandwidthMbps = p.bandwidthMbps
         return o
     }
 

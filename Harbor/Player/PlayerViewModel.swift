@@ -15,7 +15,7 @@ final class PlayerViewModel {
     }
 
     enum Panel: String, Identifiable {
-        case tracks, sources, speed, more, channels
+        case tracks, sources, speed, more, channels, picture, episodes
         var id: String { rawValue }
     }
 
@@ -126,6 +126,8 @@ final class PlayerViewModel {
     var isLocked = false
     var rotationLocked = false
     var panel: Panel?
+    var picture = PlayerPicture.saved
+    var deinterlace = false
     var isScrubbing = false
     var scrubPosition = 0.0
     /// Thumbnail for `scrubPosition` while scrubbing, when one is available.
@@ -235,6 +237,7 @@ final class PlayerViewModel {
     var progress: Double { duration > 0 ? min(max(position / duration, 0), 1) : 0 }
     var displayPosition: Double { isScrubbing ? scrubPosition : position }
     var seekStep: Int { max(settings.seekStep, 1) }
+    var seekBackStep: Int { settings.seekBackStep > 0 ? settings.seekBackStep : seekStep }
     var showSpinner: Bool {
         guard case .playing = phase else { return false }
         return !hasEnded && (isBuffering || (isSeeking && !isPaused))
@@ -291,6 +294,10 @@ final class PlayerViewModel {
         config.audioLanguages = Self.languageCodes(settings.audioLanguage)
         config.subtitleLanguages = settings.subtitlesOffByDefault ? [] : Self.languageCodes(settings.subtitleLanguage)
         config.subtitleOutline = settings.subtitleOutline
+        config.assOverride = settings.subtitleAssOverride
+        config.hideSDH = settings.hideSDH
+        config.stereoDownmix = settings.stereoDownmix
+        config.toneMapping = settings.toneMapping
         config.subtitleScale = subtitleScale
         config.subtitleBackground = subtitleBackground
         config.subtitleColor = settings.subtitleColor == "yellow" ? "#FFE066" : "#FFFFFF"
@@ -313,6 +320,7 @@ final class PlayerViewModel {
         surfaceLayer = engine.layer
         engine.onEvent = { [weak self] event in self?.handle(event) }
         setUpPiP()
+        if !picture.isNeutral { engine.apply(picture, sharpnessChanged: picture.sharpness > 0) }
         if subtitlePosition < 100 { engine.set("sub-pos", subtitlePosition) }
         if let mode = AspectMode(rawValue: settings.defaultAspect), mode != .fit { setAspect(mode) }
         updateSubling()
@@ -327,7 +335,7 @@ final class PlayerViewModel {
             interruptionBegan: { [weak self] in self?.pause() },
             interruptionEnded: { [weak self] resume in if resume { self?.play() } },
             outputLost: { [weak self] in self?.pause() }
-        ), seekStep: seekStep, isLive: isLive)
+        ), seekStep: seekStep, seekBackStep: seekBackStep, isLive: isLive)
         nowPlaying.setNextAvailable(hasNext)
         updateMetadata()
 
@@ -485,6 +493,7 @@ final class PlayerViewModel {
         requestedStart = nil
         UIApplication.shared.isIdleTimerDisabled = !isPaused
         selectPreferredExternalSubtitle()
+        applySDHPreference()
         loadSegmentsIfNeeded()
         syncPiP()
         scheduleHide()

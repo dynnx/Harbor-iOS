@@ -155,7 +155,8 @@ enum PlaybackBuilder {
     /// `automatic` marks a pick the app made itself (auto-select, next episode): if it fails to
     /// resolve, the next few ranked sources are tried before giving up.
     static func request(meta: MetaItem, video: Video?, pick first: ScoredStream, ranked: RankedStreams,
-                        subtitles: [SubtitleTrack], automatic: Bool = false) async throws -> PlaybackRequest {
+                        subtitles: [SubtitleTrack], automatic: Bool = false,
+                        startOver: Bool = false) async throws -> PlaybackRequest {
         var pick = first
         var resolvedPick: (url: URL, headers: [String: String])?
         do {
@@ -176,7 +177,7 @@ enum PlaybackBuilder {
         }
         guard let resolved = resolvedPick else { throw StreamResolveError.unplayable }
         let media = mediaRef(meta: meta, video: video)
-        let resume = AppSettings.shared.resumePlayback
+        let resume = AppSettings.shared.resumePlayback && !startOver
             ? LibraryStore.shared.resumePoint(metaId: meta.id, videoId: media.videoId)?.position : nil
 
         var subs = pick.stream.subtitles ?? []
@@ -204,12 +205,27 @@ enum PlaybackBuilder {
             let previous = pick.stream
             req.nextEpisode = { await nextRequest(meta: meta, after: video, previous: previous) }
         }
+        if let video, let all = meta.videos, all.count > 1 {
+            let previous = pick.stream
+            req.episodes = all.filter { $0.episode != nil }.map { episode in
+                PlaybackEpisode(id: episode.id, season: episode.season ?? 1,
+                                title: [episode.episode.map { "\($0)." }, episode.title ?? "Episode"].compactMap { $0 }.joined(separator: " "),
+                                detail: episode.released.map { String($0.prefix(10)) }, isCurrent: episode.id == video.id) {
+                    await self.request(meta: meta, episode: episode, previous: previous)
+                }
+            }
+        }
         return req
     }
 
     /// Picks the stream for the next episode that best matches what was just playing.
     static func nextRequest(meta: MetaItem, after video: Video, previous: AddonStream) async -> PlaybackRequest? {
         guard let next = meta.video(after: video.id) else { return nil }
+        return await request(meta: meta, episode: next, previous: previous)
+    }
+
+    /// Finds and prepares the stream for one episode, close to what was playing before.
+    static func request(meta: MetaItem, episode next: Video, previous: AddonStream) async -> PlaybackRequest? {
         async let rankedTask = loadRanked(meta: meta, video: next)
         async let subsTask = AddonStore.shared.subtitles(type: meta.type, id: next.id)
         let (ranked, subs) = await (rankedTask, subsTask)

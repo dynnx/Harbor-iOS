@@ -25,6 +25,8 @@ extension StreamPreferences {
         prefs.minResolution = s.minQuality == "p1080" ? .p1080 : s.minQuality == "p720" ? .p720 : nil
         prefs.requirePreferredLanguage = s.requirePreferredLanguage
         prefs.cachedOnly = s.cachedOnly
+        prefs.bandwidthMbps = s.bandwidthMbps > 0 ? s.bandwidthMbps : nil
+        prefs.customFilter = s.streamFilters.first { $0.id == s.activeStreamFilter }
         return prefs
     }
 }

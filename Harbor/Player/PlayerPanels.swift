@@ -78,6 +78,8 @@ private struct PlayerPanel: View {
         case .speed: "Playback speed"
         case .more: "More"
         case .channels: "Channels"
+        case .picture: "Picture"
+        case .episodes: "Episodes"
         }
     }
 
@@ -115,6 +117,8 @@ private struct PlayerPanel: View {
                     case .speed: SpeedPanel(vm: vm)
                     case .more: MorePanel(vm: vm)
                     case .channels: ChannelsPanel(vm: vm)
+                    case .picture: PicturePanel(vm: vm)
+                    case .episodes: EpisodesPanel(vm: vm)
                     }
                 }
                 .padding(.horizontal, 6)
@@ -378,6 +382,9 @@ private struct MorePanel: View {
             }
         }
         .padding(.horizontal, 10)
+        PlayerPanelRow(title: "Brightness, color and sharpness", detail: vm.picture.isNeutral ? "The video as it is" : "Adjusted") {
+            vm.open(.picture)
+        }
 
         PlayerSectionHeader(title: "Sync")
         PlayerStepperRow(title: "Subtitle delay", value: vm.subtitleDelay.delayString,

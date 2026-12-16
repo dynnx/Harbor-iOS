@@ -24,7 +24,7 @@ final class NowPlayingController {
     private var artworkTask: Task<Void, Never>?
     private var active = false
 
-    func activate(handlers: Handlers, seekStep: Int, isLive: Bool) {
+    func activate(handlers: Handlers, seekStep: Int, seekBackStep: Int, isLive: Bool) {
         self.handlers = handlers
         active = true
         let session = AVAudioSession.sharedInstance()
@@ -36,7 +36,7 @@ final class NowPlayingController {
             try? session.setCategory(.playback, mode: .moviePlayback)
             try? session.setActive(true)
         }
-        installCommands(seekStep: seekStep, isLive: isLive)
+        installCommands(seekStep: seekStep, seekBackStep: seekBackStep, isLive: isLive)
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session,
@@ -103,7 +103,7 @@ final class NowPlayingController {
         }
     }
 
-    private func installCommands(seekStep: Int, isLive: Bool) {
+    private func installCommands(seekStep: Int, seekBackStep: Int, isLive: Bool) {
         let center = MPRemoteCommandCenter.shared()
         func add(_ command: MPRemoteCommand, enabled: Bool = true,
                  _ action: @escaping (MPRemoteCommandEvent) -> Void) {
@@ -119,13 +119,13 @@ final class NowPlayingController {
         add(center.pauseCommand) { [weak self] _ in self?.handlers?.pause() }
         add(center.togglePlayPauseCommand) { [weak self] _ in self?.handlers?.toggle() }
         center.skipForwardCommand.preferredIntervals = [NSNumber(value: seekStep)]
-        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: seekStep)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: seekBackStep)]
         add(center.skipForwardCommand, enabled: !isLive) { [weak self] event in
             let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? Double(seekStep)
             self?.handlers?.skip(interval)
         }
         add(center.skipBackwardCommand, enabled: !isLive) { [weak self] event in
-            let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? Double(seekStep)
+            let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? Double(seekBackStep)
             self?.handlers?.skip(-interval)
         }
         add(center.changePlaybackPositionCommand, enabled: !isLive) { [weak self] event in

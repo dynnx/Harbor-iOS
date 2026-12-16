@@ -322,6 +322,8 @@ extension AppSettings {
         defaultSpeed = 1.0; backgroundAudio = true
         autoNextOnStall = true; stallSeconds = 15; subtitleOutline = 3.0; subtitlesOffByDefault = false; secondSubtitleLanguage = ""
         sublingEnabled = false
+        autoSkipRecap = false; autoSkipCredits = false; seekBackStep = 0; subtitleAssOverride = "scale"; preferSDH = false
+        hideSDH = false; stereoDownmix = false; toneMapping = "auto"; bandwidthMbps = 0; streamFilters = []; activeStreamFilter = ""
         resumePlayback = true; nextEpisodeCountdown = 10; keepSameSource = true; tryNextSourceOnFail = true; holdSpeed = 2.0; startInLandscape = true; defaultAspect = "fit"; bufferSize = "normal"; subtitleColor = "white"; subtitleBold = false; subtitlePosition = 100.0; minQuality = "any"; requirePreferredLanguage = false; allowSeasonPacks = true; cachedOnly = false; addonTimeout = 25; blurUnwatchedEpisodes = false; showContinueWatching = true; startTab = "home"; haptics = true
     }
 }

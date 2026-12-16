@@ -305,6 +305,8 @@ struct StreamPreferences {
     var minResolution: Resolution? = nil       // streams below it are dropped (kept if nothing else remains)
     var requirePreferredLanguage: Bool = false // drop streams that name other languages only
     var cachedOnly: Bool = false               // drop torrents no debrid service reports as cached
+    var bandwidthMbps: Double? = nil           // streams needing more rank lower
+    var customFilter: StreamCustomFilter? = nil // the user's own filter (kept if nothing else remains)
 
     init(preferredLanguages: [String] = [], strict: Bool = true, allowCam: Bool = false,
          maxResolution: Resolution? = nil, maxSizeBytes: Int64? = nil, respectAddonOrder: Bool = false,

@@ -54,6 +54,10 @@ final class MPVPlayerEngine {
         var subtitleColor = "#FFFFFF"
         var subtitleBold = false
         var subtitleOutline = 3.0
+        var assOverride = "scale"
+        var hideSDH = false
+        var stereoDownmix = false
+        var toneMapping = "auto"
         /// 0 small, 1 normal, 2 large read-ahead buffer.
         var bufferLevel = 1
     }
@@ -158,6 +162,8 @@ final class MPVPlayerEngine {
             ("sub-bold", c.subtitleBold ? "yes" : "no"),
             ("sub-border-size", String(format: "%.1f", c.subtitleOutline)),
             ("secondary-sub-visibility", "yes"),
+            ("sub-ass-override", c.assOverride),
+            ("sub-filter-sdh", c.hideSDH ? "yes" : "no"),
             ("volume", String(format: "%.0f", c.volume)),
             ("volume-max", "100"),
             ("speed", String(format: "%.2f", c.speed)),
@@ -172,6 +178,8 @@ final class MPVPlayerEngine {
         }
         // Has to be set before init; mpv cannot switch it at runtime.
         if c.hdrPassthrough { options.append(("target-colorspace-hint", "yes")) }
+        if c.toneMapping != "auto" { options.append(("tone-mapping", c.toneMapping)) }
+        if c.stereoDownmix { options.append(("audio-channels", "stereo")) }
         options += Self.subtitleBoxOptions(c.subtitleBackground)
 
         for (name, value) in options {

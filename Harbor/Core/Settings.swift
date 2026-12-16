@@ -111,6 +111,22 @@ final class AppSettings {
     // Subling (language-learning subtitles over the player; Harbor/Subling). Off unless turned on.
     var sublingEnabled: Bool { didSet { d.set(sublingEnabled, forKey: "sublingEnabled") } }
 
+    var autoSkipRecap: Bool { didSet { d.set(autoSkipRecap, forKey: "autoSkipRecap") } }
+    var autoSkipCredits: Bool { didSet { d.set(autoSkipCredits, forKey: "autoSkipCredits") } }
+    /// 0 = the same as `seekStep`.
+    var seekBackStep: Int { didSet { d.set(seekBackStep, forKey: "seekBackStep") } }
+    /// How mpv treats styled (ASS) subtitles: "no", "scale" or "force".
+    var subtitleAssOverride: String { didSet { d.set(subtitleAssOverride, forKey: "subtitleAssOverride") } }
+    var preferSDH: Bool { didSet { d.set(preferSDH, forKey: "preferSDH") } }
+    var hideSDH: Bool { didSet { d.set(hideSDH, forKey: "hideSDH") } }
+    var stereoDownmix: Bool { didSet { d.set(stereoDownmix, forKey: "stereoDownmix") } }
+    /// mpv's name for the HDR to SDR curve, or "auto".
+    var toneMapping: String { didSet { d.set(toneMapping, forKey: "toneMapping") } }
+    /// Connection speed streams should fit in; 0 = no limit.
+    var bandwidthMbps: Double { didSet { d.set(bandwidthMbps, forKey: "bandwidthMbps") } }
+    var streamFilters: [StreamCustomFilter] { didSet { d.set(try? JSONEncoder().encode(streamFilters), forKey: "streamFilters") } }
+    var activeStreamFilter: String { didSet { d.set(activeStreamFilter, forKey: "activeStreamFilter") } }
+
     // Onboarding
     var hasOnboarded: Bool { didSet { d.set(hasOnboarded, forKey: "hasOnboarded") } }
 
@@ -173,6 +189,17 @@ final class AppSettings {
         subtitleOutline = d.object(forKey: "subtitleOutline") as? Double ?? 3.0
         subtitlesOffByDefault = d.object(forKey: "subtitlesOffByDefault") as? Bool ?? false
         secondSubtitleLanguage = d.object(forKey: "secondSubtitleLanguage") as? String ?? ""
+        autoSkipRecap = d.object(forKey: "autoSkipRecap") as? Bool ?? d.bool(forKey: "autoSkipIntro")
+        autoSkipCredits = d.bool(forKey: "autoSkipCredits")
+        seekBackStep = d.integer(forKey: "seekBackStep")
+        subtitleAssOverride = d.string(forKey: "subtitleAssOverride") ?? "scale"
+        preferSDH = d.bool(forKey: "preferSDH")
+        hideSDH = d.bool(forKey: "hideSDH")
+        stereoDownmix = d.bool(forKey: "stereoDownmix")
+        toneMapping = d.string(forKey: "toneMapping") ?? "auto"
+        bandwidthMbps = d.double(forKey: "bandwidthMbps")
+        streamFilters = d.data(forKey: "streamFilters").flatMap { try? JSONDecoder().decode([StreamCustomFilter].self, from: $0) } ?? []
+        activeStreamFilter = d.string(forKey: "activeStreamFilter") ?? ""
         hasOnboarded = d.bool(forKey: "hasOnboarded")
     }
 

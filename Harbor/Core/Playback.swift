@@ -45,9 +45,21 @@ struct PlaybackRequest: Identifiable {
     var sources: [PlaybackSource] = []
     /// Builds the request for the next episode, or nil at the end of the series.
     var nextEpisode: (() async -> PlaybackRequest?)? = nil
+    /// The whole show, for the player's episode list.
+    var episodes: [PlaybackEpisode] = []
     /// Live TV only: neighbouring channels for swipe / channel list. Index of the current one in `channelNeighbors`.
     var channelNeighbors: [PlaybackChannel] = []
     var channelIndex: Int = 0
+}
+
+/// One row of the player's episode list.
+struct PlaybackEpisode: Identifiable {
+    var id: String
+    var season: Int
+    var title: String
+    var detail: String?
+    var isCurrent: Bool
+    var load: () async -> PlaybackRequest?
 }
 
 /// A lightweight channel entry for the in-player channel switcher.

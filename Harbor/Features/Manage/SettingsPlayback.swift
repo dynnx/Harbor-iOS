@@ -56,6 +56,18 @@ struct SettingsStreamsSection: View {
             } label: {
                 SettingLabel(title: "Addon timeout", detail: "Wait for slow addons.")
             }
+            Picker(selection: $settings.bandwidthMbps) {
+                Text("No limit").tag(0.0)
+                ForEach([5.0, 10, 15, 25, 40, 60, 100, 250], id: \.self) { Text("\(Int($0)) Mbps").tag($0) }
+            } label: {
+                SettingLabel(title: "Connection speed", detail: "Streams that need more rank lower.")
+            }
+            NavigationLink {
+                StreamFiltersView(settings: settings)
+            } label: {
+                SettingLabel(title: "My filters",
+                             detail: settings.streamFilters.first { $0.id == settings.activeStreamFilter }?.name ?? "None in use")
+            }
         } header: {
             Text("Results")
         }
@@ -278,6 +290,9 @@ struct SettingsPlayerSection: View {
                           isOn: $settings.showSkipButton)
             SettingToggle(title: "Skip intros automatically",
                           detail: "Jumps past detected intros without asking.", isOn: $settings.autoSkipIntro)
+            SettingToggle(title: "Skip recaps automatically", isOn: $settings.autoSkipRecap)
+            SettingToggle(title: "Skip credits automatically",
+                          detail: "Goes straight to the next episode when there is one.", isOn: $settings.autoSkipCredits)
         } header: {
             Text("Episodes")
         }
@@ -293,6 +308,13 @@ struct SettingsPlayerSection: View {
                 .labelsHidden()
             }
             .padding(.vertical, 2)
+
+            Picker(selection: $settings.seekBackStep) {
+                Text("Same as forward").tag(0)
+                ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+            } label: {
+                SettingLabel(title: "Step back by")
+            }
 
             Picker(selection: $settings.defaultSpeed) {
                 ForEach(Self.speeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
@@ -322,6 +344,18 @@ struct SettingsPlayerSection: View {
             SettingToggle(title: "HDR passthrough",
                           detail: "Sends HDR to the display untouched. Off converts HDR to SDR.",
                           isOn: $settings.hdrPassthrough)
+            Picker(selection: $settings.toneMapping) {
+                Text("Automatic").tag("auto")
+                Text("Reference").tag("bt.2390")
+                Text("Broadcast").tag("bt.2446a")
+                Text("Filmic").tag("hable")
+                Text("Balanced").tag("mobius")
+                Text("Soft").tag("reinhard")
+            } label: {
+                SettingLabel(title: "HDR to SDR look", detail: "Used when HDR has to be converted.")
+            }
+            SettingToggle(title: "Mix sound to stereo",
+                          detail: "Helps when voices are too quiet in surround sound.", isOn: $settings.stereoDownmix)
             Picker(selection: $settings.bufferSize) {
                 Text("Small").tag("small")
                 Text("Normal").tag("normal")
@@ -374,6 +408,13 @@ struct SubtitlePreview: View {
 /// Audio and subtitle defaults.
 struct SettingsSubtitlesSection: View {
     @Bindable var settings: AppSettings
+
+    private func look(_ color: String, bold: Bool, outline: Double, box: Bool) {
+        settings.subtitleColor = color
+        settings.subtitleBold = bold
+        settings.subtitleOutline = outline
+        settings.subtitleBackground = box
+    }
 
     var body: some View {
         Section {
@@ -429,6 +470,25 @@ struct SettingsSubtitlesSection: View {
             } label: {
                 SettingLabel(title: "Subtitle outline")
             }
+            Menu {
+                Button("Classic") { look("white", bold: false, outline: 3, box: false) }
+                Button("Bold") { look("white", bold: true, outline: 5, box: false) }
+                Button("Cinema yellow") { look("yellow", bold: false, outline: 3, box: false) }
+                Button("Boxed") { look("white", bold: false, outline: 0, box: true) }
+            } label: {
+                SettingLabel(title: "Ready-made looks", detail: "Sets colour, outline and background in one go.")
+            }
+            Picker(selection: $settings.subtitleAssOverride) {
+                Text("Keep their look").tag("no")
+                Text("Only my size").tag("scale")
+                Text("Use my look").tag("force")
+            } label: {
+                SettingLabel(title: "Styled subtitles", detail: "Common in anime.")
+            }
+            SettingToggle(title: "Prefer SDH subtitles",
+                          detail: "For the deaf and hard of hearing.", isOn: $settings.preferSDH)
+            SettingToggle(title: "Hide sound descriptions",
+                          detail: "Removes [door slams] and speaker names.", isOn: $settings.hideSDH)
             SettingToggle(title: "Subtitles off by default",
                           detail: "Only forced subtitles show until you pick a track.",
                           isOn: $settings.subtitlesOffByDefault)

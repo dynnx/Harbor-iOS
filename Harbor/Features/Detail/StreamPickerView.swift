@@ -53,6 +53,7 @@ struct StreamPickerView: View {
     @State private var resolvingId: String?
     @State private var alert: String?
     @State private var didAutoPlay = false
+    @State private var startOver = false
     @State private var downloadNotice: StreamDownloadNotice?
     @Environment(\.openURL) private var openURL
     @Environment(AppRouter.self) private var router
@@ -85,6 +86,13 @@ struct StreamPickerView: View {
                         .frame(minHeight: 340)
                 } else {
                     if model.ranked.byTier.count > 1 { tierBar }
+                    if let resumeAt {
+                        Picker("Start", selection: $startOver) {
+                            Text("Resume at \(resumeAt.clockString)").tag(false)
+                            Text("Start over").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                    }
                     if tier == nil, let best = model.ranked.primary {
                         StreamRow(stream: best, isBest: true, isResolving: resolvingId == best.id) { play(best) }
                             .streamDownloadMenu(best, media: route, play: { play(best) }, download: { download(best) })
@@ -216,6 +224,13 @@ struct StreamPickerView: View {
         .padding(.top, 10)
     }
 
+    /// Where this title was left, when it can be resumed.
+    private var resumeAt: Double? {
+        guard AppSettings.shared.resumePlayback else { return nil }
+        let media = PlaybackBuilder.mediaRef(meta: route.meta, video: route.video)
+        return LibraryStore.shared.resumePoint(metaId: route.meta.id, videoId: media.videoId)?.position
+    }
+
     private func autoPlayIfWanted() {
         guard route.autoPlay, AppSettings.shared.autoPlayBestStream, !didAutoPlay,
               let best = model.ranked.primary, PlaybackBuilder.canPlay(best.stream) else { return }
@@ -231,7 +246,8 @@ struct StreamPickerView: View {
             defer { resolvingId = nil }
             do {
                 let req = try await PlaybackBuilder.request(meta: route.meta, video: route.video, pick: s,
-                                                            ranked: model.ranked, subtitles: model.subtitles, automatic: automatic)
+                                                            ranked: model.ranked, subtitles: model.subtitles, automatic: automatic,
+                                                            startOver: startOver)
                 PlayerPresenter.shared.play(req)
             } catch StreamResolveError.external(let url) {
                 openURL(url)

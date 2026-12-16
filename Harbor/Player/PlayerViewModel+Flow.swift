@@ -37,9 +37,19 @@ extension PlayerViewModel {
             activeSegment = segment
             segmentShownAt = position
         }
-        guard let segment, settings.autoSkipIntro, segment.kind != .outro,
-              !isScrubbing, !autoSkipped.contains(segment.id) else { return }
+        guard let segment, !isScrubbing, !autoSkipped.contains(segment.id) else { return }
+        let wanted = switch segment.kind {
+        case .recap: settings.autoSkipRecap
+        case .outro: settings.autoSkipCredits
+        default: settings.autoSkipIntro
+        }
+        guard wanted else { return }
         autoSkipped.insert(segment.id)
+        if segment.kind == .outro {
+            // With a next episode the Up Next card takes over; its countdown is skipped too.
+            if hasNext, settings.autoPlayNext, sleepTimer != .endOfEpisode { playNext() } else { seek(to: segment.end) }
+            return
+        }
         seek(to: segment.end)
         showToast(segment.kind == .recap ? "Skipped recap" : "Skipped intro")
     }

@@ -62,10 +62,11 @@ extension PlayerViewModel {
     /// Double-tap / transport button seek with the accumulating "+30s" indicator.
     func stepSeek(forward: Bool) {
         guard canSeek else { return }
-        seek(by: Double(forward ? seekStep : -seekStep))
+        let step = forward ? seekStep : seekBackStep
+        seek(by: Double(forward ? step : -step))
         feedbackToken += 1
         let previous = seekFeedback?.forward == forward ? (seekFeedback?.seconds ?? 0) : 0
-        seekFeedback = SeekFeedback(forward: forward, seconds: previous + seekStep, token: feedbackToken)
+        seekFeedback = SeekFeedback(forward: forward, seconds: previous + step, token: feedbackToken)
         Haptics.tap()
         feedbackTask?.cancel()
         feedbackTask = Task { [weak self] in

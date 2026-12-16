@@ -115,8 +115,8 @@ struct PlayerControls: View {
                         }
                     }
                 } else {
-                    PlayerIconButton(symbol: seekSymbol(forward: false, step: vm.seekStep),
-                                     label: "Back \(vm.seekStep) seconds", size: 54, iconSize: 24) {
+                    PlayerIconButton(symbol: seekSymbol(forward: false, step: vm.seekBackStep),
+                                     label: "Back \(vm.seekBackStep) seconds", size: 54, iconSize: 24) {
                         vm.stepSeek(forward: false)
                     }
                     .disabled(!vm.canSeek)
@@ -167,6 +167,12 @@ struct PlayerControls: View {
             if vm.isLive {
                 liveRow
             } else {
+                if vm.duration > 0, !vm.hasEnded {
+                    Text("Ends at \(Date().addingTimeInterval(max(vm.duration - vm.displayPosition, 0) / max(vm.speed, 0.1)).formatted(date: .omitted, time: .shortened))")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.inkMuted)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
                 HStack(spacing: 12) {
                     Text(vm.displayPosition.clockString)
                         .frame(minWidth: 46, alignment: .leading)
@@ -235,6 +241,9 @@ struct PlayerControls: View {
                     PlayerPillButton(symbol: "list.bullet", title: "Channels", showsTitle: titles) {
                         vm.open(.channels)
                     }
+                }
+                if vm.request.episodes.count > 1 {
+                    PlayerPillButton(symbol: "list.number", title: "Episodes", showsTitle: titles) { vm.open(.episodes) }
                 }
                 if vm.hasNext {
                     PlayerPillButton(symbol: "forward.end.fill", title: "Next episode", showsTitle: titles) {
