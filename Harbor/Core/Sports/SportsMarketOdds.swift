@@ -7,6 +7,20 @@ struct SportsMarketOdds: Hashable, Identifiable, Sendable {
     var outcomes: [Outcome]
     var id: String { question }
 
+    /// Soccer comes as three yes or no questions. Together they read as one: home, draw, away.
+    static func joined(_ markets: [SportsMarketOdds], game: SportsGame) -> [SportsMarketOdds] {
+        let parts = markets.compactMap { m -> (Int, Outcome)? in
+            guard m.outcomes.map({ $0.name.lowercased() }) == ["yes", "no"] else { return nil }
+            let q = " \(plain(m.question)) ", chance = m.outcomes[0].chance
+            if q.contains(" draw ") { return (1, Outcome(name: "Draw", chance: chance)) }
+            let home = q.contains(" \(plain(game.home.name)) "), away = q.contains(" \(plain(game.away.name)) ")
+            guard home != away, q.contains(" win ") else { return nil }
+            return home ? (0, Outcome(name: game.home.name, chance: chance)) : (2, Outcome(name: game.away.name, chance: chance))
+        }
+        guard parts.count == markets.count, Set(parts.map(\.0)).count == parts.count, parts.count > 1 else { return markets }
+        return [SportsMarketOdds(question: game.title, outcomes: parts.sorted { $0.0 < $1.0 }.map(\.1))]
+    }
+
     private static func plain(_ s: String) -> String {
         s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US"))
             .split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
@@ -41,6 +55,6 @@ struct SportsMarketOdds: Hashable, Identifiable, Sendable {
         var parts = URLComponents(string: "https://gamma-api.polymarket.com/public-search")!
         parts.queryItems = [.init(name: "q", value: "\(game.home.name) \(game.away.name)"), .init(name: "limit_per_type", value: "5"), .init(name: "events_status", value: "active"),
                             .init(name: "search_tags", value: "false"), .init(name: "search_profiles", value: "false")]
-        return parse(try SportsJSON(data: try await HTTP.data(parts.url!.absoluteString, ttl: 60, timeout: 8)), game: game)
+        return joined(parse(try SportsJSON(data: try await HTTP.data(parts.url!.absoluteString, ttl: 60, timeout: 8)), game: game), game: game)
     }
 }

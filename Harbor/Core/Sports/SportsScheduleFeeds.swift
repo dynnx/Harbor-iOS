@@ -252,7 +252,9 @@ enum SportsFightCalendars {
     }
 
     private static func game(_ id: String, _ league: String, title: String, venue: String, promoter: String, start: Date, timeSet: Bool) -> SportsGame {
-        SportsGame(id: id, league: league, state: .pre, detail: "", home: SportsSide(), away: SportsSide(), start: start,
+        // Promoters leave a night on the page after it is over, and never say who won.
+        let over = start < Calendar.current.startOfDay(for: Date()).addingTimeInterval(-43200)
+        return SportsGame(id: id, league: league, state: over ? .post : .pre, detail: over ? "Over" : "", home: SportsSide(), away: SportsSide(), start: start,
                    context: SportsEventContext(id: id, name: title, draw: promoter, venue: venue), timeSet: timeSet)
     }
 

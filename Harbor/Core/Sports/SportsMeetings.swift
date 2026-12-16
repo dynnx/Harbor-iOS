@@ -37,7 +37,7 @@ extension SportsESPNClient {
     func meetings(for game: SportsGame) async throws -> SportsMeetings {
         guard let league = game.leagueDef else { return SportsMeetings([], for: game) }
         let url = "\(Self.siteBase)/\(league.path)/teams/\(game.home.id)/schedule"
-        func read(_ query: String) async throws -> SportsJSON { try SportsJSON(data: try await HTTP.data(url + query, ttl: 900, timeout: 12)) }
+        @Sendable func read(_ query: String) async throws -> SportsJSON { try SportsJSON(data: try await HTTP.data(url + query, ttl: 900, timeout: 12)) }
         let current = try await read("")
         let year = current["requestedSeason"]["year"].looseInt ?? current["season"]["year"].looseInt ?? Calendar.current.component(.year, from: Date())
         async let last = try? read("?season=\(year - 1)")
