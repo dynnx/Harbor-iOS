@@ -57,6 +57,18 @@ final class DebridStore {
         }
     }
 
+    /// The key itself, for a linked device the person shares keys with.
+    func sharedKey(_ service: DebridService) -> String? { Self.storedKey(service) }
+
+    /// A key that already works on a linked device. It is checked afterwards, so being offline doesn't lose it.
+    func adopt(_ service: DebridService, key: String) {
+        guard Self.storedKey(service) != key else { return }
+        Keychain.set(key, for: Self.keychainName(service))
+        if !linked.contains(service) { linked = DebridService.allCases.filter { $0 == service || linked.contains($0) } }
+        persist()
+        Task { await refresh() }
+    }
+
     func unlink(_ service: DebridService) {
         Keychain.set(nil, for: Self.keychainName(service))
         accounts[service] = nil

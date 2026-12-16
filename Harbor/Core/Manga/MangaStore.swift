@@ -367,6 +367,14 @@ final class MangaStore {
         layouts[MangaTracking.shared.series(mangaId)] = mode
         space.defaults.set(layouts.mapValues(\.rawValue), forKey: "manga.layouts")
     }
+    /// Layouts by series, as linked devices have them; nil for the automatic one.
+    func adoptLayouts(_ changes: [String: MangaReaderMode?]) {
+        var next = layouts
+        for (series, mode) in changes { next[series] = mode }
+        guard next != layouts else { return }
+        layouts = next
+        space.defaults.set(layouts.mapValues(\.rawValue), forKey: "manga.layouts")
+    }
     func noteLayout(_ mode: MangaReaderMode, for mangaId: String) {
         seenLayouts[MangaTracking.shared.series(mangaId)] = mode
         space.defaults.set(seenLayouts.mapValues(\.rawValue), forKey: "manga.seenLayouts")

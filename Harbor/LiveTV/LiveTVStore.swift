@@ -350,6 +350,46 @@ final class LiveTVStore {
         if sourceChanged || guideChanged { Task { await self.refreshGuide(id, force: true) } }
     }
 
+    // MARK: Linked devices
+
+    /// Channels of one playlist, whichever are showing; nil until they have been loaded.
+    func loadedChannels(_ playlistID: String) -> [LiveChannel]? { channelsByPlaylist[playlistID] }
+
+    /// A playlist with everything needed to sign in to it.
+    func sharedDraft(_ id: String) -> LivePlaylistDraft? {
+        guard let playlist = playlist(id), playlist.kind != .m3uFile, let secret = secret(for: id) else { return nil }
+        var draft = LivePlaylistDraft()
+        draft.kind = playlist.kind
+        draft.name = playlist.name
+        draft.epgURL = playlist.epgURL ?? ""
+        if playlist.kind == .xtream {
+            draft.server = playlist.server ?? ""
+            draft.username = playlist.username ?? ""
+            draft.password = secret
+        } else {
+            draft.url = secret
+        }
+        return draft
+    }
+
+    /// Adds or changes a playlist that already works on a linked device. Its channels load in their own time, so a
+    /// provider that is down for a moment doesn't lose it.
+    func adopt(_ draft: LivePlaylistDraft, as held: String?) {
+        let id = held ?? UUID().uuidString.lowercased()
+        guard let made = try? Self.makePlaylist(id: id, from: draft, existing: held.flatMap(playlist), existingSecret: nil) else { return }
+        if let secret = made.1 {
+            LiveTVKeychain.set(secret, for: id)
+            secrets[id] = secret
+        }
+        if held == nil {
+            playlists.append(made.0)
+            savePlaylists()
+        } else {
+            replace(made.0)
+        }
+        Task { await refresh(id, forceGuide: true) }
+    }
+
     func removePlaylist(_ id: String) {
         playlists.removeAll { $0.id == id }
         savePlaylists()

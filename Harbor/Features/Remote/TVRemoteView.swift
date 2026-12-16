@@ -1,18 +1,49 @@
 import SwiftUI
 
-/// The TV remote: finds and pairs a TV, then controls what it plays.
+/// The TV remote: finds and pairs a TV or a Mac, then controls what it plays.
 struct TVRemoteView: View {
     private var store: TVRemoteStore { .shared }
 
     var body: some View {
         Group {
-            if store.target == nil { TVPairingView() } else { TVRemoteControls() }
+            if store.target == nil || store.isAdding { TVPairingView() } else { TVRemoteControls() }
         }
-        .navigationTitle(store.target?.name ?? "TV")
+        .navigationTitle(store.isAdding ? "Add a Device" : store.target?.name ?? "TV")
+        .toolbar { if store.target != nil { ToolbarItem(placement: .topBarTrailing) { TVSwitcher() } } }
+        .linkShareQuestion()
         .navigationBarTitleDisplayMode(.inline)
         .background(Color.canvas)
         .onAppear { store.beginSearching() }
-        .onDisappear { store.endSearching() }
+        .onDisappear {
+            store.endSearching()
+            store.isAdding = false
+        }
+    }
+}
+
+/// Which screen the remote controls, and ways to add or forget one.
+private struct TVSwitcher: View {
+    @State private var forgetting: TVRemoteTarget?
+    private var store: TVRemoteStore { .shared }
+
+    var body: some View {
+        if store.isAdding {
+            Button("Cancel") { store.cancelPairing(); store.isAdding = false }
+        } else {
+            Menu {
+                Picker("Control", selection: Binding(get: { store.target?.id ?? "" }, set: { Haptics.select(); store.select($0) })) {
+                    ForEach(store.targets) { Label($0.name, systemImage: $0.symbol).tag($0.id) }
+                }
+                Button { store.isAdding = true } label: { Label("Add a Device", systemImage: "plus") }
+                if let target = store.target {
+                    Button(role: .destructive) { forgetting = target } label: { Label("Forget \(target.name)", systemImage: "trash") }
+                }
+            } label: {
+                Image(systemName: (store.target?.symbol ?? "appletv") + ".fill")
+            }
+            .accessibilityLabel("Change device")
+            .forgetQuestion($forgetting)
+        }
     }
 }
 
@@ -39,8 +70,11 @@ private struct TVPairingView: View {
             ForEach(store.found) { tv in
                 Button { store.pair(with: tv) } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: tv.kind == "googletv" ? "tv.fill" : "appletv.fill").foregroundStyle(Color.accent).frame(width: 30)
-                        Text(tv.name).foregroundStyle(Color.ink)
+                        Image(systemName: TVRemoteTarget.symbol(tv.kind) + ".fill").foregroundStyle(Color.accent).frame(width: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tv.name).foregroundStyle(Color.ink)
+                            if store.targets.contains(where: { $0.id == tv.id }) { Text("Paired. Choose it to pair again.").font(.footnote).foregroundStyle(Color.inkMuted) }
+                        }
                         Spacer()
                         if store.pairing == .contacting(tv.id) { ProgressView() }
                     }
@@ -50,12 +84,12 @@ private struct TVPairingView: View {
             if store.found.isEmpty {
                 HStack(spacing: 12) {
                     ProgressView()
-                    Text("Looking for Harbor on your TV…").foregroundStyle(Color.inkMuted)
+                    Text("Looking for Harbor on your TV or Mac…").foregroundStyle(Color.inkMuted)
                 }
             }
             if let problem = store.errorMessage ?? store.searchProblem { StatusLine(kind: .failure, text: problem) }
         } footer: {
-            Text("Open Harbor on the TV and keep both on the same Wi-Fi. The TV shows a code to type here once.")
+            Text("Open Harbor on the TV or Mac and keep both on the same Wi-Fi. It shows a code to type here once.")
         }
         .listRowBackground(Color.surface)
     }
@@ -75,7 +109,7 @@ private struct TVPairingView: View {
                     if digits.count == 4 { store.submit(code: digits) }
                 }
                 .onChange(of: store.errorMessage) { _, message in if message != nil { code = ""; typing = true } }
-                .accessibilityLabel("Code shown on the TV")
+                .accessibilityLabel("Code shown on \(tv.name)")
             if case .checking = store.pairing {
                 HStack(spacing: 12) { ProgressView(); Text("Pairing…").foregroundStyle(Color.inkMuted) }
             }
@@ -195,7 +229,7 @@ private struct TVRemoteControls: View {
                 .multilineTextAlignment(.center)
             if let error = store.errorMessage ?? (store.connected ? store.state?.openError : nil) { StatusLine(kind: .failure, text: error) }
             if !store.connected {
-                Button("Use a Different TV") { store.forget() }
+                Button("Use a Different Device") { store.isAdding = true }
                     .font(.subheadline.weight(.semibold))
                     .padding(.top, 6)
             }
@@ -472,17 +506,14 @@ struct TVRemoteSettingsView: View {
     var body: some View {
         Form {
             Section {
-                if let target = store.target {
-                    LabeledContent(target.name, value: store.connected ? "Connected" : "Not reachable")
-                    Button("Forget This TV", role: .destructive) { store.forget() }
-                }
                 NavigationLink { TVRemoteView() } label: {
-                    Label(store.target == nil ? "Pair a TV" : "Open Remote", systemImage: "av.remote.fill")
+                    Label(store.target == nil ? "Pair a TV or Mac" : "Open Remote", systemImage: "av.remote.fill")
                 }
             } footer: {
-                Text("Controls Harbor on an Apple TV or Google TV on your Wi-Fi. Nothing leaves your home network.")
+                Text("Controls Harbor on an Apple TV, Google TV or Mac on your Wi-Fi. Nothing leaves your home network.")
             }
             .listRowBackground(Color.surface)
+            LinkedDevicesSection()
             if store.target != nil { TVMangaSettings() }
             Section {
                 Label("Apple TV on the Lock Screen", systemImage: "lock.iphone")
@@ -495,5 +526,6 @@ struct TVRemoteSettingsView: View {
         .harborList()
         .navigationTitle("TV remote")
         .navigationBarTitleDisplayMode(.inline)
+        .linkShareQuestion()
     }
 }

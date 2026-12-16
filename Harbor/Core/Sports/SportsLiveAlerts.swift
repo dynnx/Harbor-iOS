@@ -39,6 +39,13 @@ final class SportsLiveAlerts {
         save()
     }
 
+    /// Followed or let go on a linked device. Whether this phone may show alerts was asked here or not at all.
+    func adopt(_ login: String, _ on: Bool) {
+        guard followed.contains(login) != on else { return }
+        if on { followed.insert(login); seen.insert(login) } else { followed.remove(login); seen.remove(login) }
+        save()
+    }
+
     private func save() {
         d.set(Array(followed), forKey: "sports.liveAlerts")
         d.set(Array(seen), forKey: "sports.liveAlerts.seen")

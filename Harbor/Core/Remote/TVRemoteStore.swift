@@ -3,7 +3,8 @@ import Network
 import Observation
 import UIKit
 
-/// Finds Harbor on an Apple TV or Google TV on the same Wi-Fi, pairs with it, follows what it plays and controls it.
+/// Finds Harbor on an Apple TV, Google TV or Mac on the same Wi-Fi, pairs with it, follows what it plays and controls it.
+/// Several can be paired; one at a time is the one the remote and "Play on" use. `LinkCenter` keeps all of them in sync.
 ///
 /// Nothing touches the local network until the viewer opens the remote or has paired a TV: the first search makes
 /// iOS ask for local network access.
@@ -27,7 +28,13 @@ final class TVRemoteStore {
         case checking(Found)
     }
 
-    private(set) var target: TVRemoteTarget?
+    /// Every paired screen, in the order they were paired.
+    private(set) var targets: [TVRemoteTarget]
+    private var selectedID: String?
+    /// The screen the remote controls.
+    var target: TVRemoteTarget? { targets.first { $0.id == selectedID } }
+    /// A list of screens to pair is open in place of the remote.
+    var isAdding = false
     private(set) var state: TVRemoteState?
     private(set) var connected = false
     private(set) var found: [Found] = []
@@ -47,6 +54,7 @@ final class TVRemoteStore {
 
     @ObservationIgnored private var browser: NWBrowser?
     @ObservationIgnored private var viewers = 0
+    @ObservationIgnored private var seeking: Task<Void, Never>?
     @ObservationIgnored private var active = false
     @ObservationIgnored private var follow: Task<Void, Never>?
     @ObservationIgnored private var pendingPair: (found: Found, host: String, port: Int)?
@@ -54,7 +62,22 @@ final class TVRemoteStore {
     @ObservationIgnored private var pressing = false
 
     private init() {
-        target = TVRemoteVault.load()
+        targets = TVRemoteVault.loadAll()
+        selectedID = TVRemoteVault.load()?.id ?? targets.first?.id
+    }
+
+    /// Changes what is remembered about a paired screen.
+    func update(_ id: String, _ change: (inout TVRemoteTarget) -> Void) {
+        guard let index = targets.firstIndex(where: { $0.id == id }) else { return }
+        var next = targets[index]
+        change(&next)
+        guard next != targets[index] else { return }
+        targets[index] = next
+        save()
+    }
+    private func save() {
+        TVRemoteVault.saveAll(targets)
+        TVRemoteVault.save(target)
     }
 
     private var deviceId: String {
@@ -70,12 +93,12 @@ final class TVRemoteStore {
         active = true
         startFollowing()
         updateBrowser()
-        if connected { TVMangaLink.shared.sync() }
+        LinkCenter.shared.appDidBecomeActive()
     }
 
     func appDidEnterBackground() {
         active = false
-        TVMangaLink.shared.syncBeforeSleeping()
+        LinkCenter.shared.appDidEnterBackground()
         follow?.cancel()
         follow = nil
         updateBrowser()
@@ -87,9 +110,20 @@ final class TVRemoteStore {
     func beginSearching() { viewers += 1; updateBrowser() }
     func endSearching() { viewers = max(0, viewers - 1); updateBrowser() }
 
+    /// Looks for a short while after paired screens that didn't answer; their address may have changed.
+    func lookForMissing() {
+        guard active, seeking == nil else { return }
+        seeking = Task {
+            try? await Task.sleep(for: .seconds(12))
+            seeking = nil
+            updateBrowser()
+        }
+        updateBrowser()
+    }
+
     /// Searches while a TV list is on screen, and while a paired TV can't be reached (its address may have changed).
     private func updateBrowser() {
-        let wanted = active && (viewers > 0 || (target != nil && !connected))
+        let wanted = active && (viewers > 0 || seeking != nil || (target != nil && !connected))
         if wanted, browser == nil {
             startBrowser()
         } else if !wanted, let running = browser {
@@ -135,17 +169,19 @@ final class TVRemoteStore {
             return Found(id: id, name: name, endpoint: result.endpoint, kind: kind)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        // The paired TV may have a new address since last time.
-        if !connected, let target, let same = found.first(where: { $0.id == target.id }) {
+        // Paired screens may have a new address since last time.
+        for screen in targets where screen.id != target?.id || !connected {
+            guard let same = found.first(where: { $0.id == screen.id }) else { continue }
             Task {
-                guard let address = await Self.resolve(same.endpoint), var current = self.target, current.id == same.id,
+                guard let address = await Self.resolve(same.endpoint), let current = targets.first(where: { $0.id == same.id }),
                       current.host != address.host || current.port != address.port else { return }
-                current.host = address.host
-                current.port = address.port
-                current.name = same.name
-                self.target = current
-                TVRemoteVault.save(current)
-                self.startFollowing()
+                update(same.id) {
+                    $0.host = address.host
+                    $0.port = address.port
+                    $0.name = same.name
+                }
+                if same.id == target?.id { startFollowing() }
+                LinkCenter.shared.cameBack(same.id)
             }
         }
     }
@@ -207,13 +243,18 @@ final class TVRemoteStore {
         pairing = .checking(pending.found)
         Task {
             do {
-                let token = try await TVRemoteAPI(host: pending.host, port: pending.port)
-                    .finishPairing(deviceId: deviceId, code: code)
+                let paired = try await TVRemoteAPI(host: pending.host, port: pending.port)
+                    .finishPairing(deviceId: deviceId, code: code, key: LinkCenter.identityText)
                 guard pairing == .checking(pending.found) else { return }
-                let paired = TVRemoteTarget(id: pending.found.id, name: pending.found.name, host: pending.host,
-                                            port: pending.port, token: token, kind: pending.found.kind)
-                target = paired
-                TVRemoteVault.save(paired)
+                let key = LinkVaultBox.publicKey(paired.key) == nil ? nil : paired.key
+                let screen = TVRemoteTarget(id: pending.found.id, name: pending.found.name, host: pending.host, port: pending.port, token: paired.token,
+                                            kind: pending.found.kind, key: key, profile: ProfileSpace.current.id)
+                if let index = targets.firstIndex(where: { $0.id == screen.id }) { targets[index] = screen } else { targets.append(screen) }
+                LinkCenter.shared.paired(screen)
+                selectedID = screen.id
+                save()
+                isAdding = false
+                connected = false
                 pendingPair = nil
                 pairing = .idle
                 state = nil
@@ -232,21 +273,66 @@ final class TVRemoteStore {
         }
     }
 
+    #if DEBUG
+    /// Development aid: `-debugPair "<name>=<code>,<name>=<code>"` pairs with those screens, for tests with simulators.
+    func debugPair() {
+        let wanted = (UserDefaults.standard.string(forKey: "debugPair") ?? "").split(separator: ",").map { $0.split(separator: "=").map(String.init) }.filter { $0.count == 2 }
+        guard !wanted.isEmpty else { return }
+        Task {
+            beginSearching()
+            for pair in wanted where !targets.contains(where: { $0.name == pair[0] }) {
+                for _ in 0..<40 where !found.contains(where: { $0.name == pair[0] }) { try? await Task.sleep(for: .milliseconds(500)) }
+                guard let tv = found.first(where: { $0.name == pair[0] }) else { print("debugPair: no \(pair[0])"); continue }
+                self.pair(with: tv)
+                for _ in 0..<40 { if case .code = pairing { break }; try? await Task.sleep(for: .milliseconds(250)) }
+                submit(code: pair[1])
+                for _ in 0..<40 where !targets.contains(where: { $0.id == tv.id }) { try? await Task.sleep(for: .milliseconds(250)) }
+                print("debugPair: \(pair[0]) \(targets.contains { $0.id == tv.id })")
+                if UserDefaults.standard.object(forKey: "debugShare") != nil { LinkCenter.shared.answerShare(UserDefaults.standard.bool(forKey: "debugShare")) }
+            }
+            endSearching()
+        }
+    }
+    #endif
+
     func cancelPairing() {
         pendingPair = nil
         pairing = .idle
         errorMessage = nil
     }
 
-    func forget() {
+    /// Makes this the screen the remote controls.
+    func select(_ id: String) {
+        isAdding = false
+        guard id != selectedID, targets.contains(where: { $0.id == id }) else { return }
+        selectedID = id
+        save()
+        letGo()
+        startFollowing()
+        updateBrowser()
+    }
+
+    /// Unpairs a screen. The others stay, and the next one takes its place in the remote.
+    func forget(_ id: String) {
+        LinkCenter.shared.forgot(id)
+        targets.removeAll { $0.id == id }
+        if selectedID == id {
+            selectedID = targets.first?.id
+            letGo()
+        }
+        save()
+        startFollowing()
+        updateBrowser()
+    }
+
+    /// Drops everything that was known about what the last screen plays.
+    private func letGo() {
         follow?.cancel()
         follow = nil
-        target = nil
-        TVRemoteVault.save(nil)
         state = nil
         connected = false
         errorMessage = nil
-        updateBrowser()
+        presses = []
     }
 
     // MARK: Following the TV
@@ -274,8 +360,7 @@ final class TVRemoteStore {
                     self.connected = false
                     self.updateBrowser()
                     if error as? TVRemoteError == .notPaired {
-                        self.errorMessage = error.localizedDescription
-                        self.forgetRejected()
+                        self.forgetRejected(target, error.localizedDescription)
                         return
                     }
                     try? await Task.sleep(for: .seconds(min(Double(failures) * 2, 15)))
@@ -284,31 +369,29 @@ final class TVRemoteStore {
         }
     }
 
-    /// The TV no longer knows this phone: drop the token but keep the message on screen.
-    private func forgetRejected() {
-        let message = errorMessage
-        forget()
-        errorMessage = message
+    /// The screen no longer knows this phone: drop its token but keep the message on screen.
+    func forgetRejected(_ screen: TVRemoteTarget, _ message: String) {
+        guard targets.contains(where: { $0.id == screen.id && $0.token == screen.token }) else { return }
+        let wasSelected = selectedID == screen.id
+        forget(screen.id)
+        if wasSelected { errorMessage = message }
     }
 
     /// A command's answer can arrive after newer news from the long poll, which then stands.
-    private func takeAnswer(_ answer: TVRemoteState) {
+    private func takeAnswer(_ answer: TVRemoteState, from id: String) {
+        guard target?.id == id else { return }
         if connected, let state, answer.rev < state.rev { return }
         take(answer)
     }
 
     private func take(_ next: TVRemoteState) {
         state = next
-        if var current = target, current.kind != next.kind {
-            current.kind = next.kind
-            target = current
-            TVRemoteVault.save(current)
-        }
+        if let target, target.kind != next.kind { update(target.id) { $0.kind = next.kind } }
         if !connected {
             connected = true
             errorMessage = nil
             updateBrowser()
-            TVMangaLink.shared.sync()
+            if let target { LinkCenter.shared.cameBack(target.id) }
         }
     }
 
@@ -335,8 +418,9 @@ final class TVRemoteStore {
         }
         Task {
             do {
-                takeAnswer(try await TVRemoteAPI(target).command(command, value: value, id: id))
+                takeAnswer(try await TVRemoteAPI(target).command(command, value: value, id: id), from: target.id)
             } catch {
+                guard self.target?.id == target.id else { return }
                 errorMessage = error.localizedDescription
                 startFollowing()
             }
@@ -369,8 +453,9 @@ final class TVRemoteStore {
                 let next = presses.removeFirst()
                 guard let target else { presses = []; return }
                 do {
-                    takeAnswer(try await TVRemoteAPI(target).command(next.command, value: next.value, id: next.id, text: next.text))
+                    takeAnswer(try await TVRemoteAPI(target).command(next.command, value: next.value, id: next.id, text: next.text), from: target.id)
                 } catch {
+                    guard self.target?.id == target.id else { continue }
                     presses = []
                     errorMessage = error.localizedDescription
                     startFollowing()
