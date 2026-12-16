@@ -70,6 +70,7 @@
 		2C6EF29D89669124F8A8D4D3 /* StreamTrust.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5020F9B9A936453E1196229D /* StreamTrust.swift */; };
 		2C8DEAD330579722E9F9AF8F /* MangaRecommendedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77A8A80D734E22CA3F75EAA /* MangaRecommendedView.swift */; };
 		2EEB89886C0D28DEDB93D4DE /* TogetherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4DF830A837A30009CA3003 /* TogetherView.swift */; };
+		3011691286AECD4BB9846389 /* SportsRacingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C125CA4ED101C86CAB2CC7 /* SportsRacingView.swift */; };
 		302FACA865E59F47DB19CFC8 /* PlayerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F811AAA23A265AA500A98F /* PlayerScreen.swift */; };
 		30E6CCA5F44441461EE043CC /* ProfileSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BE3A58B830758AFEA3B5390 /* ProfileSpace.swift */; };
 		32D0309150568C3B0979ABCD /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0468889B21003CBF7F0ECCD /* OnboardingView.swift */; };
@@ -208,6 +209,7 @@
 		A6900986FF086E3B630919A9 /* SportsFightViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D2EF0417B230831FC8DF68 /* SportsFightViews.swift */; };
 		A8A7257B7E4F68A86E465979 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2F8D15968646CF79D3AA66FF /* MPVKit */; };
 		AA0BF72039566AAB90DAC369 /* StreamEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B1578122E9C415C7A75662E /* StreamEngine.swift */; };
+		AAB4F36A24C62268CBC78963 /* SportsRacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEF3187ACAFDAB1F326A44DC /* SportsRacing.swift */; };
 		AB1E4D6D75EF2F54D78EF640 /* BrowseCollectionsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 427A478F79BC8A934DC9CC69 /* BrowseCollectionsCatalog.swift */; };
 		ABFFE8D4342803C150A03411 /* LiveSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85873D9E8ADC81D088FFD087 /* LiveSuggestions.swift */; };
 		AEBB9BA73346096D2CAC7B70 /* StorageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FAA264150DF502FA5A93679 /* StorageStore.swift */; };
@@ -532,6 +534,7 @@
 		9F66D6F832316D66C430D1B9 /* HomeRails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRails.swift; sourceTree = "<group>"; };
 		9FAA264150DF502FA5A93679 /* StorageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageStore.swift; sourceTree = "<group>"; };
 		9FB732A7ABB4E3945B0FE658 /* SportsReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsReminders.swift; sourceTree = "<group>"; };
+		A0C125CA4ED101C86CAB2CC7 /* SportsRacingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsRacingView.swift; sourceTree = "<group>"; };
 		A0CC8531743CF52D9468E7F0 /* MPVKitLite */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MPVKitLite; path = Vendor/MPVKitLite; sourceTree = SOURCE_ROOT; };
 		A1A24B8FB5625E4BF69363D8 /* HarborApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarborApp.swift; sourceTree = "<group>"; };
 		A2A64D0898770C6BABA04765 /* TVRemoteShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVRemoteShared.swift; sourceTree = "<group>"; };
@@ -633,6 +636,7 @@
 		EB2B04C3DB7CE09CDAAC2B58 /* ParentalSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentalSettingsView.swift; sourceTree = "<group>"; };
 		ED03C0CB0F4BDE52EF80B0D9 /* AddonStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddonStore.swift; sourceTree = "<group>"; };
 		ED6939AD0977BC7D7E08249A /* LiveTopNetworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTopNetworks.swift; sourceTree = "<group>"; };
+		EEF3187ACAFDAB1F326A44DC /* SportsRacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsRacing.swift; sourceTree = "<group>"; };
 		EFF51D4997CDAAD60AE1BBC8 /* ProfileViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileViews.swift; sourceTree = "<group>"; };
 		F22A9D94D76320979F207698 /* MultiviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiviewView.swift; sourceTree = "<group>"; };
 		F2781A3E29CA1C36C5DF883F /* LiveOnDemandView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveOnDemandView.swift; sourceTree = "<group>"; };
@@ -881,6 +885,7 @@
 				1B12061E494A3E4D6479300E /* SportsNetworks.swift */,
 				5CCC8ED4A5C9A7C0EE81C58E /* SportsPlatform.swift */,
 				DCB12B54D391621E15C73C89 /* SportsProfiles.swift */,
+				EEF3187ACAFDAB1F326A44DC /* SportsRacing.swift */,
 				0A974A74C17660C602A69D1B /* SportsScheduleFeeds.swift */,
 				3F7ABEE2D7947A0AFAD615E3 /* SportsSkating.swift */,
 				B7EECB191D4C22CAE2377CB0 /* SportsSkatingResults.swift */,
@@ -964,6 +969,7 @@
 				AEEE128D188FA15F241D1F11 /* SportsManageView.swift */,
 				CDB88B6BFFFAA7EBCA1120CF /* SportsMatchTabs.swift */,
 				5260FD2AB4A5C17FA2BAA203 /* SportsMatchView.swift */,
+				A0C125CA4ED101C86CAB2CC7 /* SportsRacingView.swift */,
 				E08D3A77E70FB08674FEA7D4 /* SportsReminderMenu.swift */,
 				9FB732A7ABB4E3945B0FE658 /* SportsReminders.swift */,
 				C5543A37C84E0910ECB206CA /* SportsScheduleView.swift */,
@@ -1727,6 +1733,8 @@
 				6AF6E1BABF86C5B1ED7F2BF5 /* SportsNetworks.swift in Sources */,
 				F1477BAEDFC21C4DC92E101B /* SportsPlatform.swift in Sources */,
 				B05921948C64E372369B8CFD /* SportsProfiles.swift in Sources */,
+				AAB4F36A24C62268CBC78963 /* SportsRacing.swift in Sources */,
+				3011691286AECD4BB9846389 /* SportsRacingView.swift in Sources */,
 				4CC000D08071BB243D8615D0 /* SportsReminderMenu.swift in Sources */,
 				C24AC1B02B8F536C753447F4 /* SportsReminders.swift in Sources */,
 				186948B51A96D16F4CAE7933 /* SportsScheduleFeeds.swift in Sources */,

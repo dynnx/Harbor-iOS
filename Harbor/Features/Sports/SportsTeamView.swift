@@ -279,10 +279,11 @@ struct SportsPlayerView: View {
 /// A league: its table, coming games and news.
 struct SportsLeagueView: View {
     let leagueKey: String
-    enum Tab: String, CaseIterable, Identifiable { case games = "Games", table = "Table", teams = "Teams", news = "News"; var id: String { rawValue } }
+    enum Tab: String, CaseIterable, Identifiable { case games = "Games", season = "Season", table = "Table", teams = "Teams", news = "News"; var id: String { rawValue } }
     @State private var tab = Tab.games
     @State private var games: [SportsGame]?
     @State private var table: SportsStandingsTable?
+    @State private var season: SportsRacingSeason?
     @State private var teams: [SportsTeam] = []
     @State private var news: [SportsArticle] = []
     @State private var favorites = SportsFavoritesStore.shared
@@ -294,7 +295,7 @@ struct SportsLeagueView: View {
             LazyVStack(alignment: .leading, spacing: 16) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(Tab.allCases.filter { $0 == .games || ($0 == .table && table != nil) || ($0 == .teams && !teams.isEmpty) || ($0 == .news && !news.isEmpty) }) { t in
+                        ForEach(Tab.allCases.filter { $0 == .games || ($0 == .season && season?.races.isEmpty == false) || ($0 == .table && table != nil) || ($0 == .teams && !teams.isEmpty) || ($0 == .news && !news.isEmpty) }) { t in
                             Chip(title: t.rawValue, isSelected: tab == t) { tab = t }
                         }
                     }
@@ -302,6 +303,7 @@ struct SportsLeagueView: View {
                 }
                 switch tab {
                 case .games: gameList
+                case .season: if let season { SportsRacingSeasonView(leagueTag: league?.tag ?? "", season: season) }
                 case .table: if let table { SportsTableView(table: table, marked: Set(favorites.teams.filter { $0.leagueKey == leagueKey }.map(\.id))) }
                 case .teams:
                     VStack(spacing: 0) { ForEach(teams) { SportsTeamRow(team: $0) } }.harborCard().padding(.horizontal, Spacing.page)
@@ -322,6 +324,7 @@ struct SportsLeagueView: View {
             async let t = try? client.standings(leagueTag: league.tag)
             async let n = try? client.news(league: league)
             async let list = try? client.teams(in: league)
+            async let racing = SportsRacing.has(league.tag) ? SportsRacing.season(league.tag) : nil
             let now = Date()
             var found: [SportsGame] = []
             let calendar = SportsLeagueCatalog.calendarGroups.contains(league.group)
@@ -330,7 +333,9 @@ struct SportsLeagueView: View {
             for stamp in stamps { found += (try? await client.scoreboard(league, dates: stamp)) ?? [] }
             var seen = Set<String>()
             games = found.filter { seen.insert($0.uid).inserted }
-            table = await t ?? nil
+            season = await racing
+            let plain = await t ?? nil
+            table = season?.table ?? plain
             news = await n ?? []
             teams = await list ?? []
         }
