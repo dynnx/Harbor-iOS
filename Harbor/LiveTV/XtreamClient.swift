@@ -16,8 +16,9 @@ enum LiveTVNet {
         return URLSession(configuration: c)
     }()
 
-    private static func request(_ url: URL, userAgent: String, accept: String) -> URLRequest {
+    private static func request(_ url: URL, userAgent: String, referrer: String?, accept: String) -> URLRequest {
         var req = URLRequest(url: url)
+        if let referrer { req.setValue(referrer, forHTTPHeaderField: "Referer") }
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue(accept, forHTTPHeaderField: "Accept")
         return req
@@ -29,9 +30,9 @@ enum LiveTVNet {
         }
     }
 
-    static func data(_ url: URL, userAgent: String = playerUserAgent, accept: String = "*/*",
+    static func data(_ url: URL, userAgent: String = playerUserAgent, referrer: String? = nil, accept: String = "*/*",
                      timeout: TimeInterval? = nil) async throws -> Data {
-        var req = request(url, userAgent: userAgent, accept: accept)
+        var req = request(url, userAgent: userAgent, referrer: referrer, accept: accept)
         if let timeout { req.timeoutInterval = timeout }
         do {
             let (data, response) = try await session.data(for: req)
@@ -43,9 +44,9 @@ enum LiveTVNet {
     }
 
     /// Downloads to a temporary file the caller owns (and must delete).
-    static func download(_ url: URL, userAgent: String = playerUserAgent, accept: String = "*/*") async throws -> URL {
+    static func download(_ url: URL, userAgent: String = playerUserAgent, referrer: String? = nil, accept: String = "*/*") async throws -> URL {
         do {
-            let (temp, response) = try await session.download(for: request(url, userAgent: userAgent, accept: accept))
+            let (temp, response) = try await session.download(for: request(url, userAgent: userAgent, referrer: referrer, accept: accept))
             let owned = FileManager.default.temporaryDirectory.appendingPathComponent("livetv-" + UUID().uuidString)
             try FileManager.default.moveItem(at: temp, to: owned)
             do { try check(response) } catch {
@@ -64,12 +65,18 @@ struct XtreamCredentials: Sendable, Hashable {
     var base: String
     var username: String
     var password: String
+    /// The source's own User-Agent and Referer, when it has them.
+    var userAgent: String?
+    var referrer: String?
 }
 
 struct XtreamAccount: Sendable {
     var streamBase: String
     /// "m3u8" when the panel allows it, otherwise "ts".
     var container: String
+    /// Lower-cased; empty when the panel doesn't say.
+    var allowedFormats: [String] = []
+    var info = LiveAccountInfo()
 }
 
 /// Xtream Codes `player_api.php` client, ported from Harbor desktop's `xtream.ts`.
@@ -117,18 +124,32 @@ enum XtreamClient {
 
     /// `…/live/user/pass/1234.m3u8`
     static func streamURL(base: String, username: String, password: String, streamID: Int, container: String) -> URL? {
+        URL(string: "\(base)/live/\(pathPart(username))/\(pathPart(password))/\(streamID).\(container)")
+    }
+
+    /// Films live under `/movie/`, episodes under `/series/`.
+    static func titleURL(_ creds: XtreamCredentials, episode: Bool, id: String, container: String?) -> URL? {
+        let ext = container.flatMap { $0.isEmpty ? nil : ".\($0)" } ?? ""
+        return URL(string: "\(creds.base)/\(episode ? "series" : "movie")/\(pathPart(creds.username))/\(pathPart(creds.password))/\(pathPart(id))\(ext)")
+    }
+
+    /// Replays an archived programme.
+    static func timeshiftURL(base: String, username: String, password: String, streamID: String, start: Date, minutes: Int) -> String {
+        "\(base)/timeshift/\(pathPart(username))/\(pathPart(password))/\(minutes)/\(LiveCatchup.stamp(start))/\(streamID).ts"
+    }
+
+    private static func pathPart(_ value: String) -> String {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
-        let u = username.addingPercentEncoding(withAllowedCharacters: allowed) ?? username
-        let p = password.addingPercentEncoding(withAllowedCharacters: allowed) ?? password
-        return URL(string: "\(base)/live/\(u)/\(p)/\(streamID).\(container)")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 
     // MARK: Requests
 
-    private static func fetchJSON(_ url: URL?) async throws -> Any {
+    private static func fetchJSON(_ url: URL?, _ creds: XtreamCredentials) async throws -> Any {
         guard let url else { throw LiveTVError.invalidURL }
-        let data = try await LiveTVNet.data(url, userAgent: LiveTVNet.xtreamUserAgent, accept: "application/json, */*")
+        let data = try await LiveTVNet.data(url, userAgent: creds.userAgent ?? LiveTVNet.xtreamUserAgent, referrer: creds.referrer,
+                                            accept: "application/json, */*")
         return try parseJSON(data)
     }
 
@@ -143,7 +164,7 @@ enum XtreamClient {
 
     /// Signs in and works out where streams are served from and in which container.
     static func login(_ creds: XtreamCredentials) async throws -> XtreamAccount {
-        try account(from: try await fetchJSON(apiURL(creds)), creds: creds)
+        try account(from: try await fetchJSON(apiURL(creds), creds), creds: creds)
     }
 
     static func account(from json: Any, creds: XtreamCredentials) throws -> XtreamAccount {
@@ -166,12 +187,15 @@ enum XtreamClient {
             let port = (string(server["https_port"]) ?? string(server["port"]) ?? "").trimmingCharacters(in: .whitespaces)
             streamBase = port.isEmpty || port == "0" ? "https://\(host)" : "https://\(host):\(port)"
         }
-        return XtreamAccount(streamBase: streamBase, container: container)
+        let details = LiveAccountInfo(
+            status: string(info["status"]), expires: int(info["exp_date"]).flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil },
+            isTrial: int(info["is_trial"]) == 1, maxConnections: int(info["max_connections"]), activeConnections: int(info["active_cons"]))
+        return XtreamAccount(streamBase: streamBase, container: container, allowedFormats: formats, info: details)
     }
 
     static func liveChannels(_ creds: XtreamCredentials, playlistID: String) async throws -> [LiveChannel] {
-        async let categories = fetchJSON(apiURL(creds, action: "get_live_categories"))
-        async let streams = fetchJSON(apiURL(creds, action: "get_live_streams"))
+        async let categories = fetchJSON(apiURL(creds, action: "get_live_categories"), creds)
+        async let streams = fetchJSON(apiURL(creds, action: "get_live_streams"), creds)
         // Some panels answer `false` or an object for categories; that is not fatal.
         let cats = (try? await categories) ?? []
         return channels(categories: cats, streams: try await streams, playlistID: playlistID)
@@ -213,9 +237,31 @@ enum XtreamClient {
     /// The next few programmes for one stream. Used when the provider has no XMLTV guide.
     static func shortEPG(_ creds: XtreamCredentials, streamID: Int) async -> [EPGProgramme] {
         guard let url = apiURL(creds, action: "get_short_epg", extra: ["stream_id": String(streamID), "limit": "8"]),
-              let data = try? await LiveTVNet.data(url, userAgent: LiveTVNet.xtreamUserAgent, accept: "application/json, */*", timeout: 15)
+              let data = try? await LiveTVNet.data(url, userAgent: creds.userAgent ?? LiveTVNet.xtreamUserAgent, referrer: creds.referrer,
+                                                   accept: "application/json, */*", timeout: 15)
         else { return [] }
         return shortEPG(from: data)
+    }
+
+    /// Everything the panel knows about one stream, past days included. Asked for only when a channel with catch-up is opened.
+    static func fullEPG(_ creds: XtreamCredentials, streamID: Int) async -> [EPGProgramme] {
+        guard let url = apiURL(creds, action: "get_simple_data_table", extra: ["stream_id": String(streamID)]),
+              let data = try? await LiveTVNet.data(url, userAgent: creds.userAgent ?? LiveTVNet.xtreamUserAgent, referrer: creds.referrer,
+                                                   accept: "application/json, */*", timeout: 25)
+        else { return [] }
+        return shortEPG(from: data)
+    }
+
+    // MARK: Films and series
+
+    /// `get_vod_streams`, `get_series` and the two category lists.
+    static func rows(_ creds: XtreamCredentials, _ action: String) async throws -> [[String: Any]] {
+        (try await fetchJSON(apiURL(creds, action: action), creds) as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
+    }
+
+    /// `get_vod_info` and `get_series_info`.
+    static func record(_ creds: XtreamCredentials, _ action: String, _ key: String, _ id: String) async throws -> [String: Any] {
+        (try await fetchJSON(apiURL(creds, action: action, extra: [key: id]), creds) as? [String: Any]) ?? [:]
     }
 
     static func shortEPG(from data: Data) -> [EPGProgramme] {
@@ -234,7 +280,7 @@ enum XtreamClient {
 
     // MARK: Lenient values
 
-    private static func string(_ any: Any?) -> String? {
+    static func string(_ any: Any?) -> String? {
         switch any {
         case let s as String: return s
         case let n as NSNumber: return n.stringValue
@@ -242,7 +288,7 @@ enum XtreamClient {
         }
     }
 
-    private static func int(_ any: Any?) -> Int? {
+    static func int(_ any: Any?) -> Int? {
         switch any {
         case let n as NSNumber: return n.intValue
         case let s as String:
@@ -250,6 +296,20 @@ enum XtreamClient {
             return Int(t) ?? Double(t).map { Int($0) }
         default: return nil
         }
+    }
+
+    static func double(_ any: Any?) -> Double? {
+        switch any {
+        case let n as NSNumber: return n.doubleValue
+        case let s as String: return Double(s.trimmingCharacters(in: .whitespaces))
+        default: return nil
+        }
+    }
+
+    /// First usable string of a field that may be a string or a list of them (`backdrop_path`).
+    static func firstString(_ any: Any?) -> String? {
+        if let list = any as? [Any] { return list.lazy.compactMap { string($0)?.trimmingCharacters(in: .whitespaces).xtreamNonEmpty }.first }
+        return string(any)?.trimmingCharacters(in: .whitespaces).xtreamNonEmpty
     }
 
     /// Panels base64-encode guide titles (and sometimes names). Plain text passes through untouched.

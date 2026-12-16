@@ -22,6 +22,16 @@ struct LiveChannel: Identifiable, Hashable, Sendable, Codable {
     /// Catch-up template or type (`catchup-source`, a templated `catchup`, or "xtream").
     var catchup: String?
     var catchupDays: Int?
+    /// How the provider replays past programmes when `catchup` isn't an address: "shift", "append", "flussonic", "xc"…
+    var catchupMode: String?
+    /// `tvg-shift`: hours this channel's guide is off by.
+    var guideShift: Double?
+    /// `tvg-type`: "movie" or "series" for entries that are not live.
+    var type: String?
+    /// `tvg-country`.
+    var country: String?
+    /// Seconds, for films and episodes in an M3U playlist.
+    var duration: Int?
     /// Lower-cased, diacritic-free name for search. Derived, never stored.
     var searchKey: String
 
@@ -30,7 +40,8 @@ struct LiveChannel: Identifiable, Hashable, Sendable, Codable {
     init(id: String, playlistID: String, name: String, tvgID: String? = nil, logo: String? = nil,
          group: String? = nil, url: String, number: Int? = nil, streamID: Int? = nil,
          userAgent: String? = nil, referrer: String? = nil, cookie: String? = nil,
-         catchup: String? = nil, catchupDays: Int? = nil) {
+         catchup: String? = nil, catchupDays: Int? = nil, catchupMode: String? = nil, guideShift: Double? = nil,
+         type: String? = nil, country: String? = nil, duration: Int? = nil) {
         self.id = id
         self.playlistID = playlistID
         self.name = name
@@ -45,12 +56,18 @@ struct LiveChannel: Identifiable, Hashable, Sendable, Codable {
         self.cookie = cookie
         self.catchup = catchup
         self.catchupDays = catchupDays
+        self.catchupMode = catchupMode
+        self.guideShift = guideShift
+        self.type = type
+        self.country = country
+        self.duration = duration
         self.searchKey = LiveTVText.fold(name)
     }
 
     enum CodingKeys: String, CodingKey {
         case id = "i", name = "n", tvgID = "t", logo = "l", group = "g", url = "u", number = "c"
         case streamID = "s", userAgent = "a", referrer = "r", cookie = "k", catchup = "x", catchupDays = "d"
+        case catchupMode = "m", guideShift = "h", type = "y", country = "o", duration = "z"
     }
 
     init(from decoder: Decoder) throws {
@@ -69,6 +86,11 @@ struct LiveChannel: Identifiable, Hashable, Sendable, Codable {
         cookie = try c.decodeIfPresent(String.self, forKey: .cookie)
         catchup = try c.decodeIfPresent(String.self, forKey: .catchup)
         catchupDays = try c.decodeIfPresent(Int.self, forKey: .catchupDays)
+        catchupMode = try c.decodeIfPresent(String.self, forKey: .catchupMode)
+        guideShift = try c.decodeIfPresent(Double.self, forKey: .guideShift)
+        type = try c.decodeIfPresent(String.self, forKey: .type)
+        country = try c.decodeIfPresent(String.self, forKey: .country)
+        duration = try c.decodeIfPresent(Int.self, forKey: .duration)
         searchKey = LiveTVText.fold(name)
     }
 
@@ -87,6 +109,11 @@ struct LiveChannel: Identifiable, Hashable, Sendable, Codable {
         try c.encodeIfPresent(cookie, forKey: .cookie)
         try c.encodeIfPresent(catchup, forKey: .catchup)
         try c.encodeIfPresent(catchupDays, forKey: .catchupDays)
+        try c.encodeIfPresent(catchupMode, forKey: .catchupMode)
+        try c.encodeIfPresent(guideShift, forKey: .guideShift)
+        try c.encodeIfPresent(type, forKey: .type)
+        try c.encodeIfPresent(country, forKey: .country)
+        try c.encodeIfPresent(duration, forKey: .duration)
     }
 
     /// Request headers the stream needs (`#EXTVLCOPT` and `|User-Agent=` options).
@@ -106,12 +133,15 @@ struct LiveChannel: Identifiable, Hashable, Sendable, Codable {
 
 enum LivePlaylistKind: String, Codable, Sendable, CaseIterable, Identifiable {
     case m3uURL, m3uFile, xtream
+    /// A guide address without channels of its own. It fills in channels the other sources have no guide for.
+    case guide
     var id: String { rawValue }
     var title: String {
         switch self {
         case .m3uURL: "M3U link"
         case .xtream: "Xtream Codes"
         case .m3uFile: "File"
+        case .guide: "Guide only"
         }
     }
     var symbol: String {
@@ -119,6 +149,7 @@ enum LivePlaylistKind: String, Codable, Sendable, CaseIterable, Identifiable {
         case .m3uURL: "link"
         case .xtream: "server.rack"
         case .m3uFile: "doc.text"
+        case .guide: "calendar"
         }
     }
 }
@@ -147,6 +178,51 @@ struct LivePlaylist: Identifiable, Hashable, Sendable, Codable {
     var fetchedAt: Date?
     var epgFetchedAt: Date?
     var epgProgrammeCount: Int = 0
+
+    // Newer fields. Optional, so playlists saved before them still load.
+
+    /// Switched off: kept with everything that belongs to it, but not shown or refreshed.
+    var isOff: Bool?
+    /// Sent instead of Harbor's own when loading and playing this source. A channel's own value wins.
+    var userAgent: String?
+    var referrer: String?
+    /// The stream format the user asked for. Nil follows the provider.
+    var format: LiveStreamFormat?
+    /// Formats the provider allows, when it says.
+    var allowedFormats: [String]?
+    /// Hours to move this source's guide by.
+    var guideOffset: Double?
+    var account: LiveAccountInfo?
+    /// Films and episodes found among the channels of an M3U playlist.
+    var titleCount: Int?
+
+    var isOn: Bool { isOff != true }
+    var hasChannels: Bool { kind != .guide }
+    /// Xtream: the container to ask for.
+    var streamContainer: String {
+        if let format, allowedFormats?.isEmpty != false || allowedFormats?.contains(format.rawValue) == true { return format.rawValue }
+        return container ?? LiveStreamFormat.hls.rawValue
+    }
+}
+
+enum LiveStreamFormat: String, Codable, Sendable, CaseIterable, Identifiable {
+    case hls = "m3u8", ts
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .hls: "HLS (m3u8)"
+        case .ts: "MPEG-TS (ts)"
+        }
+    }
+}
+
+/// What an Xtream provider says about the account.
+struct LiveAccountInfo: Hashable, Sendable, Codable {
+    var status: String?
+    var expires: Date?
+    var isTrial: Bool?
+    var maxConnections: Int?
+    var activeConnections: Int?
 }
 
 /// What the user typed into the add / edit form.
@@ -160,6 +236,11 @@ struct LivePlaylistDraft: Sendable {
     var fileName: String?
     var fileData: Data?
     var epgURL: String = ""
+    var userAgent: String = ""
+    var referrer: String = ""
+    var format: LiveStreamFormat?
+    var guideOffset: Double = 0
+    var isOn = true
 }
 
 struct LiveGroup: Identifiable, Hashable, Sendable {
@@ -169,7 +250,7 @@ struct LiveGroup: Identifiable, Hashable, Sendable {
 }
 
 enum LiveFilter: Hashable, Sendable {
-    case all, favourites, recents
+    case all, favourites, recents, mostWatched, networks
     case group(String)
 
     var title: String {
@@ -177,6 +258,8 @@ enum LiveFilter: Hashable, Sendable {
         case .all: "All"
         case .favourites: "Favorites"
         case .recents: "Recent"
+        case .mostWatched: "Most watched"
+        case .networks: "Top networks"
         case .group(let name): name
         }
     }
@@ -214,11 +297,14 @@ final class EPGIndex: Sendable, Codable {
     /// `LiveTVText.nameKey` / `looseKey` of every display name → XMLTV channel id.
     let nameIndex: [String: String]
     let fetchedAt: Date
+    /// Every channel the guide lists with its name, also those no channel of ours uses. Nil in guides saved by older versions.
+    let channelNames: [String: String]?
 
-    init(byChannel: [String: [EPGProgramme]], nameIndex: [String: String], fetchedAt: Date) {
+    init(byChannel: [String: [EPGProgramme]], nameIndex: [String: String], fetchedAt: Date, channelNames: [String: String]? = nil) {
         self.byChannel = byChannel
         self.nameIndex = nameIndex
         self.fetchedAt = fetchedAt
+        self.channelNames = channelNames
     }
 
     var programmeCount: Int { byChannel.reduce(0) { $0 + $1.value.count } }
@@ -256,7 +342,9 @@ final class EPGIndex: Sendable, Codable {
                 if k.count >= 3, names[k] == nil { names[k] = id }
             }
         }
-        return EPGIndex(byChannel: by, nameIndex: names, fetchedAt: fetchedAt)
+        var channelNames = displayNames.compactMapValues(\.first)
+        for id in by.keys where channelNames[id] == nil { channelNames[id] = id }
+        return EPGIndex(byChannel: by, nameIndex: names, fetchedAt: fetchedAt, channelNames: channelNames)
     }
 
     /// Merged guide sources often list a programme twice or with slightly different times.
@@ -352,7 +440,7 @@ enum LiveTVError: LocalizedError, Hashable, Sendable {
         case .xtreamNotServer: "Enter the server address your provider gave you, including the port, for example http://example.com:8080."
         case .fileUnreadable: "Pick an .m3u or .m3u8 text file."
         case .missingCredentials: "Edit the playlist and enter them again."
-        case .guideUnavailable: "Add a guide (XMLTV) address in the playlist settings."
+        case .guideUnavailable: "Check the guide (XMLTV) address in the playlist settings."
         case .other: "Try again."
         }
     }
