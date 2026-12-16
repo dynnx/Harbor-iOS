@@ -261,7 +261,7 @@ final class LiveVodStore {
     enum State: Equatable { case idle, loading, ready, failed(String) }
 
     private static let maxAge: TimeInterval = 6 * 3600
-    private static func file(_ id: String) -> String { "livetv-vod-\(id).json" }
+    private nonisolated static func file(_ id: String) -> String { "livetv-vod-\(id).json" }
 
     private(set) var libraries: [String: LiveVodLibrary] = [:]
     private(set) var states: [String: State] = [:]

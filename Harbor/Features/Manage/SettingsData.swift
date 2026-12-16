@@ -260,6 +260,28 @@ struct SettingsSnapshot: Codable {
     var subtitleBackground, hardwareDecoding, hdrPassthrough, gestureControls: Bool?
     var defaultSpeed: Double?
     var backgroundAudio: Bool?
+    var autoSkipRecap: Bool?
+    var autoSkipCredits: Bool?
+    var seekBackStep: Int?
+    var subtitleAssOverride: String?
+    var preferSDH: Bool?
+    var hideSDH: Bool?
+    var stereoDownmix: Bool?
+    var toneMapping: String?
+    var bandwidthMbps: Double?
+    var streamFilters: [StreamCustomFilter]?
+    var activeStreamFilter: String?
+    var resumePlayback: Bool?
+    var nextEpisodeCountdown: Int?
+    var keepSameSource: Bool?
+    var tryNextSourceOnFail: Bool?
+    var holdSpeed: Double?
+    var startInLandscape: Bool?
+    var autoNextOnStall: Bool?
+    var stallSeconds: Int?
+    var subtitleOutline: Double?
+    var subtitlesOffByDefault: Bool?
+    var secondSubtitleLanguage: String?
 
     @MainActor
     init(_ s: AppSettings) {
@@ -273,6 +295,28 @@ struct SettingsSnapshot: Codable {
         subtitleScale = s.subtitleScale; subtitleBackground = s.subtitleBackground
         hardwareDecoding = s.hardwareDecoding; hdrPassthrough = s.hdrPassthrough; gestureControls = s.gestureControls
         defaultSpeed = s.defaultSpeed; backgroundAudio = s.backgroundAudio
+        autoSkipRecap = s.autoSkipRecap
+        autoSkipCredits = s.autoSkipCredits
+        seekBackStep = s.seekBackStep
+        subtitleAssOverride = s.subtitleAssOverride
+        preferSDH = s.preferSDH
+        hideSDH = s.hideSDH
+        stereoDownmix = s.stereoDownmix
+        toneMapping = s.toneMapping
+        bandwidthMbps = s.bandwidthMbps
+        streamFilters = s.streamFilters
+        activeStreamFilter = s.activeStreamFilter
+        resumePlayback = s.resumePlayback
+        nextEpisodeCountdown = s.nextEpisodeCountdown
+        keepSameSource = s.keepSameSource
+        tryNextSourceOnFail = s.tryNextSourceOnFail
+        holdSpeed = s.holdSpeed
+        startInLandscape = s.startInLandscape
+        autoNextOnStall = s.autoNextOnStall
+        stallSeconds = s.stallSeconds
+        subtitleOutline = s.subtitleOutline
+        subtitlesOffByDefault = s.subtitlesOffByDefault
+        secondSubtitleLanguage = s.secondSubtitleLanguage
     }
 
     @MainActor
@@ -304,6 +348,28 @@ struct SettingsSnapshot: Codable {
         if let gestureControls { s.gestureControls = gestureControls }
         if let defaultSpeed { s.defaultSpeed = min(max(defaultSpeed, 0.25), 4) }
         if let backgroundAudio { s.backgroundAudio = backgroundAudio }
+        if let autoSkipRecap { s.autoSkipRecap = autoSkipRecap }
+        if let autoSkipCredits { s.autoSkipCredits = autoSkipCredits }
+        if let seekBackStep { s.seekBackStep = seekBackStep }
+        if let subtitleAssOverride { s.subtitleAssOverride = subtitleAssOverride }
+        if let preferSDH { s.preferSDH = preferSDH }
+        if let hideSDH { s.hideSDH = hideSDH }
+        if let stereoDownmix { s.stereoDownmix = stereoDownmix }
+        if let toneMapping { s.toneMapping = toneMapping }
+        if let bandwidthMbps { s.bandwidthMbps = bandwidthMbps }
+        if let streamFilters { s.streamFilters = streamFilters }
+        if let activeStreamFilter { s.activeStreamFilter = activeStreamFilter }
+        if let resumePlayback { s.resumePlayback = resumePlayback }
+        if let nextEpisodeCountdown { s.nextEpisodeCountdown = nextEpisodeCountdown }
+        if let keepSameSource { s.keepSameSource = keepSameSource }
+        if let tryNextSourceOnFail { s.tryNextSourceOnFail = tryNextSourceOnFail }
+        if let holdSpeed { s.holdSpeed = min(max(holdSpeed, 1), 4) }
+        if let startInLandscape { s.startInLandscape = startInLandscape }
+        if let autoNextOnStall { s.autoNextOnStall = autoNextOnStall }
+        if let stallSeconds { s.stallSeconds = stallSeconds }
+        if let subtitleOutline { s.subtitleOutline = subtitleOutline }
+        if let subtitlesOffByDefault { s.subtitlesOffByDefault = subtitlesOffByDefault }
+        if let secondSubtitleLanguage { s.secondSubtitleLanguage = secondSubtitleLanguage }
     }
 }
 

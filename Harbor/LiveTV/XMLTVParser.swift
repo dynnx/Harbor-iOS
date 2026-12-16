@@ -30,11 +30,11 @@ struct XMLTVChannelFilter: Sendable {
 
     /// `matched` maps channel ids to the guide channel picked for them by hand.
     init(channels: [LiveChannel], matched: [String: String] = [:]) {
-        var ids = Set<String>(), keys = Set<String>()
+        var ids = Set<String>(), keys = Set<String>(), kept: [String: Int] = [:]
         for ch in channels {
             let behind = LiveCatchup.isAvailable(for: ch)
                 ? ch.catchupDays.map { min($0 * 86_400, Self.maxArchive) } ?? Self.defaultArchive : 0
-            func note(_ key: String) { if behind > 0 { archive[key] = max(archive[key] ?? 0, behind) } }
+            func note(_ key: String) { if behind > 0 { kept[key] = max(kept[key] ?? 0, behind) } }
             if let id = matched[ch.id] { ids.insert(id); note(id) }
             if let id = ch.tvgID, !id.isEmpty { ids.insert(id); note(id) }
             let strict = LiveTVText.nameKey(ch.name)
@@ -44,6 +44,7 @@ struct XMLTVChannelFilter: Sendable {
         }
         self.ids = ids
         self.nameKeys = keys
+        self.archive = kept
     }
 }
 
