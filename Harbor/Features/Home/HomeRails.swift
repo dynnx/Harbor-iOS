@@ -75,6 +75,8 @@ final class HomeRailsStore {
         var plain: [String] = []
     }
     var layout: Layout { didSet { if let data = try? JSONEncoder().encode(layout) { d.set(data, forKey: "homeRails.layout") } } }
+    /// MyAnimeList genre ids the anime picks lean towards.
+    var animeGenres: [Int] { didSet { d.set(animeGenres, forKey: "homeRails.animeGenres") } }
     var showContinueReading: Bool { didSet { d.set(showContinueReading, forKey: "homeRails.reading") } }
     /// Fresh episodes of shows being watched. Off until someone turns it on.
     var showNewEpisodes: Bool { didSet { d.set(showNewEpisodes, forKey: "homeRails.newEpisodes") } }
@@ -106,6 +108,7 @@ final class HomeRailsStore {
         let local = Locale.current.region?.identifier ?? "US"
         region = d.string(forKey: "homeRails.region") ?? (Self.regions.contains(local) ? local : "US")
         layout = d.data(forKey: "homeRails.layout").flatMap { try? JSONDecoder().decode(Layout.self, from: $0) } ?? Layout()
+        animeGenres = d.array(forKey: "homeRails.animeGenres") as? [Int] ?? []
         showContinueReading = d.object(forKey: "homeRails.reading") as? Bool ?? true
         showNewEpisodes = d.bool(forKey: "homeRails.newEpisodes")
     }
@@ -245,6 +248,11 @@ struct HomeRailsSettingsSection: View {
         Section {
             NavigationLink { HomeCustomizeView() } label: {
                 SettingLabel(title: "Arrange Home", detail: "Move, hide and rename rows, or number them as a Top 10.")
+            }
+            if !ParentalStore.shared.hidesAnime {
+                NavigationLink { AnimeGenresView() } label: {
+                    SettingLabel(title: "Favorite anime genres", detail: "Your picks on the Anime page lean towards these.")
+                }
             }
             Toggle("Continue Reading", isOn: $store.showContinueReading)
             Toggle("New episodes", isOn: $store.showNewEpisodes)

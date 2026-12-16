@@ -199,9 +199,22 @@ actor MALTransport {
                            Mirror(base: "https://jikanfortheweebs.midnightignite.me/v4", interval: 1.1)]
     private var tail: Task<Void, Never>?
 
+    struct Episodes: Decodable {
+        struct Episode: Decodable { var mal_id: Int; var filler: Bool?; var recap: Bool? }
+        struct Pagination: Decodable { var has_next_page: Bool? }
+        var data: [Episode]
+        var pagination: Pagination?
+    }
+
     func list(_ path: String, _ params: [String: String]) async throws -> [MALAnime] {
+        let page: Page = try await queued(path, params.merging(["limit": "25"]) { a, _ in a })
+        return page.data
+    }
+    func episodes(_ id: Int, page: Int) async throws -> Episodes { try await queued("/anime/\(id)/episodes", ["page": "\(page)"]) }
+
+    private func queued<T: Decodable>(_ path: String, _ params: [String: String]) async throws -> T {
         let previous = tail
-        let task = Task<[MALAnime], Error> {
+        let task = Task<T, Error> {
             await previous?.value
             return try await self.attempt(path, params)
         }
@@ -209,17 +222,17 @@ actor MALTransport {
         return try await task.value
     }
 
-    private func attempt(_ path: String, _ params: [String: String]) async throws -> [MALAnime] {
+    private func attempt<T: Decodable>(_ path: String, _ params: [String: String]) async throws -> T {
         var lastError: Error = Unavailable()
         for i in mirrors.indices where mirrors[i].unavailableUntil <= Date() {
             let wait = mirrors[i].nextStart.timeIntervalSinceNow
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             var comps = URLComponents(string: mirrors[i].base + path)!
-            comps.queryItems = params.merging(["limit": "25"]) { a, _ in a }.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            comps.queryItems = params.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
             defer { mirrors[i].nextStart = Date().addingTimeInterval(mirrors[i].interval) }
             do {
                 guard let url = comps.url else { throw HTTPError.badURL }
-                return try await HTTP.json(Page.self, url, headers: ["Accept": "application/json"], timeout: 12).data
+                return try await HTTP.json(T.self, url, headers: ["Accept": "application/json"], timeout: 12)
             } catch {
                 lastError = error
                 var rest: TimeInterval = 60

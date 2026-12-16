@@ -12,6 +12,8 @@ final class DetailModel {
     private(set) var episodeRatings: [String: Double] = [:]
     /// The other films of the series this one belongs to, in release order.
     private(set) var parts: [MetaItem] = []
+    private(set) var anime: AnimeExtras?
+    private(set) var filler = AnimeFiller.Marks()
     private(set) var related: [MetaItem] = []
     private(set) var isLoading = true
     private(set) var failed = false
@@ -54,6 +56,10 @@ final class DetailModel {
         async let more = MDBList.scores(imdb: meta.imdb, isMovie: meta.isMovie)
         async let episodes = meta.seasons.isEmpty ? [:] : EpisodeRatings.load(meta.imdb)
         (mdblist, episodeRatings) = await (more, episodes)
+        if AddonStore.isAnimeId(meta.id), !KidsGate.isActive, let id = await AniListStore.shared.animeId(for: meta) {
+            anime = try? await AniListStore.shared.animeExtras(id)
+            if let mal = anime?.malId, !meta.seasons.isEmpty { filler = await AnimeFiller.load(malId: mal) }
+        }
         guard let tmdb else { return }
         fanart = await Fanart.art(tmdbId: tmdb.tmdbId, tvdbId: tmdb.tvdbId, isMovie: meta.isMovie)
         if let id = tmdb.collection?.id { parts = await TMDB.collection(id: id)?.parts ?? [] }
@@ -148,6 +154,7 @@ struct DetailView: View {
                     }
                     // For a child the page ends here: people, awards and similar titles lead past the age limit.
                     if !KidsGate.isActive {
+                    if let anime = model.anime { AnimeExtrasView(extras: anime) }
                     castSection
                     if let crew = model.tmdb?.crew, !crew.isEmpty { people("Behind the camera", crew) }
                     DetailMoreRows(hasEpisodeRatings: !model.episodeRatings.isEmpty, hasReviews: meta.imdb != nil || model.tmdb?.reviews.isEmpty == false,
@@ -506,7 +513,8 @@ struct DetailView: View {
             LazyVStack(spacing: 10) {
                 ForEach(episodes) { ep in
                     EpisodeRow(meta: meta, video: ep, fallbackArt: meta.heroBackgroundURL,
-                               rating: ep.episode.flatMap { model.episodeRatings["\(current):\($0)"] })
+                               rating: ep.episode.flatMap { model.episodeRatings["\(current):\($0)"] },
+                               mark: ep.episode.flatMap { model.filler.filler.contains($0) ? "Filler" : model.filler.recap.contains($0) ? "Recap" : nil })
                 }
             }
             .padding(.horizontal, Spacing.page)
@@ -677,6 +685,8 @@ struct EpisodeRow: View {
     var fallbackArt: URL?
     /// Its IMDb score, when known.
     var rating: Double?
+    /// "Filler" or "Recap" for anime.
+    var mark: String?
 
     var body: some View {
         let library = LibraryStore.shared
@@ -715,6 +725,7 @@ struct EpisodeRow: View {
                         HStack(spacing: 8) {
                             Text(aired ? date.formatted(date: .abbreviated, time: .omitted) : "Airs \(date.formatted(date: .abbreviated, time: .omitted))")
                                 .font(.system(size: 12.5)).foregroundStyle(aired ? Color.inkSubtle : Color.accent)
+                            if let mark { Badge(text: mark) }
                             if let rating, aired {
                                 Label(String(format: "%.1f", rating), systemImage: "star.fill").labelStyle(.titleAndIcon)
                                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accent)

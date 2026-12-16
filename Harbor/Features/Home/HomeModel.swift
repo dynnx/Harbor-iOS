@@ -336,8 +336,13 @@ final class HomeModel {
         case .anime:
             // Any anime catalog addon first, then MyAnimeList and AniList, which need no key or addon.
             var out = addonRows(types: ["anime"], excludingCinemeta: false, limit: 30)
+            if AnimePicks.isAvailable { out.append(RowSpec(id: "anime-picks", title: "Top Picks for You", limit: 30) { await AnimePicks.load() }) }
             // The first few load with the room; the rest as they scroll into view, to respect the mirrors' rate limits.
             out += AnimeRail.all.enumerated().map { animeRow($1, lazy: $0 >= 3) }
+            out.insert(RowSpec(id: "anime-awards", title: "Award Winners", limit: 40, lazy: true) {
+                await AwardsStore.shared.ensureLoaded()
+                return AwardsStore.shared.recentAnimeWinners()
+            }, at: min(out.count, 6))
             if hasTMDB { out += tmdbAnimeRows() }
             return out
         }

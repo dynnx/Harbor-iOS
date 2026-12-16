@@ -498,6 +498,18 @@ final class AwardsStore {
             }
     }
 
+    /// Winners of the newest years of every anime award, top prizes first, one card a title.
+    func recentAnimeWinners(limit: Int = 40) -> [MetaItem] {
+        let wins = animeSources.flatMap { s in animeYears(for: s.id).prefix(4).flatMap { animeWinners(for: s.id, year: $0) } }
+        var seen = Set<String>()
+        return wins.enumerated().sorted { a, b in
+            if a.element.year != b.element.year { return a.element.year > b.element.year }
+            if a.element.isAOTY != b.element.isAOTY { return a.element.isAOTY }
+            return a.offset < b.offset
+        }
+        .compactMap { animeMeta(for: $0.element) }.filter { seen.insert($0.id).inserted }.prefix(limit).map { $0 }
+    }
+
     /// anime-awards.ts `findAnyAwardWins` by title (the bundled franchise index; desktop's hosted id index
     /// is not used here). Wins are dropped when every one of them predates the release by over a year.
     func animeWins(title: String, releaseYear: Int? = nil) -> [AnimeAwardWin] {

@@ -130,3 +130,22 @@ struct NewEpisodesRail: View {
         .task { await calendar.load() }
     }
 }
+
+struct AnimeGenresView: View {
+    private var store: HomeRailsStore { .shared }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(AnimePicks.genres, id: \.id) { genre in
+                    Toggle(genre.name, isOn: Binding(get: { store.animeGenres.contains(genre.id) }, set: { on in
+                        if on { store.animeGenres.append(genre.id) } else { store.animeGenres.removeAll { $0 == genre.id } }
+                    }))
+                }
+            } footer: { Text("Top Picks for You also looks at what you watched.") }
+            .listRowBackground(Color.surface)
+        }
+        .harborList()
+        .navigationTitle("Favorite anime genres").navigationBarTitleDisplayMode(.inline)
+    }
+}
