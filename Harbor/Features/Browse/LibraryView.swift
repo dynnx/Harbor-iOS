@@ -94,6 +94,9 @@ struct LibraryView: View {
             }
         }
         .onChange(of: pane) { Haptics.select() }
+        #if DEBUG
+        .onAppear { if let name = UserDefaults.standard.string(forKey: "debugLibraryPane"), let p = Pane(rawValue: name) { pane = p; UserDefaults.standard.removeObject(forKey: "debugLibraryPane") } }
+        #endif
     }
 }
 

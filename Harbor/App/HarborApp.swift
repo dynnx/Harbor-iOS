@@ -88,6 +88,20 @@ final class AppRouter {
                     PlayerPresenter.shared.play(request)
                 }
             }
+        case "library" where parts.count >= 2:
+            // `library:watched|history|calendar|trakt|letterboxd|…` opens one page of the Library.
+            tab = .library
+            UserDefaults.standard.set(parts[1], forKey: "debugLibraryPane")
+        case "mangapage" where parts.count >= 2:
+            // `mangapage:collections|bookmarks|history`, `mangapage:world:<id>`, `mangapage:list:<id>`.
+            tab = .manga
+            switch parts[1] {
+            case "bookmarks": mangaPath.append(MangaBookmarksRoute())
+            case "history": mangaPath.append(MangaHistoryRoute())
+            case "world": if let world = MangaUniverse.all.first(where: { $0.id == parts.last }) { mangaPath.append(world) }
+            case "list": if let list = MangaCollectionList.all.first(where: { $0.id == parts.last }) { mangaPath.append(list) }
+            default: mangaPath.append(MangaCollectionsRoute())
+            }
         case "kids": tab = .discover; discoverPath.append(KidsRoute())
         case "browse" where parts.count >= 2:
             // `browse:collections|moods|studios|networks|franchises|lists`, `browse:service:netflix`, `browse:list:afi-100-1998`.
@@ -300,6 +314,8 @@ struct RootView: View {
                         Form { SettingsStreamsSection(settings: AppSettings.shared) }
                             .formStyle(.grouped).harborList().navigationTitle("Sources & streams")
                             .navigationBarTitleDisplayMode(.inline).toolbar { DoneToolbar() }
+                    } else if let page = UserDefaults.standard.string(forKey: "debugRoute"), page.hasPrefix("sheet:page:") {
+                        SettingsDebugPage(name: String(page.dropFirst(11))).toolbar { DoneToolbar() }
                     } else {
                         SettingsView().toolbar { DoneToolbar() }
                     }
@@ -326,6 +342,10 @@ struct RootView: View {
         } message: { Text(router.notice ?? "") }
         .togetherHost()
         .offlineNotice()
+        .onChange(of: ProfileStore.shared.generation) {
+            // The new person's addons and account haven't been looked at since the app started.
+            if !OfflineMode.shared.isOn { Task { await goOnline() } }
+        }
         .onChange(of: OfflineMode.shared.isOn) { _, isOn in
             guard !isOn else { return }
             MangaDownloads.shared.reconnected()
@@ -353,6 +373,28 @@ struct RootView: View {
         await DownloadStore.shared.saveMissingExtras()
     }
 }
+
+#if DEBUG
+/// `-debugRoute sheet:page:appearance` and friends: one settings page on its own, for screenshots.
+private struct SettingsDebugPage: View {
+    let name: String
+    var body: some View {
+        switch name {
+        case "profiles": ProfilesSettingsView()
+        case "trackers": TrackersSettingsView()
+        case "customize": HomeCustomizeView()
+        case "theme": ThemeEditorView(draft: .fromCurrent())
+        case "onboarding": OnboardingView {}
+        case "metadata": form { SettingsMetadataSection(settings: .shared); MetadataKeysSection() }
+        case "interface": form { SettingsInterfaceSection(settings: .shared); HomeRailsSettingsSection() }
+        default: form { ThemePickerSection(); CustomThemesSection(); SettingsAppearanceSection(settings: .shared); SettingsInterfaceSection(settings: .shared) }
+        }
+    }
+    private func form(@ViewBuilder _ content: () -> some View) -> some View {
+        Form { content() }.formStyle(.grouped).harborList().navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+    }
+}
+#endif
 
 /// "Done" button for sheets that host a pushed-style screen.
 struct DoneToolbar: ToolbarContent {
