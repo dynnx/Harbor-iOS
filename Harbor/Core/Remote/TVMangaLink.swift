@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import UIKit
 
-/// Manga on the paired Apple TV: follows and reading places kept the same on both, chapters sent there to be read, and
+/// Manga on the paired screens: follows and reading places kept the same on all of them, chapters sent there to be read, and
 /// extensions installed from the links they were added from here. The TV side is HarborTV/Services/Remote/RemoteManga.swift.
 ///
 /// Both sides keep when a title was read, saved or taken off, and whatever happened last wins, so it doesn't matter how
@@ -56,14 +56,30 @@ final class TVMangaLink {
 
     private static let onKey = "tv.mangaLink", removalsKey = "tv.mangaRemovals"
     private static let unsourced = "anilist-"
-    private var removals: [String: Double] = UserDefaults.standard.dictionary(forKey: removalsKey) as? [String: Double] ?? [:]
+    @ObservationIgnored private var removals: [String: Double] = [:]
+    /// Whose removals these are.
+    @ObservationIgnored private var space = ProfileSpace.current
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var again = false
 
-    private init() { isOn = UserDefaults.standard.object(forKey: Self.onKey) as? Bool ?? true }
+    private init() {
+        isOn = UserDefaults.standard.object(forKey: Self.onKey) as? Bool ?? true
+        openSpace()
+        NotificationCenter.default.addObserver(forName: .harborProfileChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { TVMangaLink.shared.openSpace() }
+        }
+    }
+
+    private func openSpace() {
+        running?.cancel()
+        space = .current
+        removals = space.defaults.dictionary(forKey: Self.removalsKey) as? [String: Double] ?? [:]
+    }
 
     /// Nobody can tell which titles are adult, so with the adult filter locked nothing comes over.
     private var target: TVRemoteTarget? { ParentalStore.shared.locksAdult ? nil : TVRemoteStore.shared.target }
+    /// Every paired screen that shares this person's lists.
+    private var screens: [TVRemoteTarget] { ParentalStore.shared.locksAdult ? [] : LinkCenter.shared.screens.filter(\.keepsInSync) }
     var tvName: String? { target?.name }
 
     // MARK: Ids
@@ -96,7 +112,7 @@ final class TVMangaLink {
         let oldest = Self.now - 90 * 86_400_000
         removals = removals.filter { $0.value > oldest }
         if removals.count > 300 { removals = Dictionary(uniqueKeysWithValues: removals.sorted { $0.value > $1.value }.prefix(300).map { ($0.key, $0.value) }) }
-        UserDefaults.standard.set(removals, forKey: Self.removalsKey)
+        space.defaults.set(removals, forKey: Self.removalsKey)
     }
     private func isRemoved(_ list: List, id: String?, al: Int?, at: Double) -> Bool { Self.keys(list, id: id, al: al).contains { (removals[$0] ?? -1) >= at } }
 
@@ -104,37 +120,37 @@ final class TVMangaLink {
 
     /// Exchanges lists with the TV. Says nothing when the TV is off: the next time both are on settles it.
     func sync() {
-        guard isOn, target != nil else { return }
+        guard isOn, !screens.isEmpty else { return }
         guard running == nil else { again = true; return }
         running = Task {
             repeat {
                 again = false
-                await exchange()
-            } while again
+                for screen in screens where !Task.isCancelled { await exchange(screen) }
+            } while again && !Task.isCancelled
             running = nil
         }
     }
 
-    /// The last pages read are sent before iOS stops the app.
-    func syncBeforeSleeping() {
-        guard isOn, target != nil else { return }
-        var id = UIBackgroundTaskIdentifier.invalid
-        func end() { UIApplication.shared.endBackgroundTask(id); id = .invalid }
-        id = UIApplication.shared.beginBackgroundTask { end() }
-        sync()
-        Task { await running?.value; if id != .invalid { end() } }
-    }
+    /// Waits for what `sync` started, before iOS stops the app.
+    func finish() async { await running?.value }
 
-    private func exchange() async {
-        guard let target else { return }
+    private func exchange(_ screen: TVRemoteTarget) async {
+        // What another screen says, or doesn't, isn't this one's problem.
+        let isSelected = screen.id == target?.id
         do {
-            let answer = try await TVRemoteAPI(target).manga("sync", body: outgoing())
-            guard isOn, self.target?.id == target.id else { return }
-            take(try JSONDecoder().decode(Library.self, from: answer))
-            syncedAt = Date()
-            problem = nil
+            let answer = try await TVRemoteAPI(screen).manga("sync", body: outgoing())
+            try Task.checkCancellation()
+            guard isOn, screens.contains(where: { $0.id == screen.id }) else { return }
+            let before = removals.count + MangaStore.shared.progress.count + MangaStore.shared.favorites.count
+            take(try JSONDecoder().decode(Library.self, from: answer), isSelected: isSelected)
+            // Something new for the screens that came before this one.
+            if screens.count > 1, removals.count + MangaStore.shared.progress.count + MangaStore.shared.favorites.count != before { again = true }
+            if isSelected {
+                syncedAt = Date()
+                problem = nil
+            }
         } catch is CancellationError {
-        } catch { problem = Self.message(error) }
+        } catch { if isSelected { problem = Self.message(error) } }
     }
 
     private static func message(_ error: Error) -> String {
@@ -174,7 +190,7 @@ final class TVMangaLink {
         }
     }
 
-    private func take(_ library: Library) {
+    private func take(_ library: Library, isSelected: Bool) {
         let store = MangaStore.shared, tracking = MangaTracking.shared, now = Self.now
         for (key, at) in library.removed ?? [:] where removals[key] ?? 0 < at { removals[key] = min(at, now) }
         saveRemovals()
@@ -211,7 +227,7 @@ final class TVMangaLink {
             favorites.append(MangaFavEntry(id: home.id, title: i.title, cover: i.cover, sourceId: home.source, addedAt: at))
         }
         store.adopt(progress: progress, favorites: favorites, read: read)
-        tvExtensions = library.extensions.map(Set.init)
+        if isSelected { tvExtensions = library.extensions.map(Set.init) }
     }
 
     // MARK: Reading on the TV

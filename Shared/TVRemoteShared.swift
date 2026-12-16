@@ -1,22 +1,46 @@
 import Foundation
 import Security
 
-// What the phone knows about Harbor on an Apple TV or a Google TV, and the calls it makes to it. The TV side of this API is HarborTV/Services/PhoneLink and, on Google TV,
-// src/lib/tv-link.
+// What the phone knows about Harbor on an Apple TV, a Google TV or a Mac, and the calls it makes to it. The other side of this API is
+// HarborTV/Services/Remote and, on Google TV and the Mac, src/lib/tv-link.
 
-/// A paired TV. The token is the secret the TV handed out when its code was typed in.
+/// A paired screen. The token is the secret it handed out when its code was typed in.
 struct TVRemoteTarget: Codable, Equatable, Identifiable {
     var id: String
     var name: String
     var host: String
     var port: Int
     var token: String
-    /// "googletv", or nothing for an Apple TV.
+    /// "googletv" or "mac", or nothing for an Apple TV.
     var kind: String?
+    /// The screen's own key, shown while pairing. Without one no channel lists or keys are exchanged.
+    var key: String?
+    /// The profile on this phone it was paired from; nothing for the first one.
+    var profile: String?
+    /// "Keep in sync"; on until turned off.
+    var sync: Bool?
+    /// "Channel lists and keys"; nothing until the question was answered.
+    var share: Bool?
 
-    var isGoogleTV: Bool { kind == "googletv" }
-    var brand: String { isGoogleTV ? "Google TV" : "Apple TV" }
-    var symbol: String { isGoogleTV ? "tv" : "appletv" }
+    var brand: String { Self.brand(kind) }
+    var symbol: String { Self.symbol(kind) }
+    var keepsInSync: Bool { sync != false }
+
+    static func brand(_ kind: String?) -> String {
+        switch kind {
+        case "googletv": "Google TV"
+        case "mac": "Mac"
+        default: "Apple TV"
+        }
+    }
+    /// Has a ".fill" twin.
+    static func symbol(_ kind: String?) -> String {
+        switch kind {
+        case "googletv": "tv"
+        case "mac": "desktopcomputer"
+        default: "appletv"
+        }
+    }
 }
 
 struct TVRemoteTrack: Codable, Hashable, Identifiable {
@@ -168,7 +192,8 @@ struct TVRemoteAPI: Sendable {
         return state
     }
 
-    struct Info: Codable { var app: String; var api: Int; var id: String; var name: String }
+    /// `sync` is missing on a screen that can't keep things in sync yet.
+    struct Info: Codable { var app: String; var api: Int; var id: String; var name: String; var sync: Int? }
 
     func info() async throws -> Info {
         guard let info = try? JSONDecoder().decode(Info.self, from: await call("/info")) else { throw TVRemoteError.unreachable }
@@ -179,11 +204,34 @@ struct TVRemoteAPI: Sendable {
         _ = try await call("/pair/start", body: ["deviceId": deviceId, "deviceName": deviceName])
     }
 
-    func finishPairing(deviceId: String, code: String) async throws -> String {
-        struct Answer: Codable { var token: String }
-        let data = try await call("/pair/finish", body: ["deviceId": deviceId, "code": code])
-        guard let token = (try? JSONDecoder().decode(Answer.self, from: data))?.token, !token.isEmpty else { throw TVRemoteError.server(0) }
-        return token
+    struct Paired: Codable { var token: String; var key: String? }
+
+    /// `key` is this phone's own, which lets the two exchange channel lists and keys later.
+    func finishPairing(deviceId: String, code: String, key: String?) async throws -> Paired {
+        var body = ["deviceId": deviceId, "code": code]
+        body["key"] = key
+        let data = try await call("/pair/finish", body: body)
+        guard let paired = try? JSONDecoder().decode(Paired.self, from: data), !paired.token.isEmpty else { throw TVRemoteError.server(0) }
+        return paired
+    }
+
+    /// One request of the link between stores. Gives back whatever the screen answered, with its status.
+    func link(_ path: String, body: Data? = nil) async throws -> (status: Int, data: Data) {
+        guard let url = URL(string: "http://\(host):\(port)/remote/v1\(path)") else { throw TVRemoteError.unreachable }
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+        }
+        do {
+            let (data, response) = try await Self.session.data(for: request)
+            return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            throw TVRemoteError.unreachable
+        }
     }
 
     /// Waits up to `wait` seconds for something to change after `since`; answers at once without `since`.
@@ -229,9 +277,11 @@ struct TVRemoteAPI: Sendable {
     }
 }
 
-/// The paired TV, in a keychain group the extension can read too.
+/// The paired screens, in a keychain group the extension can read too.
 enum TVRemoteVault {
-    private static let account = "tvRemoteTarget"
+    /// The one the remote controls, on its own: the extension and older versions know only this.
+    private static let selectedAccount = "tvRemoteTarget"
+    private static let allAccount = "tvRemoteTargets"
     private static let sharedGroup = Bundle.main.object(forInfoDictionaryKey: "HarborSharedKeychainGroup") as? String
 
     /// The shared group, or the app's own when the signature has no shared one (installed with AltStore, Sideloadly, ...).
@@ -240,12 +290,12 @@ enum TVRemoteVault {
         guard let sharedGroup else { return nil }
         let probe: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: "io.github.dynnx.harbor.tvremote",
-                                    kSecAttrAccount as String: account,
+                                    kSecAttrAccount as String: selectedAccount,
                                     kSecAttrAccessGroup as String: sharedGroup]
         return SecItemCopyMatching(probe as CFDictionary, nil) == errSecMissingEntitlement ? nil : sharedGroup
     }()
 
-    private static var base: [String: Any] {
+    private static func base(_ account: String) -> [String: Any] {
         var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: "io.github.dynnx.harbor.tvremote",
                                     kSecAttrAccount as String: account]
@@ -253,23 +303,35 @@ enum TVRemoteVault {
         return query
     }
 
-    static func load() -> TVRemoteTarget? {
-        var query = base
+    private static func read<T: Decodable>(_ account: String) -> T? {
+        var query = base(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
         guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return try? JSONDecoder().decode(TVRemoteTarget.self, from: data)
+        return try? JSONDecoder().decode(T.self, from: data)
     }
 
     @discardableResult
-    static func save(_ target: TVRemoteTarget?) -> Bool {
-        SecItemDelete(base as CFDictionary)
-        guard let target, let data = try? JSONEncoder().encode(target) else { return target == nil }
-        var add = base
+    private static func write(_ value: (some Encodable)?, _ account: String) -> Bool {
+        SecItemDelete(base(account) as CFDictionary)
+        guard let value, let data = try? JSONEncoder().encode(value) else { return value == nil }
+        var add = base(account)
         add[kSecValueData as String] = data
         // Readable while the phone is locked, so the lock screen's buttons work.
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
+
+    static func load() -> TVRemoteTarget? { read(selectedAccount) }
+    @discardableResult
+    static func save(_ target: TVRemoteTarget?) -> Bool { write(target, selectedAccount) }
+
+    /// Every paired screen. Before there could be several there was only the one.
+    static func loadAll() -> [TVRemoteTarget] {
+        let all: [TVRemoteTarget] = read(allAccount) ?? []
+        guard let selected = load(), !all.contains(where: { $0.id == selected.id }) else { return all }
+        return all + [selected]
+    }
+    static func saveAll(_ targets: [TVRemoteTarget]) { write(targets.isEmpty ? nil : targets, allAccount) }
 }

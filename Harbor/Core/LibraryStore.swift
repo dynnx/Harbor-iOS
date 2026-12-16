@@ -132,6 +132,35 @@ final class LibraryStore: PlaybackReporting {
         return nowIn
     }
 
+    // MARK: From a linked device
+
+    func adoptWatchlist(_ meta: MetaItem, _ on: Bool) {
+        guard isInWatchlist(meta.id) != on else { return }
+        upsert(meta) { $0.inWatchlist = on; if on { $0.addedAt = Date() } }
+        StremioAccount.shared.pushLibraryItem(metaId: meta.id)
+    }
+
+    /// Where a title was left on another device.
+    func adoptProgress(_ meta: MetaItem, _ progress: WatchProgress) {
+        upsert(meta) { e in
+            e.progress = progress
+            e.positions[progress.videoId] = progress.upNext ? nil : progress
+            e.lastWatched = max(e.lastWatched ?? .distantPast, progress.updatedAt)
+            e.hiddenFromContinue = false
+        }
+        StremioAccount.shared.pushLibraryItem(metaId: meta.id)
+    }
+
+    /// Finished or taken off Continue Watching on another device.
+    func dropProgress(_ id: String, videoId: String) {
+        guard var e = entries[id], e.progress?.videoId == videoId else { return }
+        e.progress = nil
+        e.positions[videoId] = nil
+        entries[id] = e
+        scheduleSave()
+        StremioAccount.shared.pushLibraryItem(metaId: id, clears: true)
+    }
+
     func setWatched(_ watched: Bool, meta: MetaItem, videoIds: [String]) {
         upsert(meta) { e in
             for v in videoIds {
@@ -142,6 +171,7 @@ final class LibraryStore: PlaybackReporting {
             if watched { e.lastWatched = e.lastWatched ?? Date() }
         }
         if watched, let last = videoIds.last { queueNext(metaId: meta.id, after: last) }
+        StremioAccount.shared.pushLibraryItem(metaId: meta.id, clears: entries[meta.id]?.progress == nil && meta.type != "movie")
         TrackerHub.shared.markedWatched(meta: meta, videoIds: videoIds, watched: watched)
     }
 
@@ -150,10 +180,12 @@ final class LibraryStore: PlaybackReporting {
         e.hiddenFromContinue = true
         entries[id] = e
         scheduleSave()
+        StremioAccount.shared.pushLibraryItem(metaId: id, clears: true)
     }
 
     func removeFromHistory(_ id: String) {
         guard var e = entries[id] else { return }
+        StremioAccount.shared.pushLibraryItem(metaId: id, clears: true)
         e.progress = nil; e.positions = [:]; e.watched = []; e.lastWatched = nil
         if e.inWatchlist { entries[id] = e } else { entries[id] = nil }
         scheduleSave()
@@ -172,7 +204,8 @@ final class LibraryStore: PlaybackReporting {
     }
 
     /// Imports items pulled from a Stremio account without overwriting newer local state.
-    func merge(remote: [LibraryEntry]) {
+    func merge(remote: [LibraryEntry], takenOff: [String] = []) {
+        for id in takenOff { entries[id]?.inWatchlist = false }
         for r in remote {
             if var local = entries[r.id] {
                 if !local.inWatchlist && r.inWatchlist { local.inWatchlist = true }

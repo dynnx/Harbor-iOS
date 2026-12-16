@@ -98,10 +98,11 @@ final class StremioAccount {
                 let result = try await call("datastoreGet", ["authKey": key, "collection": "libraryItem", "ids": [], "all": true])
                 guard self === Self.shared else { return }
                 if let items = result as? [[String: Any]] {
+                    let before = rawItems
                     rawItems = [:]
                     for item in items { if let id = item["_id"] as? String { rawItems[id] = item } }
                     persistRaw()
-                    LibraryStore.shared.merge(remote: items.compactMap(Self.entry(from:)))
+                    LibraryStore.shared.merge(remote: items.compactMap(Self.entry(from:)), takenOff: items.compactMap { Self.takenOff($0, before: before) })
                 }
             }
             lastSync = Date()
@@ -121,6 +122,13 @@ final class StremioAccount {
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
+
+    /// A title that was in the library when last seen and was taken out of it somewhere else since.
+    private static func takenOff(_ item: [String: Any], before: [String: [String: Any]]) -> String? {
+        guard let id = item["_id"] as? String, item["removed"] as? Bool == true, let last = before[id], last["removed"] as? Bool == false,
+              let now = (item["_mtime"] as? String).flatMap(DateParsing.parse), let then = (last["_mtime"] as? String).flatMap(DateParsing.parse), now > then else { return nil }
+        return id
+    }
 
     private static func entry(from item: [String: Any]) -> LibraryEntry? {
         guard let id = item["_id"] as? String, let type = item["type"] as? String, let name = item["name"] as? String,
@@ -156,7 +164,8 @@ final class StremioAccount {
     }
 
     /// Mirrors one title's watchlist flag and progress to the account. Best-effort and fire-and-forget.
-    func pushLibraryItem(metaId: String) {
+    /// `clears`: it was taken off Continue Watching, which the account shows as no position at all.
+    func pushLibraryItem(metaId: String, clears: Bool = false) {
         guard let key = authKey, syncLibrary, let e = LibraryStore.shared.entry(metaId) else { return }
         guard e.type == "movie" || e.type == "series" else { return }
         let now = Self.iso.string(from: Date())
@@ -175,7 +184,9 @@ final class StremioAccount {
         } else if (item["temp"] as? Bool) != true {
             item["removed"] = true
         }
-        if let p = e.progress, !p.upNext {
+        if clears {
+            state["timeOffset"] = 0
+        } else if let p = e.progress, !p.upNext {
             state["timeOffset"] = Int(p.position * 1000)
             state["duration"] = Int(p.duration * 1000)
             state["video_id"] = p.videoId

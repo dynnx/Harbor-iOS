@@ -11,12 +11,13 @@ struct LiveTVRoute: Hashable {}
 @Observable
 final class AppRouter {
     enum Sheet: Identifiable {
-        case addons, settings, tvRemote, install(String)
+        case addons, settings, tvRemote, linked, install(String)
         var id: String {
             switch self {
             case .addons: "addons"
             case .settings: "settings"
             case .tvRemote: "tvRemote"
+            case .linked: "linked"
             case .install(let url): "install:" + url
             }
         }
@@ -69,7 +70,8 @@ final class AppRouter {
             if parts.last == "live" { tab = .discover; discoverPath.append(LiveTVRoute()); return }
             tab = ["discover": .discover, "manga": .manga, "library": .library, "search": .search][parts.last ?? ""] ?? .home
         case "sheet":
-            sheet = parts.last == "addons" ? .addons : parts.last == "tv" ? .tvRemote : .settings
+            if parts.last == "tv" || parts.last == "link" { TVRemoteStore.shared.debugPair() }
+            sheet = parts.last == "addons" ? .addons : parts.last == "tv" ? .tvRemote : parts.last == "link" ? .linked : .settings
         case "detail" where parts.count >= 3:
             homePath.append(MetaItem(id: parts[2...].joined(separator: ":"), type: parts[1], name: ""))
         case "streams" where parts.count >= 3:
@@ -88,6 +90,7 @@ final class AppRouter {
                     PlayerPresenter.shared.play(request)
                 }
             }
+        case "linktest": Task { await LinkSelfTest.run() }
         case "kids": tab = .discover; discoverPath.append(KidsRoute())
         case "browse" where parts.count >= 2:
             // `browse:collections|moods|studios|networks|franchises|lists`, `browse:service:netflix`, `browse:list:afi-100-1998`.
@@ -311,6 +314,9 @@ struct RootView: View {
                     .presentationBackground(Color.canvas)
             case .tvRemote:
                 NavigationStack { TVRemoteView().toolbar { DoneToolbar() } }
+                    .presentationBackground(Color.canvas)
+            case .linked:
+                NavigationStack { TVRemoteSettingsView().toolbar { DoneToolbar() } }
                     .presentationBackground(Color.canvas)
             case .install(let url):
                 AddonInstallSheet(url: url)

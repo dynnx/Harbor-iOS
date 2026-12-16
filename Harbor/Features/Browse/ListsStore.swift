@@ -86,6 +86,15 @@ final class ListsStore {
         update(listId) { $0.name = final }
     }
 
+    /// A list as a linked device has it, or nil when it was deleted there.
+    func adopt(_ listId: String, _ change: UserList?) {
+        guard change != list(listId) else { return }
+        if let i = lists.firstIndex(where: { $0.id == listId }) {
+            if let change { lists[i] = change } else { lists.remove(at: i) }
+        } else if let change { lists.append(change) }
+        save()
+    }
+
     func delete(_ listId: String) {
         lists.removeAll { $0.id == listId }
         save()
