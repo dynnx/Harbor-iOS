@@ -4,7 +4,7 @@ import SwiftUI
 /// Every step after the first can be skipped. Calls `onFinish` when done; the shell records that.
 struct OnboardingView: View {
     private enum Step: Int, CaseIterable {
-        case welcome, stremio, tmdb, sources
+        case welcome, stremio, tmdb, sources, debrid, look
     }
 
     private let onFinish: () -> Void
@@ -12,8 +12,9 @@ struct OnboardingView: View {
     @State private var forward = true
     @State private var showStore = false
     @State private var showAddURL = false
+    @State private var showDebrid = false
     @Bindable private var settings = AppSettings.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReducedMotion private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var headline: CGFloat = 34
 
     private var account: StremioAccount { StremioAccount.shared }
@@ -34,7 +35,14 @@ struct OnboardingView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .background(backdrop.ignoresSafeArea())
         .tint(Color.accent)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(ThemeStore.shared.colorScheme)
+        .sheet(isPresented: $showDebrid) {
+            NavigationStack {
+                DebridSettingsView()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showDebrid = false } } }
+            }
+            .tint(Color.accent).presentationBackground(Color.canvas)
+        }
         .sheet(isPresented: $showStore) {
             NavigationStack {
                 AddonsView(initialSegment: .discover)
@@ -122,7 +130,9 @@ struct OnboardingView: View {
         case .welcome: true
         case .stremio: account.isSignedIn
         case .tmdb: settings.hasTMDB
-        case .sources: true
+        case .sources: store.hasAnyStreamAddon
+        case .debrid: DebridStore.shared.hasLinked
+        case .look: true
         }
     }
 
@@ -131,7 +141,9 @@ struct OnboardingView: View {
         case .welcome: "Get started"
         case .stremio: account.isSignedIn ? "Continue" : "Continue without an account"
         case .tmdb: settings.hasTMDB ? "Continue" : "Skip for now"
-        case .sources: store.hasAnyStreamAddon ? "Start watching" : "Finish and browse"
+        case .sources: store.hasAnyStreamAddon ? "Continue" : "Skip for now"
+        case .debrid: DebridStore.shared.hasLinked ? "Continue" : "Skip for now"
+        case .look: store.hasAnyStreamAddon ? "Start watching" : "Finish and browse"
         }
     }
 
@@ -155,6 +167,41 @@ struct OnboardingView: View {
         case .stremio: stremio
         case .tmdb: tmdb
         case .sources: sources
+        case .debrid: debrid
+        case .look: look
+        }
+    }
+
+    private var debrid: some View {
+        pageScroll {
+            heading("Step 4 · Debrid", "Link a debrid service",
+                    "A debrid service keeps popular files ready on fast servers, so torrent streams start at once. It's a paid account you get yourself. Skip this if you don't have one.")
+            VStack(alignment: .leading, spacing: 10) {
+                if DebridStore.shared.hasLinked {
+                    ForEach(DebridStore.shared.linked) { StatusLine(kind: .success, text: "\($0.name) is linked.") }
+                } else {
+                    StatusLine(kind: .info, text: "Works with \(DebridService.allCases.map(\.name).formatted(.list(type: .or))).")
+                }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).harborCard()
+            Button { showDebrid = true } label: { Label(DebridStore.shared.hasLinked ? "Change debrid services" : "Link a service", systemImage: "bolt.circle") }
+                .buttonStyle(AccentButtonStyle(quiet: DebridStore.shared.hasLinked))
+            Text("Keys stay in this device's Keychain and go only to the service they belong to.")
+                .font(.footnote).foregroundStyle(Color.inkSubtle).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var look: some View {
+        pageScroll {
+            heading("Step 5 · Look", "Pick a theme", "Harbor changes as you tap. You can make your own later in Settings, under Appearance.")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], alignment: .leading, spacing: 10) {
+                ForEach(ThemePreset.allCases) { preset in
+                    ThemeSwatchCard(title: preset.title, palette: preset.palette, isSelected: ThemeStore.shared.activeID == preset.rawValue) {
+                        Haptics.select()
+                        withAnimation(.harbor()) { ThemeStore.shared.select(preset) }
+                    }
+                }
+            }
         }
     }
 
@@ -210,9 +257,10 @@ struct OnboardingView: View {
                         point("person.crop.circle", "Bring your Stremio account, or don't")
                         point("sparkles.tv", "Add a free TMDB key for richer rows")
                         point("puzzlepiece.extension", "Choose the addons you trust")
+                        point("paintpalette", "Link a debrid service and pick a theme")
                     }
                     .padding(.top, 4)
-                    Text("Three short steps. Each one is optional.")
+                    Text("Five short steps. Each one is optional.")
                         .font(.footnote).foregroundStyle(Color.inkSubtle)
                 }
                 .padding(.horizontal, 28)

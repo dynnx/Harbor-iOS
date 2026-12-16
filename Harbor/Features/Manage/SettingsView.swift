@@ -158,6 +158,8 @@ struct SettingsScreenLink<Destination: View>: View {
 /// Home, episode and feedback options shown on the Appearance page.
 struct SettingsInterfaceSection: View {
     @Bindable var settings: AppSettings
+    @AppStorage("reduceMotion") private var reduceMotion = false
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
 
     var body: some View {
         Section {
@@ -175,6 +177,10 @@ struct SettingsInterfaceSection: View {
             SettingToggle(title: "Blur unwatched episodes",
                           detail: "Hides episode thumbnails until you've started them, to avoid spoilers.",
                           isOn: $settings.blurUnwatchedEpisodes)
+            SettingToggle(title: "Reduce motion",
+                          detail: systemReducesMotion ? "Already on, because your device asks for it in Settings, Accessibility." : "Screens change without gliding or zooming.",
+                          isOn: systemReducesMotion ? .constant(true) : $reduceMotion)
+                .disabled(systemReducesMotion)
             SettingToggle(title: "Haptic feedback",
                           detail: "Small taps when you press buttons and change options.", isOn: $settings.haptics)
         } header: {
@@ -404,6 +410,7 @@ struct SettingsAboutSection: View {
     var body: some View {
         Section {
             LabeledContent("Version", value: version)
+            Button("Show the welcome steps again") { withAnimation(.harbor(0.45)) { AppSettings.shared.hasOnboarded = false } }
             Link(destination: URL(string: "https://github.com/HarborCommunity/Harbor")!) {
                 HStack {
                     Label("Harbor on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")

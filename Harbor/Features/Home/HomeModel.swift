@@ -61,7 +61,7 @@ final class HomeModel {
     /// Changes whenever the inputs that shape the board change.
     func signature(for filter: HomeFilter) -> String {
         let addons = AddonStore.shared.addons.map(\.id).joined(separator: ",")
-        return "\(filter.rawValue)|\(AppSettings.shared.tmdbKey.isEmpty ? "cm" : "tmdb")|\(addons)|\(HomeRailsStore.shared.signature)|\(TraktStore.shared.isConnected)"
+        return "\(filter.rawValue)|\(AppSettings.shared.tmdbKey.isEmpty ? "cm" : "tmdb")|\(addons)|\(HomeRailsStore.shared.signature)|\(TraktStore.shared.isConnected)|\(LetterboxdStore.shared.homeShelves.sorted().joined())|\(MetadataStore.shared.listLanguage ?? "")"
     }
 
     func load(filter: HomeFilter, force: Bool = false) async {
@@ -222,6 +222,14 @@ final class HomeModel {
     }
 
     /// Rows from a linked Trakt account.
+    private func letterboxdRows() -> [RowSpec] {
+        let store = LetterboxdStore.shared
+        guard store.isConnected else { return [] }
+        return LetterboxdStore.Shelf.allCases.filter { store.homeShelves.contains($0.rawValue) }.map { shelf in
+            RowSpec(id: shelf.rawValue, title: shelf.homeTitle) { ((try? await store.films(shelf)) ?? []).prefix(30).map { $0 } }
+        }
+    }
+
     private func traktRows() -> [RowSpec] {
         guard TraktStore.shared.isConnected else { return [] }
         return [RowSpec(id: "trakt-watchlist", title: "Your Trakt Watchlist") { (try? await TraktStore.shared.watchlistItems()) ?? [] },
@@ -265,6 +273,7 @@ final class HomeModel {
                         tmdb("tmdb-on-the-air", "On the Air", "/tv/on_the_air", type: "tv")]
                 out += streamingRows()
                 out += traktRows()
+                out += letterboxdRows()
                 out += addonRows(types: nil)
                 out += [tmdb("tmdb-popular-movies", "Popular Movies", "/movie/popular", type: "movie"),
                         tmdb("tmdb-popular-tv", "Popular Shows", "/tv/popular", type: "tv"),
@@ -274,6 +283,7 @@ final class HomeModel {
                 out += [cinemeta("movie", "cm-top-movies", "Top 10 Today", style: .rank, limit: 10),
                         cinemeta("movie", "cm-popular-movies", "Popular Movies", limit: 30, drop: 10),
                         cinemeta("series", "cm-popular-series", "Popular Shows", limit: 30)]
+                out += letterboxdRows()
                 out += addonRows(types: nil)
                 out += [cinemeta("movie", "cm-featured-movies", "Critically Acclaimed", catalog: "imdbRating"),
                         cinemeta("movie", "cm-action", "Action", genre: "Action"),

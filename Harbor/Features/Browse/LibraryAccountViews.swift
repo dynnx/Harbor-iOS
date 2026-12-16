@@ -57,7 +57,7 @@ struct LibraryGrid: View {
 
 /// The lists of a linked account, read as they are there. Looking at them changes nothing in the library.
 struct LibraryAccountView: View {
-    enum Account { case trakt, simkl, mal }
+    enum Account { case trakt, simkl, mal, letterboxd }
     let account: Account
 
     private struct Shelf: Hashable { var id: String; var title: String }
@@ -68,6 +68,7 @@ struct LibraryAccountView: View {
                       Shelf(id: "hold", title: "On hold"), Shelf(id: "dropped", title: "Dropped")]
         case .mal: [Shelf(id: "watching", title: "Watching"), Shelf(id: "plan_to_watch", title: "Plan to watch"), Shelf(id: "completed", title: "Completed"),
                     Shelf(id: "on_hold", title: "On hold"), Shelf(id: "dropped", title: "Dropped")]
+        case .letterboxd: LetterboxdStore.Shelf.allCases.map { Shelf(id: $0.rawValue, title: $0.title) }
         }
     }
 
@@ -155,10 +156,23 @@ struct LibraryAccountView: View {
                 metas[shelf] = TraktStore.shared.recommendations
             case (.trakt, _): metas[shelf] = try await TraktStore.shared.watchlistItems()
             case (.simkl, _): metas[shelf] = unique(try await SimklStore.shared.list(shelf))
+            case (.letterboxd, _): metas[shelf] = unique(try await letterboxd(shelf))
             case (.mal, _): metas[shelf] = unique(try await MALStore.shared.list(shelf))
             }
         } catch is CancellationError {
         } catch { if metas[shelf] == nil { failure = error.localizedDescription } }
+    }
+
+    /// Letterboxd hands out a hundred at a time.
+    private func letterboxd(_ id: String) async throws -> [MetaItem] {
+        guard let shelf = LetterboxdStore.Shelf(rawValue: id) else { return [] }
+        var all: [MetaItem] = []
+        while all.count < 500 {
+            let page = try await LetterboxdStore.shared.films(shelf, skip: all.count)
+            all += page
+            if page.count < 100 { break }
+        }
+        return all
     }
 
     private func unique(_ metas: [MetaItem]) -> [MetaItem] {

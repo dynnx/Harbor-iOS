@@ -188,7 +188,7 @@ struct DiscoveryQueueView: View {
     @State private var drag: CGSize = .zero
     @State private var flyingOut = false
     @State private var opened: MetaItem?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReducedMotion private var reduceMotion
 
     private let threshold: CGFloat = 110
 

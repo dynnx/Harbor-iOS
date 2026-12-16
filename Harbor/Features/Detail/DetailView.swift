@@ -52,6 +52,7 @@ final class DetailModel {
         async let fallback = fallbackRelated()
         omdb = await scores
         tmdb = await details
+        if let own = tmdb?.translatedOverview { meta.description = own }
         related = tmdb?.recommendations.isEmpty == false ? (tmdb?.recommendations ?? []) : await fallback
         async let more = MDBList.scores(imdb: meta.imdb, isMovie: meta.isMovie)
         async let episodes = meta.seasons.isEmpty ? [:] : EpisodeRatings.load(meta.imdb)

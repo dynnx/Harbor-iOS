@@ -3,7 +3,7 @@ import SwiftUI
 /// Library tab: watchlist, lists, what was watched, the calendar, and the lists of every linked account.
 struct LibraryView: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case watchlist, lists, watched, history, calendar, anilist, trakt, simkl, mal, servers
+        case watchlist, lists, watched, history, calendar, anilist, trakt, simkl, mal, letterboxd, servers
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -16,6 +16,7 @@ struct LibraryView: View {
             case .trakt: "Trakt"
             case .simkl: "Simkl"
             case .mal: "MyAnimeList"
+            case .letterboxd: "Letterboxd"
             case .servers: "My servers"
             }
         }
@@ -26,6 +27,7 @@ struct LibraryView: View {
             case .trakt: TraktStore.shared.isConnected
             case .simkl: SimklStore.shared.isConnected
             case .mal: MALStore.shared.isConnected && !ParentalStore.shared.hidesAnime
+            case .letterboxd: LetterboxdStore.shared.isConnected
             case .servers: !MediaServerStore.shared.connections.isEmpty
             default: true
             }
@@ -48,6 +50,7 @@ struct LibraryView: View {
             case .trakt: LibraryAccountView(account: .trakt)
             case .simkl: LibraryAccountView(account: .simkl)
             case .mal: LibraryAccountView(account: .mal)
+            case .letterboxd: LibraryAccountView(account: .letterboxd)
             case .servers: MediaServerBrowseView()
             }
         }

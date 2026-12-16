@@ -172,6 +172,7 @@ enum HomeTMDB {
         var comps = URLComponents(string: "https://api.themoviedb.org/3" + source.path)!
         var items = source.query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         items.append(URLQueryItem(name: "page", value: String(source.pinnedPage ?? page)))
+        if let language = MetadataStore.shared.listLanguage, source.query["language"] == nil { items.append(URLQueryItem(name: "language", value: language)) }
         if hideAdult { items.append(URLQueryItem(name: "include_adult", value: "false")) }
         var headers = ["Accept": "application/json"]
         if key.count > 40 { headers["Authorization"] = "Bearer \(key)" } else { items.append(URLQueryItem(name: "api_key", value: key)) }

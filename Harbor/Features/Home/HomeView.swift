@@ -150,7 +150,7 @@ struct HeroCarousel: View {
     let items: [MetaItem]
     @State private var current: String?
     @State private var userTouched = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReducedMotion private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {

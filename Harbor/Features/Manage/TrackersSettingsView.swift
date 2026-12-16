@@ -29,7 +29,7 @@ struct SettingsTrackersSection: View {
         } header: {
             Text("Trackers")
         } footer: {
-            Text("Connect Trakt, Simkl, AniList or MyAnimeList to keep what you watch in sync.")
+            Text("Connect Trakt, Simkl, AniList or MyAnimeList to keep what you watch in sync, or Letterboxd to see your lists.")
         }
         .listRowBackground(Color.surface)
     }
@@ -42,6 +42,7 @@ struct TrackersSettingsView: View {
             SimklSettingsSection()
             AniListSettingsSection()
             MALSettingsSection()
+            LetterboxdSettingsSection()
             Section {
                 StatusLine(kind: .info, text: "Sign-ins are stored in this device's Keychain. Trakt and Simkl follow films and shows as you play them. AniList and MyAnimeList follow anime opened from an anime catalog (Kitsu, MAL or AniList ids).")
             }
@@ -472,4 +473,45 @@ private struct MALSettingsSection: View {
             }
         }
     }
+}
+
+// MARK: - Letterboxd
+
+private struct LetterboxdSettingsSection: View {
+    @State private var typed = ""
+    private var store: LetterboxdStore { LetterboxdStore.shared }
+
+    var body: some View {
+        Section {
+            if store.isConnected {
+                TrackerAccountRow(name: store.displayName ?? store.username, detail: "letterboxd.com/\(store.username)")
+                ForEach(LetterboxdStore.Shelf.allCases) { shelf in
+                    SettingToggle(title: "\(shelf.title) on Home", isOn: Binding(
+                        get: { store.homeShelves.contains(shelf.rawValue) },
+                        set: { if $0 { store.homeShelves.insert(shelf.rawValue) } else { store.homeShelves.remove(shelf.rawValue) } }))
+                }
+                TrackerDisconnectButton(service: "Letterboxd") { store.disconnect(); typed = "" }
+            } else {
+                HStack(spacing: 10) {
+                    TrackerField(title: "Letterboxd username", text: $typed).submitLabel(.done).onSubmit(connect)
+                    if store.isWorking {
+                        ProgressView().frame(minWidth: 44, minHeight: 44)
+                    } else {
+                        Button("Connect", action: connect)
+                            .buttonStyle(.borderless).fontWeight(.semibold).frame(minHeight: 44)
+                            .disabled(typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                if let failure = store.failure { StatusLine(kind: .failure, text: failure) }
+            }
+        } header: {
+            Text("Letterboxd")
+        } footer: {
+            Text(store.isConnected ? "Your lists are in the Library too. Harbor only reads them."
+                 : "Your watchlist and liked films, read from your public profile. No password needed. Lists come through stremboxd.com, which sees the username.")
+        }
+        .listRowBackground(Color.surface)
+    }
+
+    private func connect() { Task { await store.connect(typed) } }
 }

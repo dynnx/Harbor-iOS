@@ -107,6 +107,7 @@ final class ProfileStore {
         TraktStore.useActiveProfile()
         SimklStore.useActiveProfile()
         MALStore.useActiveProfile()
+        LetterboxdStore.useActiveProfile()
         AniListStore.useActiveProfile()
         AniListLibrary.useActiveProfile()
         MangaStore.useActiveProfile()

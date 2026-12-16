@@ -349,7 +349,7 @@ struct EmptyStateView: View {
 struct Skeleton: View {
     var radius: CGFloat = Radius.lg
     @State private var phase: CGFloat = -1
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReducedMotion private var reduceMotion
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)

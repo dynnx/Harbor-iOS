@@ -148,6 +148,7 @@
 		8200FF3E920E4001F8D6CC7B /* HomeRails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F66D6F832316D66C430D1B9 /* HomeRails.swift */; };
 		82609E64EC344471C07C2524 /* TVRemoteCasting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCF1B2800C8C413EBA8C5705 /* TVRemoteCasting.swift */; };
 		829395488915051478A87899 /* LibraryWatchlistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31C65FF2E5BBB95B0606E6A /* LibraryWatchlistView.swift */; };
+		82E4800865D20E2D52AF21E3 /* LetterboxdStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71EDFFEB425740A6B51E8DC6 /* LetterboxdStore.swift */; };
 		838B3340233922A4BD8A7158 /* DiscoverGenreTiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 457D83EAB7241C46F490468E /* DiscoverGenreTiles.swift */; };
 		85C1B5C732EF84FDEB611A14 /* SportsLeagueCatalogData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72DF84709030554A3A5BCA75 /* SportsLeagueCatalogData.swift */; };
 		85D1C474DCB2248C59988F09 /* anime-awards.json in Resources */ = {isa = PBXBuildFile; fileRef = BCE255C4EB198038B413200D /* anime-awards.json */; };
@@ -423,6 +424,7 @@
 		6E85B613F223C74646E2739A /* SportsLiveActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsLiveActivities.swift; sourceTree = "<group>"; };
 		6F582EF9BCCA8E0B650BF692 /* AnimeExtrasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimeExtrasView.swift; sourceTree = "<group>"; };
 		6F6FF92827AE643CBB3B118E /* DebridSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebridSettingsView.swift; sourceTree = "<group>"; };
+		71EDFFEB425740A6B51E8DC6 /* LetterboxdStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LetterboxdStore.swift; sourceTree = "<group>"; };
 		72DF84709030554A3A5BCA75 /* SportsLeagueCatalogData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsLeagueCatalogData.swift; sourceTree = "<group>"; };
 		73FDE6F85F3CFA1B34E9949A /* PlayerViewModel+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlayerViewModel+Actions.swift"; sourceTree = "<group>"; };
 		756BA2762C7951076AD4B9AB /* StreamDownloadMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamDownloadMenu.swift; sourceTree = "<group>"; };
@@ -1091,6 +1093,7 @@
 			children = (
 				D381EC55EF649FCAF7F27BF0 /* AniListLibrary.swift */,
 				3235A3EFB684D64050F3D703 /* AniListStore.swift */,
+				71EDFFEB425740A6B51E8DC6 /* LetterboxdStore.swift */,
 				46255E4BCCB7275F9C1192B6 /* MALStore.swift */,
 				57C5757DC101F5EE9377619D /* SimklStore.swift */,
 				FF97C3153236A9556433E473 /* TrackerHub.swift */,
@@ -1438,6 +1441,7 @@
 				CE81741FAC0129A0FEB9DF2A /* KidsCatalog.swift in Sources */,
 				170C4ADA1FAF0BAA240606ED /* KidsGate.swift in Sources */,
 				C4A2BEA6BC7A4134FBCD6055 /* KidsViews.swift in Sources */,
+				82E4800865D20E2D52AF21E3 /* LetterboxdStore.swift in Sources */,
 				F5B6E2789B539C9CC1BB12A8 /* LibraryAccountViews.swift in Sources */,
 				F90F159919EF5EBDFF00B6FC /* LibraryCalendarView.swift in Sources */,
 				71BFA306BB26785CF1E36F40 /* LibraryHistoryView.swift in Sources */,

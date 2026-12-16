@@ -113,6 +113,19 @@ final class MetadataStore {
         }
     }
 
+    // MARK: Language
+
+    /// The language TMDB answers in, like "es" or "pt-BR". Empty is English.
+    var language: String = UserDefaults.standard.string(forKey: "metadata.language") ?? "" {
+        didSet { d.set(language, forKey: "metadata.language") }
+    }
+    /// Off keeps English names, so only descriptions change language.
+    var translatesTitles: Bool = UserDefaults.standard.object(forKey: "metadata.translateTitles") as? Bool ?? true {
+        didSet { d.set(translatesTitles, forKey: "metadata.translateTitles") }
+    }
+    /// For lists, where the name is what is read.
+    var listLanguage: String? { translatesTitles && !language.isEmpty ? language : nil }
+
     // MARK: Region
 
     /// ISO 3166-1 region used for "Watch on" availability and streaming rails.

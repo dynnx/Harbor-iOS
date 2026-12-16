@@ -90,7 +90,19 @@ extension Font {
 
 extension Animation {
     /// Harbor's `--ease-out` cubic-bezier(0.16, 1, 0.3, 1).
-    static func harbor(_ duration: Double = 0.25) -> Animation { .timingCurve(0.16, 1, 0.3, 1, duration: duration) }
+    /// With reduced motion things settle at once instead of gliding.
+    static func harbor(_ duration: Double = 0.25) -> Animation {
+        UserDefaults.standard.bool(forKey: "reduceMotion") || UIAccessibility.isReduceMotionEnabled
+            ? .linear(duration: min(duration, 0.1)) : .timingCurve(0.16, 1, 0.3, 1, duration: duration)
+    }
+}
+
+/// True when the iPhone's own Reduce Motion is on, or Harbor's.
+@propertyWrapper
+struct ReducedMotion: DynamicProperty {
+    @Environment(\.accessibilityReduceMotion) private var system
+    @AppStorage("reduceMotion") private var own = false
+    var wrappedValue: Bool { system || own }
 }
 
 extension ShapeStyle where Self == Color {

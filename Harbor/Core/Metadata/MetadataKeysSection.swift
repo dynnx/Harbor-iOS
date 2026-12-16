@@ -8,7 +8,33 @@ struct MetadataKeysSection: View {
         MetadataKeyEditor(service: .mdblist)
         MetadataKeyEditor(service: .fanart)
         MetadataKeyEditor(service: .rpdb)
+        MetadataLanguageSection()
         MetadataRegionSection()
+    }
+}
+
+private struct MetadataLanguageSection: View {
+    private static let codes = ["ar", "bg", "bn", "cs", "da", "de", "el", "es", "es-MX", "fa", "fi", "fr", "he", "hi", "hr", "hu", "id", "it", "ja", "ko",
+                                "ms", "nl", "no", "pl", "pt", "pt-BR", "ro", "ru", "sr", "sv", "ta", "te", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"]
+
+    var body: some View {
+        @Bindable var store = MetadataStore.shared
+        Section {
+            Picker(selection: $store.language) {
+                Text("English").tag("")
+                ForEach(Self.codes, id: \.self) { Text(Locale.current.localizedString(forIdentifier: $0)?.capitalizedFirst ?? $0).tag($0) }
+            } label: {
+                SettingLabel(title: "Descriptions in", detail: "Uses English where nobody has translated a title yet.")
+            }
+            if !store.language.isEmpty {
+                SettingToggle(title: "Translate names too", detail: "Off keeps English names on posters.", isOn: $store.translatesTitles)
+            }
+        } header: {
+            Text("Language")
+        } footer: {
+            Text("Translations come from TMDB and need your TMDB key. Addon catalogs stay in their own language.")
+        }
+        .listRowBackground(Color.surface)
     }
 }
 

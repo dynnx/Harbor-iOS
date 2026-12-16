@@ -34,6 +34,8 @@ struct TMDBDetails {
     var collection: TMDBCollectionRef?
     /// Where the title streams in the user's region (see `MetadataStore.region`).
     var watchProviders: [WatchProvider] = []
+    /// The description in the language picked in Settings. Nil in English.
+    var translatedOverview: String?
 }
 
 enum TMDB {
@@ -85,7 +87,7 @@ enum TMDB {
     @MainActor
     static func list(_ path: String, type: String? = nil, page: Int = 1) async -> [MetaItem] {
         let k = key
-        guard !k.isEmpty, let json = try? await get(path, ["page": String(page)], key: k),
+        guard !k.isEmpty, let json = try? await get(path, ["page": String(page)].merging(MetadataStore.shared.listLanguage.map { ["language": $0] } ?? [:]) { $1 }, key: k),
               let results = json["results"] as? [[String: Any]] else { return [] }
         let adultOff = AppSettings.shared.hideAdult
         return results.filter { !adultOff || ($0["adult"] as? Bool) != true }.compactMap { item(from: $0, fallbackType: type) }
@@ -107,6 +109,7 @@ enum TMDB {
         let k = key
         guard !k.isEmpty else { return nil }
         let kind = meta.isMovie ? "movie" : "tv"
+        let language = MetadataStore.shared.language
         var tmdbId: Int?
         if meta.id.hasPrefix("tmdb:") { tmdbId = Int(meta.id.dropFirst(5).split(separator: ":").first ?? "") }
         if tmdbId == nil, let imdb = meta.imdb,
@@ -119,11 +122,13 @@ enum TMDB {
         guard let tmdbId,
               let json = try? await get("/\(kind)/\(tmdbId)",
                                         ["append_to_response": "credits,recommendations,videos,images,watch/providers,reviews,external_ids",
-                                         "include_image_language": "en,null"],
+                                         "include_image_language": "en,null", "include_video_language": "en,null"]
+                                            .merging(language.isEmpty ? [:] : ["language": language, "include_video_language": "\(language.prefix(2)),en,null"]) { $1 },
                                         key: k) else { return nil }
         var d = TMDBDetails(tmdbId: tmdbId)
         d.tagline = (json["tagline"] as? String)?.nilIfEmpty
         d.status = json["status"] as? String
+        if !language.isEmpty { d.translatedOverview = (json["overview"] as? String)?.nilIfEmpty }
         d.networks = ((json["networks"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }
         let cast = ((json["credits"] as? [String: Any])?["cast"] as? [[String: Any]]) ?? []
         d.cast = cast.prefix(24).compactMap { c in

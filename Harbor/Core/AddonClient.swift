@@ -2,7 +2,7 @@ import Foundation
 
 /// Stateless HTTP client for the Stremio addon protocol.
 enum AddonClient {
-    private struct CatalogResponse: Decodable {
+    struct CatalogResponse: Decodable {
         let metas: [MetaItem]
         enum CodingKeys: String, CodingKey { case metas, metasDetailed }
         init(from decoder: Decoder) throws {

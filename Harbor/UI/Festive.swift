@@ -60,7 +60,7 @@ final class FestiveStore: @unchecked Sendable {
 /// Gentle snow over the whole app. It never takes a touch, and stops for Reduce Motion.
 struct SnowfallView: View {
     var count = 48
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReducedMotion private var reduceMotion
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -93,7 +93,7 @@ struct SnowfallView: View {
 struct SantaSleighFlyover: View {
     @State private var start: Date?
     @State private var hohoAt: Date?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReducedMotion private var reduceMotion
     @Environment(\.scenePhase) private var phase
     private let duration: TimeInterval = 9
 
@@ -192,7 +192,7 @@ struct ChristmasBanner: View {
 
 /// A string of bulbs that twinkle in turn.
 struct ChristmasLights: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReducedMotion private var reduceMotion
     private let colors: [Color] = [.oklch(0.68, 0.21, 25), .oklch(0.78, 0.16, 145), .oklch(0.85, 0.15, 85), .oklch(0.72, 0.13, 240)]
 
     var body: some View {
