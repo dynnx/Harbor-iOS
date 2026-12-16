@@ -125,6 +125,6 @@ final class SportsSettings {
         showsMarketOdds = d.bool(forKey: "sports.showsMarketOdds")
         hidesScores = d.bool(forKey: "sports.hidesScores")
         showsOdds = d.bool(forKey: "sports.showsOdds")
-        esportsTitles = d.stringArray(forKey: "sports.esportsTitles") ?? SportsEsportsTitle.allCases.map(\.rawValue)
+        esportsTitles = d.stringArray(forKey: "sports.esportsTitles") ?? SportsEsportsTitle.standard.map(\.rawValue)
     }
 }
