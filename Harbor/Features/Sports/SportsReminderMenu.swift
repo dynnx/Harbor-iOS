@@ -35,13 +35,13 @@ struct SportsReminderChoices: View {
     var body: some View {
         let reminders = SportsReminders.shared
         let on = reminders.isSet(game)
-        let open = SportsReminderLead.allCases.filter { lead in (game.start?.timeIntervalSinceNow ?? 0) > lead.seconds + 60 }
+        let open = !game.timeSet ? [] : SportsReminderLead.allCases.filter { lead in (game.start?.timeIntervalSinceNow ?? 0) > lead.seconds + 60 }
         ForEach(open) { lead in
             Button { Task { await reminders.set(game, lead: lead) } } label: {
                 if on, reminders.lead(for: game.uid) == lead { Label(lead.name, systemImage: "checkmark") } else { Text(lead.name) }
             }
         }
-        if open.isEmpty, !on { Button("When it starts") { Task { await reminders.set(game, lead: .five) } } }
+        if open.isEmpty, !on { Button(game.timeSet ? "When it starts" : "On the day, at 9:00") { Task { await reminders.set(game, lead: .five) } } }
         if on { Button("Cancel reminder", systemImage: "bell.slash", role: .destructive) { Task { await reminders.toggle(game) } } }
     }
 }
@@ -56,6 +56,6 @@ struct SportsReminderButton: View {
             Label(on ? "Reminder on" : "Remind me", systemImage: on ? "bell.fill" : "bell")
         }
         .buttonStyle(GlassPillStyle())
-        .accessibilityValue(on ? SportsReminders.shared.lead(for: game.uid).name : "")
+        .accessibilityValue(on && game.timeSet ? SportsReminders.shared.lead(for: game.uid).name : "")
     }
 }
