@@ -43,6 +43,7 @@ struct TrackersSettingsView: View {
             AniListSettingsSection()
             MALSettingsSection()
             LetterboxdSettingsSection()
+            WatchedPointSection()
             Section {
                 StatusLine(kind: .info, text: "Sign-ins are stored in this device's Keychain. Trakt and Simkl follow films and shows as you play them. AniList and MyAnimeList follow anime opened from an anime catalog (Kitsu, MAL or AniList ids).")
             }
@@ -164,6 +165,50 @@ private struct TrackerField: View {
         .autocorrectionDisabled()
         .frame(minHeight: 44)
         .accessibilityLabel(title)
+    }
+}
+
+/// Sends what was watched before the account was connected.
+private struct AnimeSyncButton: View {
+    let list: TrackerHub.AnimeList
+    @State private var working = false
+    @State private var note: String?
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            working = true; note = nil
+            Task {
+                let (sent, failed) = await TrackerHub.shared.sendAnime(to: list)
+                working = false
+                note = sent + failed == 0 ? "No watched anime here yet."
+                    : failed == 0 ? "\(sent) anime \(sent == 1 ? "is" : "are") up to date."
+                    : "\(sent) up to date, \(failed) couldn't be matched or sent."
+            }
+        } label: {
+            HStack {
+                Label("Send what I watched", systemImage: "arrow.clockwise")
+                Spacer(minLength: 0)
+                if working { ProgressView() }
+            }
+        }
+        .disabled(working)
+        if let note { StatusLine(kind: .info, text: note) }
+    }
+}
+
+private struct WatchedPointSection: View {
+    @Bindable private var settings = AppSettings.shared
+
+    var body: some View {
+        Section {
+            Picker(selection: $settings.finishedPercent) {
+                ForEach([70, 80, 85, 90, 92, 95], id: \.self) { Text("\($0)%").tag($0) }
+            } label: {
+                SettingLabel(title: "Count as watched at", detail: "How far through a title has to be before Harbor and your trackers mark it watched.")
+            }
+        } header: { Text("Watched") }
+        .listRowBackground(Color.surface)
     }
 }
 
@@ -328,6 +373,7 @@ private struct AniListSettingsSection: View {
                               isOn: $store.mangaSyncEnabled)
                 SettingToggle(title: "Show my lists on Home", detail: "Adds what you're watching and reading on AniList to Continue Watching and Continue Reading.",
                               isOn: $store.showOnHome)
+                AnimeSyncButton(list: .aniList).disabled(!store.syncEnabled)
                 TrackerDisconnectButton(service: "AniList") { store.signOut() }
             } else {
                 Button {
@@ -410,6 +456,7 @@ private struct MALSettingsSection: View {
                               isOn: $store.syncEnabled)
                 SettingToggle(title: "Update reading progress", detail: "Finishing a manga chapter moves your MyAnimeList progress forward.",
                               isOn: $store.mangaSyncEnabled)
+                AnimeSyncButton(list: .myAnimeList).disabled(!store.syncEnabled)
                 TrackerDisconnectButton(service: "MyAnimeList") { store.signOut() }
             } else {
                 Button {

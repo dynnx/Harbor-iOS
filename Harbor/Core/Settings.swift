@@ -98,6 +98,7 @@ final class AppSettings {
     var addonTimeout: Int { didSet { d.set(addonTimeout, forKey: "addonTimeout") } }
     var blurUnwatchedEpisodes: Bool { didSet { d.set(blurUnwatchedEpisodes, forKey: "blurUnwatchedEpisodes") } }
     var showContinueWatching: Bool { didSet { d.set(showContinueWatching, forKey: "showContinueWatching") } }
+    var finishedPercent: Int { didSet { d.set(finishedPercent, forKey: "finishedPercent") } }
     var startTab: String { didSet { d.set(startTab, forKey: "startTab") } }
     var haptics: Bool { didSet { d.set(haptics, forKey: "haptics") } }
 
@@ -164,6 +165,7 @@ final class AppSettings {
         addonTimeout = d.object(forKey: "addonTimeout") as? Int ?? 25
         blurUnwatchedEpisodes = d.object(forKey: "blurUnwatchedEpisodes") as? Bool ?? false
         showContinueWatching = d.object(forKey: "showContinueWatching") as? Bool ?? true
+        finishedPercent = min(max(d.object(forKey: "finishedPercent") as? Int ?? 92, 70), 98)
         startTab = d.object(forKey: "startTab") as? String ?? "home"
         haptics = d.object(forKey: "haptics") as? Bool ?? true
         autoNextOnStall = d.object(forKey: "autoNextOnStall") as? Bool ?? true

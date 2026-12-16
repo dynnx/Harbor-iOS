@@ -49,7 +49,8 @@ final class LibraryStore: PlaybackReporting {
     private(set) static var shared = LibraryStore()
     static func useActiveProfile() { shared = LibraryStore() }
     @ObservationIgnored private let space = ProfileSpace.current
-    static let finishedRatio = 0.92
+    /// How far through a title has to be before it counts as watched.
+    static var finishedRatio: Double { Double(AppSettings.shared.finishedPercent) / 100 }
 
     private(set) var entries: [String: LibraryEntry] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?

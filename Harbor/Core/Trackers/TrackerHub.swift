@@ -153,6 +153,24 @@ final class TrackerHub {
         advanceAnime([target])
     }
 
+    enum AnimeList { case aniList, myAnimeList }
+
+    /// Sends the furthest episode watched of every anime in the library to one list. Progress there never goes down.
+    func sendAnime(to list: AnimeList) async -> (sent: Int, failed: Int) {
+        let list = list == .aniList ? (anilist.isConnected && anilist.syncEnabled ? list : nil) : (mal.isConnected && mal.syncEnabled ? list : nil)
+        guard let list else { return (0, 0) }
+        var sent = 0, failed = 0
+        for entry in LibraryStore.shared.entries.values.sorted(by: { ($0.lastWatched ?? .distantPast) > ($1.lastWatched ?? .distantPast) }).prefix(60) {
+            let far = entry.watched.compactMap { TrackerTarget(meta: entry.meta, videoId: $0) }.filter { $0.animeId != nil }
+                .map { (target: $0, episode: $0.kind == .movie ? 1 : $0.episode ?? 0) }.max { $0.episode < $1.episode }
+            guard let far, far.episode > 0 else { continue }
+            let done = list == .aniList ? await anilist.markWatched(target: far.target, episode: far.episode)
+                : await mal.markWatched(target: far.target, episode: far.episode)
+            if done { sent += 1 } else { failed += 1 }
+        }
+        return (sent, failed)
+    }
+
     private func advanceAnime(_ targets: [TrackerTarget]) {
         // One write per title: the furthest episode among those just watched.
         var furthest: [String: (target: TrackerTarget, episode: Int)] = [:]
