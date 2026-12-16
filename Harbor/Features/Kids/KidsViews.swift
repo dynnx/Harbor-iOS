@@ -142,7 +142,7 @@ struct KidsView: View {
         var seen = Set(hero.map(\.id))
         return rows.compactMap { row in
             let metas = row.metas.filter { seen.insert($0.id).inserted }
-            return metas.count >= 4 ? (row.rail, metas) : nil
+            return metas.count >= 4 ? (rail: row.rail, metas: metas) : nil
         }
     }
 
@@ -236,7 +236,7 @@ struct KidsView: View {
             let top = await picks
             guard !Task.isCancelled, wanted == key else { return }
             hero = top
-            rows = rails.enumerated().compactMap { i, r in (pages[i]?.isEmpty ?? true) ? nil : (r, pages[i]!) }
+            rows = rails.enumerated().compactMap { i, r in (pages[i]?.isEmpty ?? true) ? nil : (rail: r, metas: pages[i]!) }
             plain = []
         } else {
             async let animation = KidsCatalog.cinemeta("Animation")
@@ -245,7 +245,7 @@ struct KidsView: View {
             guard !Task.isCancelled, wanted == key else { return }
             hero = Array(a.filter { $0.background != nil }.prefix(5))
             rows = []
-            plain = [("Animated films", a), ("Family films", f)].filter { !$0.1.isEmpty }
+            plain = [(title: "Animated films", metas: a), (title: "Family films", metas: f)].filter { !$0.metas.isEmpty }
         }
         isLoading = false
         if !rows.isEmpty || !plain.isEmpty { loadedKey = wanted }

@@ -151,7 +151,7 @@ final class ProfileStore {
         let settings = Mirror(reflecting: AppSettings.shared).children.compactMap(\.label)
             .map { $0.hasPrefix("_") ? String($0.dropFirst()) : $0 }
         return (settings + ["themePreset", "themeCustom", "themePresetAccentBaseline", "homeRails.classic", "homeRails.streaming", "homeRails.services",
-                            "homeRails.region", "homeRows", "manga.usesMangaDex", "manga.readerPrefs"])
+                            "homeRails.region", "reduceMotion", "homeRows", "manga.usesMangaDex", "manga.readerPrefs"])
             .filter { name in name == "manga.usesMangaDex" || name == "manga.readerPrefs" || !personalKeys.contains { name.hasPrefix($0) } }
     }()
 

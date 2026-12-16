@@ -6,7 +6,7 @@ import Foundation
 enum KidsGate {
     nonisolated static let ages = [3, 5, 7, 9, 12]
     private static let ageKey = "kids.age"
-    private static let excluded = "27,53"
+    nonisolated private static let excluded = "27,53"
 
     /// A kid is watching.
     static var isActive: Bool { ProfileStore.shared.active.isKid }

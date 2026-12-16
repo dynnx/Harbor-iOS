@@ -229,7 +229,7 @@ struct ParentsGuideView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Button {
                 Haptics.select()
-                withAnimation(.harbor()) { if isOpen { open.remove(c.id) } else { open.insert(c.id) } }
+                withAnimation(.harbor()) { open.toggle(c.id) }
             } label: {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 7) {
@@ -317,7 +317,7 @@ struct TitleReviewsView: View {
                 Button("This one has spoilers. Show it") { withAnimation(.harbor()) { _ = expanded.insert(r.id) } }
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.accent).frame(minHeight: 36)
             } else {
-                Button { withAnimation(.harbor()) { if isOpen { expanded.remove(r.id) } else { expanded.insert(r.id) } } } label: {
+                Button { withAnimation(.harbor()) { expanded.toggle(r.id) } } label: {
                     Text(r.text).font(.subheadline).foregroundStyle(Color.inkMuted).lineSpacing(2).lineLimit(isOpen ? nil : 6)
                         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }

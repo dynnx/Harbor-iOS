@@ -24,6 +24,13 @@ enum Storage {
     static func remove(_ name: String) { try? FileManager.default.removeItem(at: url(name)) }
 }
 
+extension Set {
+    /// In if it wasn't, out if it was.
+    mutating func toggle(_ member: Element) {
+        if contains(member) { remove(member) } else { insert(member) }
+    }
+}
+
 enum HTTPError: LocalizedError {
     case badURL
     case status(Int)

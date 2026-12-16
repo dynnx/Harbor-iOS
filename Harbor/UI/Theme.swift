@@ -92,7 +92,7 @@ extension Animation {
     /// Harbor's `--ease-out` cubic-bezier(0.16, 1, 0.3, 1).
     /// With reduced motion things settle at once instead of gliding.
     static func harbor(_ duration: Double = 0.25) -> Animation {
-        UserDefaults.standard.bool(forKey: "reduceMotion") || UIAccessibility.isReduceMotionEnabled
+        ProfileSpace.current.defaults.bool(forKey: "reduceMotion") || UIAccessibility.isReduceMotionEnabled
             ? .linear(duration: min(duration, 0.1)) : .timingCurve(0.16, 1, 0.3, 1, duration: duration)
     }
 }

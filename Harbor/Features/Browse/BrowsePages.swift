@@ -10,7 +10,7 @@ enum BrowseRoute: Hashable {
     case year(Int, kind: String)
     case keyword(id: Int, name: String, kind: String)
 
-    @ViewBuilder var destination: some View {
+    @MainActor @ViewBuilder var destination: some View {
         switch self {
         case .moods: BrowseMoodsView()
         case .collections: BrowseCollectionsView()

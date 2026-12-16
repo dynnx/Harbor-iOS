@@ -78,6 +78,7 @@ struct ProfilePickerView: View {
     private var store: ProfileStore { .shared }
 
     var body: some View {
+        GeometryReader { geo in
         ScrollView {
             VStack(spacing: 34) {
                 VStack(spacing: 10) {
@@ -106,10 +107,10 @@ struct ProfilePickerView: View {
                     .buttonStyle(GlassPillStyle())
             }
             .padding(.horizontal, Spacing.page).padding(.vertical, 40)
-            .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical, alignment: .center) { height, _ in height }
+            .frame(maxWidth: .infinity, minHeight: geo.size.height)
         }
         .scrollBounceBehavior(.basedOnSize)
+        }
         .background(Color.canvas.ignoresSafeArea())
         .sheet(item: $asking) { ask in
             switch ask {
