@@ -6,6 +6,11 @@ struct MangaReaderSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     private let store = MangaStore.shared
 
+    private func time(_ key: WritableKeyPath<MangaReaderPrefs, Int>) -> Binding<Date> {
+        Binding(get: { Calendar.current.date(bySettingHour: store.prefs[keyPath: key] / 60, minute: store.prefs[keyPath: key] % 60, second: 0, of: Date()) ?? Date() },
+                set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); store.prefs[keyPath: key] = (c.hour ?? 0) * 60 + (c.minute ?? 0) })
+    }
+
     var body: some View {
         @Bindable var store = store
         NavigationStack {
@@ -24,9 +29,22 @@ struct MangaReaderSettingsSheet: View {
                 } footer: {
                     Text(store.layout(for: model.manga.id) == nil ? "Auto scrolls webtoons and turns pages for manga. Now: \(model.mode.title.lowercased())." : "Remembered for this title.")
                 }
-                Section("Comfort") {
+                Section {
                     LabeledContent("Dim") { Slider(value: $store.prefs.dim, in: 0...1).frame(maxWidth: 200).accessibilityLabel("Dim") }
                     LabeledContent("Warmth") { Slider(value: $store.prefs.warmth, in: 0...1).frame(maxWidth: 200).accessibilityLabel("Warmth") }
+                    Toggle("Inverted pages", isOn: $store.prefs.invert)
+                    Toggle("Only at night", isOn: $store.prefs.nightOnly)
+                    if store.prefs.nightOnly {
+                        DatePicker("From", selection: time(\.nightStart), displayedComponents: .hourAndMinute)
+                        DatePicker("Until", selection: time(\.nightEnd), displayedComponents: .hourAndMinute)
+                    }
+                } header: {
+                    Text("Comfort")
+                } footer: {
+                    Text("Inverted pages turn white paper black." + (store.prefs.nightOnly ? " Outside these hours pages look normal." : ""))
+                }
+                Section("Look") {
+                    Toggle("Black and white", isOn: $store.prefs.blackAndWhite)
                     Picker("Background", selection: $store.prefs.bg) {
                         ForEach(MangaReaderBackground.allCases) { Text($0.title).tag($0) }
                     }
@@ -41,6 +59,10 @@ struct MangaReaderSettingsSheet: View {
                     } else {
                         Toggle("Read right to left", isOn: $store.prefs.rtl)
                         Toggle("Two pages when sideways", isOn: $store.prefs.spreads)
+                        if store.prefs.spreads {
+                            Toggle("Cover on its own", isOn: $store.prefs.singleCover)
+                            Toggle("Wide pages on their own", isOn: $store.prefs.smartSpreads)
+                        }
                     }
                     Toggle("Go on to the next chapter", isOn: $store.prefs.autoNextChapter)
                 }
@@ -85,6 +107,20 @@ struct MangaReaderChaptersSheet: View {
                                 Spacer()
                                 Text(store.server(model.manga.serverId)?.name ?? "").foregroundStyle(Color.inkMuted)
                                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
+                            }
+                        }
+                        .listRowBackground(Color.surface)
+                    }
+                    let marks = store.bookmarks.filter { mark in model.chapters.contains { $0.id == mark.chapterId } }
+                    if words.isEmpty, !marks.isEmpty {
+                        Section("Bookmarks") {
+                            ForEach(marks) { mark in
+                                Button {
+                                    dismiss()
+                                    if mark.chapterId == model.chapter?.id { model.jump(to: mark.page) }
+                                    else if let i = model.chapters.firstIndex(where: { $0.id == mark.chapterId }) { Task { await model.open(i, at: mark.page) } }
+                                } label: { LabeledContent(mark.chapterLabel) { Text("Page \(mark.page + 1)") }.foregroundStyle(Color.ink) }
+                                .swipeActions { Button("Remove", role: .destructive) { store.removeBookmark(mark) } }
                             }
                         }
                         .listRowBackground(Color.surface)

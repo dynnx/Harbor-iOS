@@ -37,6 +37,8 @@ final class MangaStore {
     private(set) var readingLog: [String: Int] = ProfileSpace.current.defaults.dictionary(forKey: "manga.readingLog") as? [String: Int] ?? [:]
     /// Newest first.
     private(set) var progress: [MangaProgressEntry] = []
+    /// Pages marked to come back to, newest first.
+    private(set) var bookmarks: [MangaBookmark] = []
     /// Manga id → chapter ids marked read on this device.
     private(set) var readChapters: [String: [String]] = [:]
     var prefs: MangaReaderPrefs {
@@ -49,6 +51,7 @@ final class MangaStore {
     private static let favoritesFile = "manga-favorites.json"
     private static let progressFile = "manga-progress.json"
     private static let readFile = "manga-read.json"
+    private static let bookmarksFile = "manga-bookmarks.json"
 
     @ObservationIgnored private var clients: [String: SuwayomiClient] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -67,6 +70,7 @@ final class MangaStore {
         favorites = Storage.load([MangaFavEntry].self, from: ProfileSpace.current.file(Self.favoritesFile)) ?? []
         progress = (Storage.load([MangaProgressEntry].self, from: ProfileSpace.current.file(Self.progressFile)) ?? []).sorted { $0.updatedAt > $1.updatedAt }
         readChapters = Storage.load([String: [String]].self, from: ProfileSpace.current.file(Self.readFile)) ?? [:]
+        bookmarks = Storage.load([MangaBookmark].self, from: ProfileSpace.current.file(Self.bookmarksFile)) ?? []
         activeServerId = ProfileSpace.current.defaults.string(forKey: Self.activeKey) ?? ""
         prefs = ProfileSpace.current.defaults.data(forKey: Self.prefsKey)
             .flatMap { try? JSONDecoder().decode(MangaReaderPrefs.self, from: $0) } ?? MangaReaderPrefs()
@@ -211,6 +215,21 @@ final class MangaStore {
         if let client = client(owning: manga) {
             Task { try? await client.setLibrary(manga.id, inLibrary: adding) }
         }
+    }
+
+    // MARK: Bookmarks
+
+    func isBookmarked(_ chapterId: String, page: Int) -> Bool { bookmarks.contains { $0.chapterId == chapterId && $0.page == page } }
+
+    /// Marks a page, or takes the mark away. `page` counts from zero.
+    func toggleBookmark(manga: MangaSummary, chapter: MangaChapter, page: Int, of total: Int) {
+        if isBookmarked(chapter.id, page: page) { bookmarks.removeAll { $0.chapterId == chapter.id && $0.page == page } }
+        else { bookmarks.insert(MangaBookmark(manga: manga, chapterId: chapter.id, chapterLabel: chapter.label, page: page, totalPages: total, addedAt: Date()), at: 0) }
+        Storage.save(bookmarks, to: space.file(Self.bookmarksFile))
+    }
+    func removeBookmark(_ bookmark: MangaBookmark) {
+        bookmarks.removeAll { $0.id == bookmark.id }
+        Storage.save(bookmarks, to: space.file(Self.bookmarksFile))
     }
 
     // MARK: Progress

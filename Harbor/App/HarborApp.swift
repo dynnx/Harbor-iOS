@@ -380,6 +380,10 @@ extension View {
             .navigationDestination(for: MangaSourceRoute.self) { MangaSourceBrowseView(server: $0.server) }
             .navigationDestination(for: MangaNameRoute.self) { MangaOtherSourcesView(title: $0.title) }
             .navigationDestination(for: MangaHistoryRoute.self) { _ in MangaHistoryView() }
+            .navigationDestination(for: MangaBookmarksRoute.self) { _ in MangaBookmarksView() }
+            .navigationDestination(for: MangaCollectionsRoute.self) { _ in MangaCollectionsView() }
+            .navigationDestination(for: MangaUniverse.self) { MangaUniverseView(universe: $0) }
+            .navigationDestination(for: MangaCollectionList.self) { MangaCollectionListView(list: $0) }
             .navigationDestination(for: OfflineShowRoute.self) { OfflineShowView(metaId: $0.metaId) }
             .navigationDestination(for: OfflineMangaRoute.self) { OfflineMangaView(mangaId: $0.mangaId) }
             .navigationDestination(for: MangaDownloadsRoute.self) { _ in MangaDownloadsView() }

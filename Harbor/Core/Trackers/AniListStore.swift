@@ -395,7 +395,7 @@ final class AniListStore {
     // MARK: Around a title
 
     /// Enough of a title for its card; its page asks for the rest.
-    private static let cardFields = """
+    static let cardFields = """
         id idMal type title { romaji english native } coverImage { extraLarge large } format status episodes chapters averageScore genres isAdult \
         countryOfOrigin startDate { year }
         """

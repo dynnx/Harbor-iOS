@@ -5,7 +5,9 @@ import Observation
 struct MangaReaderRequest: Identifiable, Hashable {
     var manga: MangaSummary
     var chapterId: String?
-    var id: String { manga.id + "|" + (chapterId ?? "") }
+    /// Opens on this page, counted from zero, instead of where reading stopped.
+    var page: Int? = nil
+    var id: String { manga.id + "|" + (chapterId ?? "") + (page.map { "|\($0)" } ?? "") }
 }
 
 /// Browse state for one server: its filters, the current listing, and search.
@@ -257,6 +259,7 @@ struct MangaView: View {
                     let n = model.filter.isCustom ? model.filter.customCount : 0
                     Chip(title: n > 0 ? "Filters · \(n)" : "Filters", systemImage: "slider.horizontal.3", isSelected: model.filter.isCustom) { showFilters = true }
                     Chip(title: isRolling ? "Picking…" : "Surprise me", systemImage: "dice", isSelected: false) { surprise() }.disabled(isRolling)
+                    Chip(title: "Collections", systemImage: "square.stack", isSelected: false) { router.mangaPath.append(MangaCollectionsRoute()) }
                     ForEach(MangaFilter.all) { f in
                         Chip(title: f.title, systemImage: f.symbol, isSelected: model.filter == f) { model.select(f) }
                     }
@@ -325,6 +328,8 @@ struct MangaMenu: View {
     var body: some View {
         Menu {
             NavigationLink(value: MangaHistoryRoute()) { Label("Your reading", systemImage: "clock") }
+            NavigationLink(value: MangaBookmarksRoute()) { Label("Bookmarks", systemImage: "bookmark") }
+            NavigationLink(value: MangaCollectionsRoute()) { Label("Collections", systemImage: "square.stack") }
             NavigationLink(value: MangaDownloadsRoute()) { Label("Downloaded chapters", systemImage: "arrow.down.circle") }
             Button { showExtensions = true } label: { Label("Extensions", systemImage: "puzzlepiece.extension") }
             Button { showServers = true } label: { Label("Sources & language", systemImage: "slider.horizontal.3") }

@@ -158,6 +158,16 @@ struct MangaReaderPrefs: Codable, Hashable {
     /// Turning the phone sideways turns the reader, and shows facing pages together.
     var rotates: Bool = true
     var spreads: Bool = true
+    /// The first page stays on its own when two are shown together.
+    var singleCover: Bool = true
+    /// Wide scans stay on their own, so the pages after them still face the right way.
+    var smartSpreads: Bool = true
+    var invert: Bool = false
+    var blackAndWhite: Bool = false
+    /// Dimming, warmth and inverted pages only at certain hours; minutes after midnight.
+    var nightOnly: Bool = false
+    var nightStart: Int = 21 * 60
+    var nightEnd: Int = 7 * 60
     /// Points per second.
     var scrollSpeed: Double = 60
     /// Unread chapters kept on the device ahead of the one being read.
@@ -183,10 +193,35 @@ struct MangaReaderPrefs: Codable, Hashable {
         cropMargins = (try? c.decode(Bool.self, forKey: .cropMargins)) ?? false
         rotates = (try? c.decode(Bool.self, forKey: .rotates)) ?? true
         spreads = (try? c.decode(Bool.self, forKey: .spreads)) ?? true
+        singleCover = (try? c.decode(Bool.self, forKey: .singleCover)) ?? true
+        smartSpreads = (try? c.decode(Bool.self, forKey: .smartSpreads)) ?? true
+        invert = (try? c.decode(Bool.self, forKey: .invert)) ?? false
+        blackAndWhite = (try? c.decode(Bool.self, forKey: .blackAndWhite)) ?? false
+        nightOnly = (try? c.decode(Bool.self, forKey: .nightOnly)) ?? false
+        nightStart = (try? c.decode(Int.self, forKey: .nightStart)) ?? 21 * 60
+        nightEnd = (try? c.decode(Int.self, forKey: .nightEnd)) ?? 7 * 60
         scrollSpeed = (try? c.decode(Double.self, forKey: .scrollSpeed)) ?? 60
         keepSaved = (try? c.decode(Int.self, forKey: .keepSaved)) ?? 0
         deleteRead = (try? c.decode(Bool.self, forKey: .deleteRead)) ?? false
     }
+
+    /// Whether dimming, warmth and inverted pages apply at this moment. Hours may run past midnight.
+    func isComfortable(at now: Date) -> Bool {
+        guard nightOnly else { return true }
+        let c = Calendar.current.dateComponents([.hour, .minute], from: now), m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        return nightStart < nightEnd ? (nightStart..<nightEnd).contains(m) : nightStart > nightEnd && (m >= nightStart || m < nightEnd)
+    }
+}
+
+struct MangaBookmark: Codable, Hashable, Identifiable {
+    var manga: MangaSummary
+    var chapterId: String
+    var chapterLabel: String
+    /// Counted from zero.
+    var page: Int
+    var totalPages: Int
+    var addedAt: Date
+    var id: String { "\(chapterId)|\(page)" }
 }
 
 enum MangaFormat {

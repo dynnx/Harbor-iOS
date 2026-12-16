@@ -97,11 +97,12 @@ final class MangaReaderModel {
 
     /// Pages shown together: two facing ones on a wide screen, with the cover and double-page scans on their own.
     func spreads(_ s: Section, paired: Bool) -> [[Int]] {
+        let cover = store.prefs.singleCover, smart = store.prefs.smartSpreads
         guard paired else { return s.pages.indices.map { [$0] } }
         var out: [[Int]] = [], i = 0
-        func isWide(_ p: Int) -> Bool { (aspects[s.pages[p]] ?? 0.7) > 1 }
+        func isWide(_ p: Int) -> Bool { smart && (aspects[s.pages[p]] ?? 0.7) > 1 }
         while i < s.pages.count {
-            if i == 0 || isWide(i) || i + 1 >= s.pages.count || isWide(i + 1) { out.append([i]); i += 1 }
+            if (cover && i == 0) || isWide(i) || i + 1 >= s.pages.count || isWide(i + 1) { out.append([i]); i += 1 }
             else { out.append([i, i + 1]); i += 2 }
         }
         return out
@@ -109,7 +110,7 @@ final class MangaReaderModel {
 
     // MARK: Opening
 
-    func start(chapterId: String?) async {
+    func start(chapterId: String?, page: Int? = nil) async {
         requestedChapterId = chapterId
         isLoading = true
         Task { await MangaTracking.shared.fillCountries() }
@@ -135,7 +136,7 @@ final class MangaReaderModel {
         } else if let i = chapters.firstIndex(where: { !store.isRead(manga.id, $0) }) {
             target = i
         }
-        await open(target)
+        await open(target, at: chapterId == chapters[target].id ? page : nil)
     }
 
     func retry() async {
@@ -325,6 +326,10 @@ struct MangaReaderView: View {
     @State private var scrub: Double = 0
     @State private var isScrubbing = false
     @State private var sheet: Sheet?
+    @State private var asksPage = false
+    @State private var typedPage = ""
+    /// Kept a minute fresh, for the hours night reading is on.
+    @State private var now = Date()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
     private let store = MangaStore.shared
@@ -340,6 +345,7 @@ struct MangaReaderView: View {
         let v = store.prefs.bg.hex
         return Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
     }
+    private var isComfortable: Bool { store.prefs.isComfortable(at: now) }
     private var showsChrome: Bool { chrome || model.isLoading || model.error != nil }
 
     var body: some View {
@@ -362,7 +368,13 @@ struct MangaReaderView: View {
         .statusBarHidden(!showsChrome)
         .persistentSystemOverlays(showsChrome ? .automatic : .hidden)
         .preferredColorScheme(.dark)
-        .task { await model.start(chapterId: request.chapterId) }
+        .task { await model.start(chapterId: request.chapterId, page: request.page) }
+        .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(30)); now = Date() } }
+        .alert("Go to page", isPresented: $asksPage) {
+            TextField("1 to \(model.pages.count)", text: $typedPage).keyboardType(.numberPad)
+            Button("Go") { if let n = Int(typedPage) { model.jump(to: n - 1) } }
+            Button("Cancel", role: .cancel) {}
+        }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = store.prefs.keepAwake
             PlayerOrientation.readerOpened(rotates: store.prefs.rotates)
@@ -398,10 +410,10 @@ struct MangaReaderView: View {
     @ViewBuilder
     private var comfort: some View {
         Group {
-            if store.prefs.warmth > 0 {
+            if isComfortable, store.prefs.warmth > 0 {
                 Color(red: 1, green: 1 - 0.28 * store.prefs.warmth, blue: 1 - 0.62 * store.prefs.warmth).blendMode(.multiply)
             }
-            if store.prefs.dim > 0 { Color.black.opacity(store.prefs.dim * 0.8) }
+            if isComfortable, store.prefs.dim > 0 { Color.black.opacity(store.prefs.dim * 0.8) }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -462,7 +474,8 @@ struct MangaReaderView: View {
                     case .paged: MangaPagedStrip(model: model, pixelWidth: px, paired: store.prefs.spreads && geo.size.width > geo.size.height, onTap: toggleChrome)
                     }
                 }
-                .id("\(model.loadToken)-\(model.mode.rawValue)-\(geo.size.width > geo.size.height)-\(store.prefs.spreads)-\(model.crops)")
+                .id("\(model.loadToken)-\(model.mode.rawValue)-\(geo.size.width > geo.size.height)-\(store.prefs.spreads)-\(store.prefs.singleCover)-\(store.prefs.smartSpreads)-\(model.crops)")
+                .environment(\.mangaPageLook, MangaPageLook(invert: store.prefs.invert && isComfortable, blackAndWhite: store.prefs.blackAndWhite))
             }
             .ignoresSafeArea()
         }
@@ -517,6 +530,16 @@ struct MangaReaderView: View {
                 .accessibilityLabel("Go on reading on \(tv)")
                 .tvMangaFailure()
             }
+            if let chapter = model.chapter, !model.pages.isEmpty {
+                let marked = store.isBookmarked(chapter.id, page: model.page)
+                Button {
+                    Haptics.tap()
+                    store.toggleBookmark(manga: model.manga, chapter: chapter, page: model.page, of: model.pages.count)
+                } label: {
+                    Image(systemName: marked ? "bookmark.fill" : "bookmark").font(.system(size: 16, weight: .semibold)).contentTransition(.symbolEffect(.replace)).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(marked ? "Remove the bookmark from this page" : "Bookmark this page")
+            }
             Button { sheet = .settings } label: {
                 Image(systemName: "textformat.size").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44)
             }
@@ -549,9 +572,13 @@ struct MangaReaderView: View {
             .environment(\.layoutDirection, flipped ? .rightToLeft : .leftToRight)
             .accessibilityLabel("Page")
             .accessibilityValue("\(Int(scrub) + 1) of \(model.pages.count)")
-            Text("\((isScrubbing ? Int(scrub) : model.page) + 1) / \(model.pages.count)")
-                .font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                .frame(minWidth: 58)
+            Button { typedPage = ""; asksPage = true } label: {
+                Text("\((isScrubbing ? Int(scrub) : model.page) + 1) / \(model.pages.count)")
+                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .frame(minWidth: 58, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Page \(model.page + 1) of \(model.pages.count)")
+            .accessibilityHint("Goes to a page you type")
             Button { model.next() } label: {
                 Image(systemName: "forward.end.fill").font(.system(size: 14, weight: .semibold)).frame(width: 44, height: 44)
             }
@@ -566,6 +593,18 @@ struct MangaReaderView: View {
         .environment(\.colorScheme, .dark)
     }
 }
+
+/// How the pages themselves are coloured. The controls around them stay as they are.
+struct MangaPageLook: Hashable { var invert = false; var blackAndWhite = false }
+extension EnvironmentValues { @Entry var mangaPageLook = MangaPageLook() }
+private struct MangaPageLookModifier: ViewModifier {
+    @Environment(\.mangaPageLook) private var look
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if look.invert { content.saturation(look.blackAndWhite ? 0 : 1).colorInvert() } else { content.saturation(look.blackAndWhite ? 0 : 1) }
+    }
+}
+extension View { func mangaPageLook() -> some View { modifier(MangaPageLookModifier()) } }
 
 // MARK: - Vertical strip
 
@@ -741,7 +780,7 @@ struct MangaStripPage: View {
         let aspect = model.aspects[url] ?? 0.7, crop = model.crops
         ZStack {
             if let image {
-                Image(uiImage: image).resizable().interpolation(.high)
+                Image(uiImage: image).resizable().interpolation(.high).mangaPageLook()
                     .contextMenu { MangaPageMenu(images: [image], title: model.manga.title) }
             } else if failed {
                 MangaPageFailure { retry() }
@@ -939,7 +978,7 @@ struct MangaZoomPage: View {
     var body: some View {
         ZStack {
             if !images.isEmpty {
-                MangaZoomableImage(images: images, onTap: onTap)
+                MangaZoomableImage(images: images, onTap: onTap).mangaPageLook()
                     .contextMenu { MangaPageMenu(images: images, title: model.manga.title) }
             } else {
                 Color.clear

@@ -35,17 +35,13 @@ extension AniListStore {
     func animeExtras(_ id: Int) async throws -> AnimeExtras {
         let key = "anime-extras-\(id)"
         if let hit = AnimeDiskCache.load(AnimeExtras.self, key, maxAge: 5 * 86_400) { return hit }
-        let card = """
-            id idMal type title { romaji english native } coverImage { extraLarge large } format status episodes chapters averageScore genres isAdult \
-            countryOfOrigin startDate { year }
-            """
         let data = try await query("""
             query ($id: Int) { Media(id: $id, type: ANIME) {
               idMal averageScore popularity source(version: 3) rankings { rank type allTime }
               studios(isMain: true) { nodes { name } } stats { statusDistribution { status amount } }
               externalLinks { site url type }
-              relations { edges { relationType(version: 2) node { \(card) } } }
-              recommendations(sort: RATING_DESC, perPage: 18) { nodes { mediaRecommendation { \(card) } } }
+              relations { edges { relationType(version: 2) node { \(Self.cardFields) } } }
+              recommendations(sort: RATING_DESC, perPage: 18) { nodes { mediaRecommendation { \(Self.cardFields) } } }
               characters(sort: [ROLE, FAVOURITES_DESC], perPage: 24) { edges { role node { id name { full } image { large } }
                 voiceActors(language: JAPANESE) { name { full } } } }
             } }
