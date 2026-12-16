@@ -87,11 +87,7 @@ final class ParentalStore {
     @discardableResult
     func setPin(_ pin: String) -> Bool {
         guard Self.isValidPin(pin) else { return false }
-        var salt = Data(count: 16)
-        let status = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
-        guard status == errSecSuccess else { return false }
-        let record = salt.base64EncodedString() + ":" + Self.hash(pin, salt: salt).base64EncodedString()
-        guard ParentalKeychain.write(record) else { return false }
+        guard let record = Self.record(for: pin), ParentalKeychain.write(record) else { return false }
         hasPin = true
         pinLength = pin.count
         d.set(pin.count, forKey: Key.pinLength)
@@ -121,13 +117,7 @@ final class ParentalStore {
         guard hasPin else { didUnlock(); return true }
         guard cooldownRemaining == nil else { return false }
         guard let record = ParentalKeychain.read() else { return false }
-        let parts = record.split(separator: ":").map(String.init)
-        guard parts.count == 2, let salt = Data(base64Encoded: parts[0]), let stored = Data(base64Encoded: parts[1]) else { return false }
-        let candidate = Self.hash(pin, salt: salt)
-        // Constant-time compare.
-        var diff: UInt8 = candidate.count == stored.count ? 0 : 1
-        for (a, b) in zip(candidate, stored) { diff |= a ^ b }
-        if diff == 0 {
+        if Self.matches(pin, record: record) {
             didUnlock()
             return true
         }
@@ -154,6 +144,24 @@ final class ParentalStore {
         blockedUntil = nil
         d.removeObject(forKey: Key.failures)
         d.removeObject(forKey: Key.blockedUntil)
+    }
+
+    /// "salt:hash" for a PIN, the only form one is ever saved in. Profiles use it for theirs too.
+    static func record(for pin: String) -> String? {
+        var salt = Data(count: 16)
+        let status = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
+        guard status == errSecSuccess else { return nil }
+        return salt.base64EncodedString() + ":" + hash(pin, salt: salt).base64EncodedString()
+    }
+
+    static func matches(_ pin: String, record: String) -> Bool {
+        let parts = record.split(separator: ":").map(String.init)
+        guard parts.count == 2, let salt = Data(base64Encoded: parts[0]), let stored = Data(base64Encoded: parts[1]) else { return false }
+        let candidate = hash(pin, salt: salt)
+        // Constant-time compare.
+        var diff: UInt8 = candidate.count == stored.count ? 0 : 1
+        for (a, b) in zip(candidate, stored) { diff |= a ^ b }
+        return diff == 0
     }
 
     /// PBKDF-style stretch: 30 000 rounds of SHA-256 over salt + PIN. A short numeric PIN can't be made strong,

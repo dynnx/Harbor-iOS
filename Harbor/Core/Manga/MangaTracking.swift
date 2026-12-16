@@ -6,7 +6,9 @@ import Observation
 @MainActor
 @Observable
 final class MangaTracking {
-    static let shared = MangaTracking()
+    private(set) static var shared = MangaTracking()
+    static func useActiveProfile() { shared = MangaTracking() }
+    @ObservationIgnored private let space = ProfileSpace.current
 
     struct Link: Codable, Hashable {
         /// nil when the user said this title is not on AniList.
@@ -29,8 +31,8 @@ final class MangaTracking {
     @ObservationIgnored private var pushes: [String: Task<Void, Never>] = [:]
 
     private init() {
-        links = Storage.load([String: Link].self, from: Self.linksFile) ?? [:]
-        pending = Storage.load([String: Int].self, from: Self.pendingFile) ?? [:]
+        links = Storage.load([String: Link].self, from: ProfileSpace.current.file(Self.linksFile)) ?? [:]
+        pending = Storage.load([String: Int].self, from: ProfileSpace.current.file(Self.pendingFile)) ?? [:]
     }
 
     // MARK: Matching
@@ -53,21 +55,21 @@ final class MangaTracking {
     }
 
     /// How far a series was read in a source it has since been moved from.
-    private var carried: [String: Int] = UserDefaults.standard.dictionary(forKey: "manga.carried") as? [String: Int] ?? [:]
+    private var carried: [String: Int] = ProfileSpace.current.defaults.dictionary(forKey: "manga.carried") as? [String: Int] ?? [:]
     func noteRead(_ n: Int, series: String) {
         guard n > carried[series] ?? 0 else { return }
         carried[series] = n
-        UserDefaults.standard.set(carried, forKey: "manga.carried")
+        space.defaults.set(carried, forKey: "manga.carried")
     }
     /// Reading starts over: what another source had read no longer counts.
     func forgetCarried(_ series: String) {
         carried[series] = nil
-        UserDefaults.standard.set(carried, forKey: "manga.carried")
+        space.defaults.set(carried, forKey: "manga.carried")
     }
 
     func choose(_ entry: AniListEntry?, for mangaId: String) {
         links[mangaId] = Link(anilistId: entry?.id, malId: entry?.malId, title: entry?.title, chosen: true, country: entry?.country)
-        Storage.save(links, to: Self.linksFile)
+        Storage.save(links, to: space.file(Self.linksFile))
     }
 
     /// MangaDex names the AniList entry itself. Other sources are matched by exact name only: a near miss would
@@ -95,7 +97,7 @@ final class MangaTracking {
         }
         guard let found else { return nil }
         links[manga.id] = found
-        Storage.save(links, to: Self.linksFile)
+        Storage.save(links, to: space.file(Self.linksFile))
         return found
     }
 
@@ -111,19 +113,19 @@ final class MangaTracking {
         if let held = links[mangaId], held.chosen || held.anilistId != nil {
             guard held.anilistId == e.id, held.country == nil, e.country != nil else { return }
             links[mangaId]?.country = e.country
-            Storage.save(links, to: Self.linksFile)
+            Storage.save(links, to: space.file(Self.linksFile))
             return
         }
         guard e.id > 0 else { return }
         links[mangaId] = Link(anilistId: e.id, malId: e.malId, title: e.title, country: e.country)
-        Storage.save(links, to: Self.linksFile)
+        Storage.save(links, to: space.file(Self.linksFile))
     }
 
     /// The Apple TV's match for a title, unless there is one here.
     func adopt(_ anilistId: Int, malId: Int?, title: String, for mangaId: String) {
         if let held = links[mangaId], held.chosen || held.anilistId != nil { return }
         links[mangaId] = Link(anilistId: anilistId, malId: malId, title: title)
-        Storage.save(links, to: Self.linksFile)
+        Storage.save(links, to: space.file(Self.linksFile))
     }
 
     /// One name for a series whichever source it is read from.
@@ -138,7 +140,7 @@ final class MangaTracking {
         defer { isFilling = false }
         guard let found = try? await AniListStore.shared.countries(of: ids), !found.isEmpty else { return }
         for (id, link) in links where link.country == nil { links[id]?.country = link.anilistId.flatMap { found[$0] } }
-        Storage.save(links, to: Self.linksFile)
+        Storage.save(links, to: space.file(Self.linksFile))
     }
 
     /// AniList's page for a source's title, when it has one.
@@ -163,7 +165,7 @@ final class MangaTracking {
     func finished(_ chapter: MangaChapter, of manga: MangaSummary) {
         guard isOn, let n = chapter.trackedNumber else { return }
         pending[manga.id] = max(pending[manga.id] ?? 0, n)
-        Storage.save(pending, to: Self.pendingFile)
+        Storage.save(pending, to: space.file(Self.pendingFile))
         pushes[manga.id]?.cancel()
         pushes[manga.id] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.2))
@@ -185,7 +187,7 @@ final class MangaTracking {
         }
         if ok, pending[manga.id] == n {
             pending[manga.id] = nil
-            Storage.save(pending, to: Self.pendingFile)
+            Storage.save(pending, to: space.file(Self.pendingFile))
         }
     }
 
@@ -204,6 +206,6 @@ final class MangaTracking {
 
     func forgetPending() {
         pending = [:]
-        Storage.remove(Self.pendingFile)
+        Storage.remove(space.file(Self.pendingFile))
     }
 }

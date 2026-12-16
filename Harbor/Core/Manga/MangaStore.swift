@@ -7,7 +7,9 @@ import Observation
 @Observable
 @MainActor
 final class MangaStore {
-    static let shared = MangaStore()
+    private(set) static var shared = MangaStore()
+    static func useActiveProfile() { shared = MangaStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
 
     /// Desktop's CONTINUE_READING_LIMIT.
     static let continueLimit = 24
@@ -18,27 +20,27 @@ final class MangaStore {
     private(set) var ownServers: [MangaServer] = []
     var usesMangaDex: Bool {
         didSet {
-            UserDefaults.standard.set(usesMangaDex, forKey: "manga.usesMangaDex")
+            space.defaults.set(usesMangaDex, forKey: "manga.usesMangaDex")
             if !servers.contains(where: { $0.id == activeServerId }) { activeServerId = servers.first?.id ?? "" }
         }
     }
     /// Titles read in another language than the usual one: manga id → language code.
     private(set) var titleLanguages: [String: String] = [:]
     var activeServerId: String {
-        didSet { UserDefaults.standard.set(activeServerId, forKey: Self.activeKey) }
+        didSet { space.defaults.set(activeServerId, forKey: Self.activeKey) }
     }
     private(set) var favorites: [MangaFavEntry] = []
     /// Layouts picked by hand, and ones worked out from a title's pages; by series.
     private(set) var layouts: [String: MangaReaderMode] = [:]
     private(set) var seenLayouts: [String: MangaReaderMode] = [:]
     /// Chapters finished per day, by `dayKey`.
-    private(set) var readingLog: [String: Int] = UserDefaults.standard.dictionary(forKey: "manga.readingLog") as? [String: Int] ?? [:]
+    private(set) var readingLog: [String: Int] = ProfileSpace.current.defaults.dictionary(forKey: "manga.readingLog") as? [String: Int] ?? [:]
     /// Newest first.
     private(set) var progress: [MangaProgressEntry] = []
     /// Manga id → chapter ids marked read on this device.
     private(set) var readChapters: [String: [String]] = [:]
     var prefs: MangaReaderPrefs {
-        didSet { if let d = try? JSONEncoder().encode(prefs) { UserDefaults.standard.set(d, forKey: Self.prefsKey) } }
+        didSet { if let d = try? JSONEncoder().encode(prefs) { space.defaults.set(d, forKey: Self.prefsKey) } }
     }
 
     private static let activeKey = "manga.activeServer"
@@ -54,19 +56,19 @@ final class MangaStore {
     @ObservationIgnored private var chapterCache: [String: [MangaChapter]] = [:]
 
     private init() {
-        ownServers = Storage.load([MangaServer].self, from: Self.serversFile) ?? []
-        usesMangaDex = UserDefaults.standard.object(forKey: "manga.usesMangaDex") as? Bool ?? true
-        titleLanguages = UserDefaults.standard.dictionary(forKey: "manga.titleLanguages") as? [String: String] ?? [:]
+        ownServers = Storage.load([MangaServer].self, from: ProfileSpace.current.file(Self.serversFile)) ?? []
+        usesMangaDex = ProfileSpace.current.defaults.object(forKey: "manga.usesMangaDex") as? Bool ?? true
+        titleLanguages = ProfileSpace.current.defaults.dictionary(forKey: "manga.titleLanguages") as? [String: String] ?? [:]
         func modes(_ key: String) -> [String: MangaReaderMode] {
-            (UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]).compactMapValues(MangaReaderMode.init)
+            (ProfileSpace.current.defaults.dictionary(forKey: key) as? [String: String] ?? [:]).compactMapValues(MangaReaderMode.init)
         }
         layouts = modes("manga.layouts")
         seenLayouts = modes("manga.seenLayouts")
-        favorites = Storage.load([MangaFavEntry].self, from: Self.favoritesFile) ?? []
-        progress = (Storage.load([MangaProgressEntry].self, from: Self.progressFile) ?? []).sorted { $0.updatedAt > $1.updatedAt }
-        readChapters = Storage.load([String: [String]].self, from: Self.readFile) ?? [:]
-        activeServerId = UserDefaults.standard.string(forKey: Self.activeKey) ?? ""
-        prefs = UserDefaults.standard.data(forKey: Self.prefsKey)
+        favorites = Storage.load([MangaFavEntry].self, from: ProfileSpace.current.file(Self.favoritesFile)) ?? []
+        progress = (Storage.load([MangaProgressEntry].self, from: ProfileSpace.current.file(Self.progressFile)) ?? []).sorted { $0.updatedAt > $1.updatedAt }
+        readChapters = Storage.load([String: [String]].self, from: ProfileSpace.current.file(Self.readFile)) ?? [:]
+        activeServerId = ProfileSpace.current.defaults.string(forKey: Self.activeKey) ?? ""
+        prefs = ProfileSpace.current.defaults.data(forKey: Self.prefsKey)
             .flatMap { try? JSONDecoder().decode(MangaReaderPrefs.self, from: $0) } ?? MangaReaderPrefs()
         if !servers.contains(where: { $0.id == activeServerId }) { activeServerId = servers.first?.id ?? "" }
         syncImageAuth()
@@ -133,7 +135,7 @@ final class MangaStore {
     }
 
     private func persistServers() {
-        Storage.save(ownServers, to: Self.serversFile)
+        Storage.save(ownServers, to: space.file(Self.serversFile))
         syncImageAuth()
     }
 
@@ -155,7 +157,7 @@ final class MangaStore {
     func setLanguage(_ code: String, for mangaId: String) {
         titleLanguages[mangaId] = code == prefs.language ? nil : code
         chapterCache[mangaId] = nil
-        UserDefaults.standard.set(titleLanguages, forKey: "manga.titleLanguages")
+        space.defaults.set(titleLanguages, forKey: "manga.titleLanguages")
     }
 
     /// The reading language changed, so every cached chapter list is for the wrong one.
@@ -204,7 +206,7 @@ final class MangaStore {
             let tracking = MangaTracking.shared, key = tracking.series(manga.id)
             favorites.removeAll { $0.id == manga.id || tracking.series($0.id) == key }
         }
-        Storage.save(favorites, to: Self.favoritesFile)
+        Storage.save(favorites, to: space.file(Self.favoritesFile))
         TVMangaLink.shared.changed(manga.id, in: .follow, removed: !adding)
         if let client = client(owning: manga) {
             Task { try? await client.setLibrary(manga.id, inLibrary: adding) }
@@ -245,7 +247,7 @@ final class MangaStore {
             setRead(manga.id, chapter.id, true, save: false)
             if isNew {
                 readingLog[Self.dayKey(Date()), default: 0] += 1
-                UserDefaults.standard.set(readingLog, forKey: "manga.readingLog")
+                space.defaults.set(readingLog, forKey: "manga.readingLog")
                 MangaTracking.shared.finished(chapter, of: manga)
                 MangaDownloads.shared.finished(chapter, of: manga)
             }
@@ -297,7 +299,7 @@ final class MangaStore {
         let newFavorites = newFavorites.sorted { $0.addedAt > $1.addedAt }
         if newFavorites != favorites {
             favorites = newFavorites
-            Storage.save(favorites, to: Self.favoritesFile)
+            Storage.save(favorites, to: space.file(Self.favoritesFile))
         }
         for r in read { setRead(r.mangaId, r.chapterId, true, save: false) }
         scheduleSave()
@@ -344,11 +346,11 @@ final class MangaStore {
     /// nil goes back to the automatic layout.
     func setLayout(_ mode: MangaReaderMode?, for mangaId: String) {
         layouts[MangaTracking.shared.series(mangaId)] = mode
-        UserDefaults.standard.set(layouts.mapValues(\.rawValue), forKey: "manga.layouts")
+        space.defaults.set(layouts.mapValues(\.rawValue), forKey: "manga.layouts")
     }
     func noteLayout(_ mode: MangaReaderMode, for mangaId: String) {
         seenLayouts[MangaTracking.shared.series(mangaId)] = mode
-        UserDefaults.standard.set(seenLayouts.mapValues(\.rawValue), forKey: "manga.seenLayouts")
+        space.defaults.set(seenLayouts.mapValues(\.rawValue), forKey: "manga.seenLayouts")
     }
     /// One entry per series, where it was read last; what was finished in another source stays marked.
     func mergeSources() {
@@ -365,7 +367,7 @@ final class MangaStore {
     }
 
     /// Sources caught sending pages in the wrong order. They are never picked by themselves.
-    private(set) var shuffledServers = MangaRecommendation.shuffled.union(UserDefaults.standard.stringArray(forKey: "manga.shuffled") ?? [])
+    private(set) var shuffledServers = MangaRecommendation.shuffled.union(ProfileSpace.current.defaults.stringArray(forKey: "manga.shuffled") ?? [])
 
     /// Pages named by number that don't come in that order. Names that aren't numbers say nothing either way.
     func noteOrder(of pages: [URL], from serverId: String) {
@@ -374,7 +376,7 @@ final class MangaStore {
               let low = names.min(), let high = names.max(), high - low == names.count - 1,
               zip(names, names.dropFirst()).filter({ $0 > $1 }).count > names.count / 4 else { return }
         shuffledServers.insert(serverId)
-        UserDefaults.standard.set(Array(shuffledServers), forKey: "manga.shuffled")
+        space.defaults.set(Array(shuffledServers), forKey: "manga.shuffled")
     }
 
     func layout(for mangaId: String) -> MangaReaderMode? { layouts[MangaTracking.shared.series(mangaId)] }
@@ -400,7 +402,7 @@ final class MangaStore {
     /// Writes progress now (call when the reader closes).
     func flush() {
         saveTask?.cancel()
-        Storage.save(progress, to: Self.progressFile)
-        Storage.save(readChapters, to: Self.readFile)
+        Storage.save(progress, to: space.file(Self.progressFile))
+        Storage.save(readChapters, to: space.file(Self.readFile))
     }
 }

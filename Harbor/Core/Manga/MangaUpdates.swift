@@ -6,7 +6,9 @@ import Observation
 @MainActor
 @Observable
 final class MangaUpdates {
-    static let shared = MangaUpdates()
+    private(set) static var shared = MangaUpdates()
+    static func useActiveProfile() { shared = MangaUpdates() }
+    @ObservationIgnored private let space = ProfileSpace.current
     /// Also listed under BGTaskSchedulerPermittedIdentifiers.
     nonisolated static let taskId = "io.github.dynnx.harbor.manga-refresh"
 
@@ -25,7 +27,7 @@ final class MangaUpdates {
     private static let file = "manga-updates.json"
     private static let every: TimeInterval = 3 * 3600
 
-    private init() { saved = Storage.load(Saved.self, from: Self.file) ?? Saved() }
+    private init() { saved = Storage.load(Saved.self, from: ProfileSpace.current.file(Self.file)) ?? Saved() }
 
     var checkedAt: Date? { saved.checkedAt }
 
@@ -114,7 +116,7 @@ final class MangaUpdates {
         return Update(manga: manga, base: before, chapters: untold, foundAt: Date())
     }
 
-    private func save() { Storage.save(saved, to: Self.file) }
+    private func save() { Storage.save(saved, to: space.file(Self.file)) }
 
     // MARK: Background
 

@@ -32,6 +32,7 @@
 		14D8473A62FEBA99D6971850 /* PlayerControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6357AAD97D7F22CC7FE0D0FD /* PlayerControls.swift */; };
 		154F42A4485FAC0E8D4B0BD8 /* MediaServersSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD2972F8E534566DC4D9400F /* MediaServersSettingsView.swift */; };
 		15582C8EA15DBAEA47592ED9 /* HomeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134C1E231F2AC98DE439924C /* HomeModel.swift */; };
+		170C4ADA1FAF0BAA240606ED /* KidsGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE713326F9B384FF33EA4F3D /* KidsGate.swift */; };
 		18EB2EE1A75A0E946686DD61 /* DownloadSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 768A3CBDF91077D08B5766BA /* DownloadSheet.swift */; };
 		194F978784114CB3FC07A5F3 /* MangaImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59B9EE383B9991048BBCE689 /* MangaImageLoader.swift */; };
 		19EAE421791D54CE85BF9C90 /* Festive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46FC4A6255BC8A9D3345FB9E /* Festive.swift */; };
@@ -59,6 +60,7 @@
 		2C8DEAD330579722E9F9AF8F /* MangaRecommendedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77A8A80D734E22CA3F75EAA /* MangaRecommendedView.swift */; };
 		2EEB89886C0D28DEDB93D4DE /* TogetherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4DF830A837A30009CA3003 /* TogetherView.swift */; };
 		302FACA865E59F47DB19CFC8 /* PlayerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F811AAA23A265AA500A98F /* PlayerScreen.swift */; };
+		30E6CCA5F44441461EE043CC /* ProfileSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BE3A58B830758AFEA3B5390 /* ProfileSpace.swift */; };
 		32D0309150568C3B0979ABCD /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0468889B21003CBF7F0ECCD /* OnboardingView.swift */; };
 		336D2EB07E31F997BD9AC594 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A4BDD71472BC393E821658B8 /* Assets.xcassets */; };
 		34372752FD16236A2EB3FC6F /* SportsComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F13A01530418148774BAB3 /* SportsComponents.swift */; };
@@ -74,6 +76,7 @@
 		3BA3A129BFEC7059569403BE /* MangaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1DFC369F62A558A1C9B64A /* MangaView.swift */; };
 		3BE49A21EA8A6970D642CDBB /* NotificationsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9E453CC073F42B3E68B282C /* NotificationsStore.swift */; };
 		3C0CEE105F691815C745A64D /* TogetherPlayerSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99876BBEB4A8606638C14290 /* TogetherPlayerSync.swift */; };
+		3C6998B57124636BFED06408 /* PortableTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD2491919730528A8744B06F /* PortableTheme.swift */; };
 		3C9056BB6F99ACAB072AA89A /* LiveSuggestionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49B0545EEE4357D16B303A73 /* LiveSuggestionViews.swift */; };
 		3DB05F741BAF1B761E62474B /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 6327D0914DE26C1EADAFF969 /* README.md */; };
 		3DD9C227C234A1AB99023356 /* PlayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9383003A754547BD5AAA65E /* PlayerPanels.swift */; };
@@ -88,6 +91,7 @@
 		489F594457DC8EF0E6811B55 /* MangaEntryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88CD5DE4D872C4029E77E274 /* MangaEntryView.swift */; };
 		48C6DF55ABD387378CC9415D /* SportsEsportsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858482A6E11F24565F0E2485 /* SportsEsportsPages.swift */; };
 		4C01EF0094C68D4AB483785E /* TogetherChatOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76328771702E0D70964ABBF0 /* TogetherChatOverlay.swift */; };
+		4F8ABB94382010BA16C1BA00 /* CustomThemeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8E99F0A329A646DA7B121D8 /* CustomThemeViews.swift */; };
 		51801BD6D9826DEEB28A3881 /* SportsSkatingResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7EECB191D4C22CAE2377CB0 /* SportsSkatingResults.swift */; };
 		52432DF26BB81D21E1811759 /* SportsChannelMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9400174DB3FFC58C9D9D757 /* SportsChannelMatcher.swift */; };
 		52743B49BBE7BCEAB6A42149 /* MangaReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54E7AAE06BA7CDB6E494C4F6 /* MangaReaderView.swift */; };
@@ -110,6 +114,7 @@
 		6AF6E1BABF86C5B1ED7F2BF5 /* SportsNetworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B12061E494A3E4D6479300E /* SportsNetworks.swift */; };
 		6B56EBBF9D2CC54B6630C339 /* StreamPreferences+Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33E8EB88D434324F20D89867 /* StreamPreferences+Settings.swift */; };
 		6BE5A9EF9A68AACD8040F5A3 /* TVRemoteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F95E57C70E3F8D16423D229 /* TVRemoteStore.swift */; };
+		6CA2285EA2495DF0CC4A7D9A /* ProfileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF51D4997CDAAD60AE1BBC8 /* ProfileViews.swift */; };
 		6D5D5380D0B30B4181033571 /* MangaDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ECB2BAD000248E886E37509 /* MangaDownloads.swift */; };
 		6E7CAA7A4D3DA52503101E23 /* ParentalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47CAD34D5323A2ED2F2F7F44 /* ParentalStore.swift */; };
 		6F77F236D6519EF5F297D22C /* CastViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0F46875C9351F534AB63DEE /* CastViews.swift */; };
@@ -154,6 +159,7 @@
 		92828F1B7532A45B14CB97B9 /* SkipSegments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2068092F0CE8A4E35C6C52EE /* SkipSegments.swift */; };
 		92BC22CCA6ABA5066299BCA3 /* NowPlayingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3043BE203CF7925A94B855C8 /* NowPlayingController.swift */; };
 		93491B210E9A5ADF2732A0F7 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76A663CB131B30B4825A5F3E /* Support.swift */; };
+		9476E5590AEDE89E7D4DBBA7 /* ProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C056CC19594052F371129332 /* ProfileStore.swift */; };
 		95C194F71D794DA07FAB0047 /* SportsGameLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9785EF4EEA36DA4883B67D16 /* SportsGameLiveActivity.swift */; };
 		968EC3D008FE2B906563B174 /* SublingRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C75F63B5A97927C64F64BE4 /* SublingRuntime.swift */; };
 		9748FC67606B25B656DF3869 /* SportsEsports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55A210F155A97A089C2A3B0B /* SportsEsports.swift */; };
@@ -195,6 +201,7 @@
 		C24AC1B02B8F536C753447F4 /* SportsReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FB732A7ABB4E3945B0FE658 /* SportsReminders.swift */; };
 		C33E6AD6E194F7E5ECDBBD2A /* SimklStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57C5757DC101F5EE9377619D /* SimklStore.swift */; };
 		C3846D9268A07D59DFBE554E /* SportsLeagueCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4554136C99F6B035216CB925 /* SportsLeagueCatalog.swift */; };
+		C4A2BEA6BC7A4134FBCD6055 /* KidsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A3A6F38C1E94D2096FE2CB1 /* KidsViews.swift */; };
 		C5416E566412A0590EA5C371 /* RokuClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDBEDAF5EF822D76E0C7BDBF /* RokuClient.swift */; };
 		C63878E0CFF937A1E47D19CB /* SportsMatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5260FD2AB4A5C17FA2BAA203 /* SportsMatchView.swift */; };
 		C85021FB86BB03DBBBF53B1E /* MangaDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99E7B0C8FAC09A87A6652378 /* MangaDiscovery.swift */; };
@@ -206,6 +213,7 @@
 		CC9CC53E7A5BF9D0A40D1C73 /* MangaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8016D92BB6A988AFD264477B /* MangaStore.swift */; };
 		CD317AF7B23A4EB01E101930 /* SportsDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DED1CBEEBA09134B2FBF306 /* SportsDebug.swift */; };
 		CDD5CF4DB4AE142D1B55F842 /* DetailMetadataViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814CA8FA3E3EE646D2E97855 /* DetailMetadataViews.swift */; };
+		CE81741FAC0129A0FEB9DF2A /* KidsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 605639D004F5A5CB0428D441 /* KidsCatalog.swift */; };
 		CF3BCC1813FE504596C2A4BB /* AddonDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE4BBB169CFBC19DA0967D29 /* AddonDetailView.swift */; };
 		D3F061F43D1A5806247455E8 /* SublingPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C7827893AF0086B530F6972 /* SublingPages.swift */; };
 		D477B22E9CE92B976D2014E9 /* SportsLiveActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E85B613F223C74646E2739A /* SportsLiveActivities.swift */; };
@@ -298,6 +306,7 @@
 		13A7039DD652B8A2D1470B1C /* SublingOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SublingOverlay.swift; sourceTree = "<group>"; };
 		17D918F72B942CD460FA9ED8 /* SublingHarborScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SublingHarborScript.swift; sourceTree = "<group>"; };
 		193192B8A7B75C91CB7B8F1C /* PlayerSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSurface.swift; sourceTree = "<group>"; };
+		1A3A6F38C1E94D2096FE2CB1 /* KidsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KidsViews.swift; sourceTree = "<group>"; };
 		1B12061E494A3E4D6479300E /* SportsNetworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsNetworks.swift; sourceTree = "<group>"; };
 		1BA707B58AFCFF8FFF5F93AC /* LiveTVModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVModels.swift; sourceTree = "<group>"; };
 		1D4E19E61229B56EF3F345F0 /* AddonClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddonClient.swift; sourceTree = "<group>"; };
@@ -368,11 +377,13 @@
 		5A4F770CA856DBB00C42CA1A /* TogetherClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TogetherClient.swift; sourceTree = "<group>"; };
 		5AD98280BE05A956201BF1F2 /* LiveTVView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVView.swift; sourceTree = "<group>"; };
 		5AE353FB243AE12BECD986D6 /* Harbor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Harbor.entitlements; sourceTree = "<group>"; };
+		5BE3A58B830758AFEA3B5390 /* ProfileSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSpace.swift; sourceTree = "<group>"; };
 		5C069F4DC30465E18A893127 /* MediaServerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerClient.swift; sourceTree = "<group>"; };
 		5C30676692ABDAB9AA7F839E /* MPVPlayerEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MPVPlayerEngine.swift; sourceTree = "<group>"; };
 		5C85A619859FBFF5909CF751 /* PlayerDebugDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerDebugDriver.swift; sourceTree = "<group>"; };
 		5CCC8ED4A5C9A7C0EE81C58E /* SportsPlatform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsPlatform.swift; sourceTree = "<group>"; };
 		5FCDA9F7CB6AA0D1D7239170 /* OMDB.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OMDB.swift; sourceTree = "<group>"; };
+		605639D004F5A5CB0428D441 /* KidsCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KidsCatalog.swift; sourceTree = "<group>"; };
 		61EF26B9FC3BF44418C9070C /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		6327D0914DE26C1EADAFF969 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		6357AAD97D7F22CC7FE0D0FD /* PlayerControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControls.swift; sourceTree = "<group>"; };
@@ -466,8 +477,10 @@
 		BBBDD08B4F13960E55166B6E /* TraktStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraktStore.swift; sourceTree = "<group>"; };
 		BCE255C4EB198038B413200D /* anime-awards.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "anime-awards.json"; sourceTree = "<group>"; };
 		BCF1B2800C8C413EBA8C5705 /* TVRemoteCasting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVRemoteCasting.swift; sourceTree = "<group>"; };
+		BE713326F9B384FF33EA4F3D /* KidsGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KidsGate.swift; sourceTree = "<group>"; };
 		BF6DE5013F43B7DD0733722B /* SportsExtrasParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsExtrasParser.swift; sourceTree = "<group>"; };
 		C0468889B21003CBF7F0ECCD /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		C056CC19594052F371129332 /* ProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStore.swift; sourceTree = "<group>"; };
 		C45681CAAB21830BE67E608C /* SportsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsView.swift; sourceTree = "<group>"; };
 		C546EFF36D2E13C8D29C1B89 /* StreamTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamTypes.swift; sourceTree = "<group>"; };
 		C57D1EA3A21DF80B53FE16A9 /* ManageSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManageSupport.swift; sourceTree = "<group>"; };
@@ -498,6 +511,7 @@
 		DC951A8FE4054695DD34CE6F /* XMLTVParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XMLTVParser.swift; sourceTree = "<group>"; };
 		DCB12B54D391621E15C73C89 /* SportsProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsProfiles.swift; sourceTree = "<group>"; };
 		DD092FFD8F766475FC4C892D /* AwardLaurelsRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AwardLaurelsRow.swift; sourceTree = "<group>"; };
+		DD2491919730528A8744B06F /* PortableTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortableTheme.swift; sourceTree = "<group>"; };
 		E0F46875C9351F534AB63DEE /* CastViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastViews.swift; sourceTree = "<group>"; };
 		E327739BCF62F78A5057375D /* RemoteImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImage.swift; sourceTree = "<group>"; };
 		E3456BAB7ABEE3843711444A /* SportsJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsJSON.swift; sourceTree = "<group>"; };
@@ -507,11 +521,13 @@
 		E6F042E509B42F34DC07E38A /* Gzip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gzip.swift; sourceTree = "<group>"; };
 		E7DBF8EE0E63443F4705A3B7 /* NetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetBridge.swift; sourceTree = "<group>"; };
 		E8BB43EBE8EFC4E1C942CC54 /* CollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionView.swift; sourceTree = "<group>"; };
+		E8E99F0A329A646DA7B121D8 /* CustomThemeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomThemeViews.swift; sourceTree = "<group>"; };
 		E92E89CEDB0AC234874D84A5 /* SportsSkatingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsSkatingView.swift; sourceTree = "<group>"; };
 		E9383003A754547BD5AAA65E /* PlayerPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerPanels.swift; sourceTree = "<group>"; };
 		EA8789B4C9AE2E06625E532C /* MangaReaderSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaReaderSheets.swift; sourceTree = "<group>"; };
 		EB2B04C3DB7CE09CDAAC2B58 /* ParentalSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentalSettingsView.swift; sourceTree = "<group>"; };
 		ED03C0CB0F4BDE52EF80B0D9 /* AddonStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddonStore.swift; sourceTree = "<group>"; };
+		EFF51D4997CDAAD60AE1BBC8 /* ProfileViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileViews.swift; sourceTree = "<group>"; };
 		F22A9D94D76320979F207698 /* MultiviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiviewView.swift; sourceTree = "<group>"; };
 		F2C9B2B7F8990BB97A3508D6 /* LiveTVStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVStore.swift; sourceTree = "<group>"; };
 		F2F0244AD02A35AE2507DA74 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -596,6 +612,15 @@
 			path = MediaServers;
 			sourceTree = "<group>";
 		};
+		1BBF6FDD320D1B9BEB055E2C /* Profiles */ = {
+			isa = PBXGroup;
+			children = (
+				5BE3A58B830758AFEA3B5390 /* ProfileSpace.swift */,
+				C056CC19594052F371129332 /* ProfileStore.swift */,
+			);
+			path = Profiles;
+			sourceTree = "<group>";
+		};
 		1C5929FC511F81E076F74A8E /* Awards */ = {
 			isa = PBXGroup;
 			children = (
@@ -615,11 +640,13 @@
 				DAC7EFCD134C388EE36F8CAF /* Detail */,
 				92C67AEC2897DD72E30BDC5D /* Downloads */,
 				9F1C87693BCECDD311AFEA00 /* Home */,
+				76902BFB05962DDF002DFF7E /* Kids */,
 				8190B180D7B5C54E03539B51 /* Manage */,
 				4FE1F3B556CD16AEB9767B0A /* Manga */,
 				1978E2C05BB34B3A36A83A57 /* MediaServers */,
 				2592C681B897A75A46DFBD04 /* Notifications */,
 				E00F29CF276717129211A105 /* Parental */,
+				B342FE52E3A39843A136261D /* Profiles */,
 				6251280DC9A5BE1CA52FDC7D /* Remote */,
 				685F58DAD3E337828DB9346B /* Sports */,
 				A54772EF9E552B8131217023 /* Together */,
@@ -665,6 +692,7 @@
 				8F5894A7AD42A8638843F959 /* Manga */,
 				290BE359891813F5A861B788 /* MediaServers */,
 				36FBAEFCBFC1B78EAE52A102 /* Metadata */,
+				1BBF6FDD320D1B9BEB055E2C /* Profiles */,
 				FCEB812C45F96FC45BB15A3D /* Remote */,
 				4E41DA117FD71AB68A37FC6B /* Sports */,
 				505431E21728EBA8700BA261 /* StreamEngine */,
@@ -829,6 +857,16 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		76902BFB05962DDF002DFF7E /* Kids */ = {
+			isa = PBXGroup;
+			children = (
+				605639D004F5A5CB0428D441 /* KidsCatalog.swift */,
+				BE713326F9B384FF33EA4F3D /* KidsGate.swift */,
+				1A3A6F38C1E94D2096FE2CB1 /* KidsViews.swift */,
+			);
+			path = Kids;
+			sourceTree = "<group>";
+		};
 		80E3FF4B02758F2DD63B6DE9 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
@@ -845,6 +883,7 @@
 				CE4BBB169CFBC19DA0967D29 /* AddonDetailView.swift */,
 				02C51386B929BC662346C113 /* AddonInstallSheet.swift */,
 				880B71AF0FEC833FF387C2CF /* AddonsView.swift */,
+				E8E99F0A329A646DA7B121D8 /* CustomThemeViews.swift */,
 				6F6FF92827AE643CBB3B118E /* DebridSettingsView.swift */,
 				C57D1EA3A21DF80B53FE16A9 /* ManageSupport.swift */,
 				C0468889B21003CBF7F0ECCD /* OnboardingView.swift */,
@@ -920,6 +959,7 @@
 			children = (
 				501E08FCAE1B21C3EF5C27D3 /* Components.swift */,
 				46FC4A6255BC8A9D3345FB9E /* Festive.swift */,
+				DD2491919730528A8744B06F /* PortableTheme.swift */,
 				E327739BCF62F78A5057375D /* RemoteImage.swift */,
 				F2F0244AD02A35AE2507DA74 /* Theme.swift */,
 			);
@@ -964,6 +1004,14 @@
 				5790B9DD995865CC1179D9AC /* TogetherStore.swift */,
 			);
 			path = Together;
+			sourceTree = "<group>";
+		};
+		B342FE52E3A39843A136261D /* Profiles */ = {
+			isa = PBXGroup;
+			children = (
+				EFF51D4997CDAAD60AE1BBC8 /* ProfileViews.swift */,
+			);
+			path = Profiles;
 			sourceTree = "<group>";
 		};
 		BF003DDB7C2B097E650D3CE9 /* Harbor */ = {
@@ -1302,6 +1350,7 @@
 				1EA3E99FE3677CE68D994D40 /* CommunityAddonsAPI.swift in Sources */,
 				C1CBE2AEFE5589E3C672AFEF /* CommunityAddonsView.swift in Sources */,
 				1E14F70E9C49684BA5D21543 /* Components.swift in Sources */,
+				4F8ABB94382010BA16C1BA00 /* CustomThemeViews.swift in Sources */,
 				7F27C1BE93087C16BC9AE9C2 /* DLNAClient.swift in Sources */,
 				8F79962FC8DAF10047783346 /* DebridClient.swift in Sources */,
 				5F2D8A4A41E96BD03EDA8105 /* DebridSettingsView.swift in Sources */,
@@ -1322,6 +1371,9 @@
 				8200FF3E920E4001F8D6CC7B /* HomeRails.swift in Sources */,
 				DC35CEAFEC2D3AA2CA310DF0 /* HomeView.swift in Sources */,
 				1EE9882E13A2986A234CCA28 /* JSONValue.swift in Sources */,
+				CE81741FAC0129A0FEB9DF2A /* KidsCatalog.swift in Sources */,
+				170C4ADA1FAF0BAA240606ED /* KidsGate.swift in Sources */,
+				C4A2BEA6BC7A4134FBCD6055 /* KidsViews.swift in Sources */,
 				F90F159919EF5EBDFF00B6FC /* LibraryCalendarView.swift in Sources */,
 				71BFA306BB26785CF1E36F40 /* LibraryHistoryView.swift in Sources */,
 				E6CE3DFD7D29EB7FA4DFB713 /* LibraryStore.swift in Sources */,
@@ -1405,6 +1457,10 @@
 				E71D3477F6CC2AF74C42F040 /* PlayerViewModel+Flow.swift in Sources */,
 				F5D4AD226CE675BF05DBAF36 /* PlayerViewModel+Subling.swift in Sources */,
 				8EFE7A03704E97A9036D5B2B /* PlayerViewModel.swift in Sources */,
+				3C6998B57124636BFED06408 /* PortableTheme.swift in Sources */,
+				30E6CCA5F44441461EE043CC /* ProfileSpace.swift in Sources */,
+				9476E5590AEDE89E7D4DBBA7 /* ProfileStore.swift in Sources */,
+				6CA2285EA2495DF0CC4A7D9A /* ProfileViews.swift in Sources */,
 				C98BE52C0EB850A67B12F0CA /* RPDB.swift in Sources */,
 				F087DB908A0F656CD82683FD /* RecordingsView.swift in Sources */,
 				EB27BAFE91EDC5A8F69C9558 /* RemoteImage.swift in Sources */,

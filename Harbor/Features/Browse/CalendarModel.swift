@@ -5,7 +5,8 @@ import Observation
 @MainActor
 @Observable
 final class CalendarModel {
-    static let shared = CalendarModel()
+    private(set) static var shared = CalendarModel()
+    static func useActiveProfile() { shared = CalendarModel() }
 
     struct Episode: Identifiable, Hashable {
         let id: String

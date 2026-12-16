@@ -33,7 +33,7 @@ final class SearchModel {
     private(set) var groups: [ResultGroup] = []
     /// The query the current `groups` belong to (trimmed).
     private(set) var activeQuery = ""
-    private(set) var recents: [String] = UserDefaults.standard.stringArray(forKey: recentsKey) ?? []
+    private(set) var recents: [String] = ProfileSpace.current.defaults.stringArray(forKey: recentsKey) ?? []
 
     private(set) var trending: [MetaItem] = []
     private(set) var trendingState: TrendingState = .loading
@@ -179,17 +179,17 @@ final class SearchModel {
         var list = recents.filter { $0.caseInsensitiveCompare(query) != .orderedSame }
         list.insert(query, at: 0)
         recents = Array(list.prefix(Self.maxRecents))
-        UserDefaults.standard.set(recents, forKey: Self.recentsKey)
+        ProfileSpace.current.defaults.set(recents, forKey: Self.recentsKey)
     }
 
     func removeRecent(_ query: String) {
         recents.removeAll { $0 == query }
-        UserDefaults.standard.set(recents, forKey: Self.recentsKey)
+        ProfileSpace.current.defaults.set(recents, forKey: Self.recentsKey)
     }
 
     func clearRecents() {
         recents = []
-        UserDefaults.standard.removeObject(forKey: Self.recentsKey)
+        ProfileSpace.current.defaults.removeObject(forKey: Self.recentsKey)
     }
 
     // MARK: Trending

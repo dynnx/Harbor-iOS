@@ -95,7 +95,19 @@ targets:
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIStatusBarStyle: UIStatusBarStyleLightContent
-        UIUserInterfaceStyle: Dark
+        # A theme file from desktop Harbor, opened from Files or shared to the app.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: app.harbor.style
+            UTTypeDescription: Harbor theme
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [harborstyle]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Harbor theme
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [app.harbor.style, public.json]
+        LSSupportsOpeningDocumentsInPlace: true
         CFBundleURLTypes:
           - CFBundleURLName: io.github.dynnx.harbor
             CFBundleURLSchemes:

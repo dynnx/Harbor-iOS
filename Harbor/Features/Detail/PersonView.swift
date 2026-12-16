@@ -61,7 +61,7 @@ struct PersonView: View {
             }
             .frame(width: 112, height: 150)
             .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 6) {

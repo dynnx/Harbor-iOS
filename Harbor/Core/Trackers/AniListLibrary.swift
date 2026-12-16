@@ -116,7 +116,9 @@ struct AniListEntry: Codable, Hashable, Identifiable {
 @MainActor
 @Observable
 final class AniListLibrary {
-    static let shared = AniListLibrary()
+    private(set) static var shared = AniListLibrary()
+    static func useActiveProfile() { shared = AniListLibrary() }
+    @ObservationIgnored private let space = ProfileSpace.current
 
     private(set) var anime: [AniListEntry] = []
     private(set) var manga: [AniListEntry] = []
@@ -132,8 +134,8 @@ final class AniListLibrary {
     private var store: AniListStore { .shared }
 
     private init() {
-        hidden = UserDefaults.standard.dictionary(forKey: "anilist.hidden") as? [String: Int] ?? [:]
-        if let s = Storage.load(Saved.self, from: Self.file), s.userId == AniListStore.shared.session?.userId {
+        hidden = ProfileSpace.current.defaults.dictionary(forKey: "anilist.hidden") as? [String: Int] ?? [:]
+        if let s = Storage.load(Saved.self, from: ProfileSpace.current.file(Self.file)), s.userId == AniListStore.shared.session?.userId {
             anime = s.anime; manga = s.manga; lastSync = s.at
         }
     }
@@ -213,13 +215,13 @@ final class AniListLibrary {
     func signedOut() {
         running?.cancel()
         anime = []; manga = []; lastSync = nil; failure = nil; hidden = [:]
-        UserDefaults.standard.removeObject(forKey: "anilist.hidden")
-        Storage.remove(Self.file)
+        space.defaults.removeObject(forKey: "anilist.hidden")
+        Storage.remove(space.file(Self.file))
     }
 
     private func save() {
         guard let user = store.session?.userId else { return }
-        Storage.save(Saved(userId: user, at: lastSync ?? Date(), anime: anime, manga: manga), to: Self.file)
+        Storage.save(Saved(userId: user, at: lastSync ?? Date(), anime: anime, manga: manga), to: space.file(Self.file))
     }
 
     // MARK: Shelves
@@ -245,7 +247,7 @@ final class AniListLibrary {
 
     func hide(_ e: AniListEntry) {
         hidden["\(e.id)"] = e.progress
-        UserDefaults.standard.set(hidden, forKey: "anilist.hidden")
+        space.defaults.set(hidden, forKey: "anilist.hidden")
     }
 
     /// The list entry behind a title page, by anime catalog id and then by name.

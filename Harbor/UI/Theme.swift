@@ -2,7 +2,7 @@ import SwiftUI
 import Observation
 
 // Harbor's design tokens, ported from the desktop app's `@theme` block (src/index.css).
-// Dark-only, warm amber accent, serif display type over a neutral cool-grey canvas.
+// Dark unless the person uses a light theme of their own; warm amber accent, serif display type over a neutral cool-grey canvas.
 
 extension Color {
     /// OKLCH → sRGB, so tokens can be written exactly as they are in Harbor's CSS.
@@ -35,23 +35,31 @@ extension Color {
     static var inkSubtle: Color { ThemeStore.shared.palette.inkSubtle }
     static var edge: Color { ThemeStore.shared.palette.edge }
     static var edgeSoft: Color { ThemeStore.shared.palette.edgeSoft }
-    static let danger = oklch(0.62, 0.19, 25)
+    static var danger: Color { ThemeStore.shared.palette.danger }
     static let success = oklch(0.72, 0.15, 150)
     static let harborGold = Color(red: 0xE0 / 255, green: 0xA3 / 255, blue: 0x3E / 255)
 
-    /// Page background. Pure black when the AMOLED setting is on.
-    @MainActor static var canvas: Color { AppSettings.shared.amoledBlack ? .black : canvasBase }
+    /// The faint line around pictures and glass.
+    static var hairline: Color { ThemeStore.shared.isLight ? Color(uiColor: UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 1 : 0, alpha: 0.1) }) : .white.opacity(0.09) }
+
+    /// Page background. Pure black when that setting is on, except in a light theme, where text would vanish.
+    @MainActor static var canvas: Color { AppSettings.shared.amoledBlack && !ThemeStore.shared.isLight ? .black : canvasBase }
     /// Live accent colour: the theme's own accent, unless the user has picked one in the accent picker since.
     @MainActor static var accent: Color {
         let store = ThemeStore.shared
         if FestiveStore.shared.themeOn { return store.palette.accent }
         let chosen = AppSettings.shared.accent
-        if store.preset == .harbor || chosen.rawValue != store.accentBaseline { return chosen.color }
+        if (store.custom == nil && store.preset == .harbor) || chosen.rawValue != store.accentBaseline { return chosen.color }
         return store.palette.accent
     }
     @MainActor static var accentSoft: Color { accent.opacity(0.18) }
     /// Text colour that reads on top of the accent.
-    static var onAccent: Color { FestiveStore.shared.themeOn ? .white : oklch(0.2, 0.02, 60) }
+    static var onAccent: Color {
+        if FestiveStore.shared.themeOn { return .white }
+        // The accents in the picker are all light enough for dark text; a theme's own may not be.
+        if let own = ThemeStore.shared.custom, !ThemeStore.shared.accentIsPicked { return own.onAccent }
+        return oklch(0.2, 0.02, 60)
+    }
 }
 
 enum Radius {
@@ -72,7 +80,7 @@ enum Spacing {
 extension Font {
     /// Serif display face (Harbor uses Sentient; New York is the native equivalent).
     static func display(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+        .system(size: size, weight: weight, design: ThemeStore.shared.custom?.serif == false ? .default : .serif)
     }
     /// Condensed-feeling numerals for rank badges.
     static func rank(_ size: CGFloat) -> Font {
@@ -90,13 +98,36 @@ extension ShapeStyle where Self == Color {
 }
 
 extension View {
-    /// Standard page background.
-    func harborBackground() -> some View { background(Color.canvas.ignoresSafeArea()) }
+    /// Standard page background, with the theme's picture behind it when there is one.
+    func harborBackground() -> some View { background { ThemeBackdrop() } }
+
+    /// For the places that stay dark whatever the theme: the player, Live TV, the manga reader.
+    func alwaysDark() -> some View { environment(\.colorScheme, .dark).toolbarColorScheme(.dark, for: .navigationBar, .tabBar) }
 
     /// Hairline-bordered card surface.
     func harborCard(radius: CGFloat = Radius.lg, fill: Color = .surface) -> some View {
         background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+    }
+}
+
+/// The page's colour, and the theme's picture behind it, dimmed so text on top stays readable.
+struct ThemeBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let store = ThemeStore.shared
+        if let art = store.art, let theme = store.custom, (scheme == .light) == theme.isLight {
+            Color.canvas
+                .overlay { Image(uiImage: art).resizable().scaledToFill() }
+                .overlay { Color.black.opacity(theme.isLight ? 0 : 0.45) }
+                .overlay { Color.canvas.opacity(max(theme.background?.dim ?? 0.65, theme.isLight ? 0.7 : 0.5)) }
+                .clipped()
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        } else {
+            Color.canvas.ignoresSafeArea()
+        }
     }
 }
 
@@ -140,7 +171,7 @@ struct GlassPillStyle: ButtonStyle {
             .padding(.horizontal, 18)
             .frame(minHeight: 50)
             .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Color.hairline, lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.harbor(0.2), value: configuration.isPressed)
     }
@@ -148,7 +179,7 @@ struct GlassPillStyle: ButtonStyle {
 
 enum Haptics {
     /// Mirrors the Haptic feedback setting; read straight from defaults so this works off the main actor.
-    private static var on: Bool { UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true }
+    private static var on: Bool { ProfileSpace.current.defaults.object(forKey: "haptics") as? Bool ?? true }
     static func tap() { if on { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
     static func select() { if on { UISelectionFeedbackGenerator().selectionChanged() } }
     static func success() { if on { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
@@ -163,6 +194,7 @@ struct ThemePalette {
     var ink, inkMuted, inkSubtle: Color
     var edge, edgeSoft: Color
     var accent: Color
+    var danger = Color.oklch(0.62, 0.19, 25)
 }
 
 /// Desktop Harbor's built-in themes (src/lib/theme.ts), colours only. The app stays dark, so MinUI uses the
@@ -256,49 +288,160 @@ enum ThemePreset: String, CaseIterable, Identifiable {
     }
 }
 
-/// The active theme. Not main-actor bound so the colour tokens stay usable from any context (default
-/// arguments, button styles); it is only ever written from the main thread.
+extension Notification.Name {
+    /// A theme was added, changed, removed or put on. `object` is the `ThemeStore`.
+    static let harborThemesChanged = Notification.Name("harbor.themesChanged")
+}
+
+/// The active theme and the person's own themes. Not main-actor bound so the colour tokens stay usable from any
+/// context (default arguments, button styles); it is only ever written from the main thread.
+///
+/// Custom themes belong to the phone; which one is on, and whether it follows the other devices, belongs to the
+/// person watching.
 @Observable
 final class ThemeStore: @unchecked Sendable {
-    static let shared = ThemeStore()
+    private(set) static var shared = ThemeStore()
+    static func useActiveProfile() { shared = ThemeStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
     private static let presetKey = "themePreset"
+    private static let customKey = "themeCustom"
     private static let baselineKey = "themePresetAccentBaseline"
+    private static let followKey = "themeFollowsOthers"
+    private static let file = "themes.json"
 
-    /// Selected preset, persisted under "themePreset".
+    /// Selected preset, persisted under "themePreset". It comes back when a custom theme is removed.
     private(set) var preset: ThemePreset
-    private var presetPalette: ThemePalette
-    /// The preset's colours, or Christmas's while the season is on (`FestiveStore`).
-    var palette: ThemePalette { FestiveStore.shared.themeOn ? FestiveStore.palette : presetPalette }
+    /// Themes the person made or brought over, oldest first.
+    private(set) var customThemes: [PortableTheme]
+    /// The custom theme that is on, if any.
+    private(set) var custom: PortableTheme?
+    /// Its background picture.
+    private(set) var art: UIImage?
+    private var basePalette: ThemePalette
+    /// The theme's colours, or Christmas's while the season is on (`FestiveStore`).
+    var palette: ThemePalette { FestiveStore.shared.themeOn ? FestiveStore.palette : basePalette }
     /// The accent-picker value at the moment the theme was chosen. While the picker still shows it, the theme's
     /// own accent is used; picking a different accent afterwards overrides the theme.
     private(set) var accentBaseline: String
+    /// "Use the same theme on all devices". Off until someone turns it on.
+    var followsOthers: Bool {
+        didSet {
+            space.defaults.set(followsOthers, forKey: Self.followKey)
+            changed()
+        }
+    }
 
     private init() {
-        let d = UserDefaults.standard
+        let d = ProfileSpace.current.defaults
         let p = ThemePreset(rawValue: d.string(forKey: Self.presetKey) ?? "") ?? .harbor
+        let all = (Storage.load([PortableTheme].self, from: Self.file) ?? []).compactMap(\.checked)
+        let own = d.string(forKey: Self.customKey).flatMap { id in all.first { $0.id == id } }
         preset = p
-        presetPalette = p.palette
+        customThemes = all
+        custom = own
+        basePalette = own?.palette ?? p.palette
         accentBaseline = d.string(forKey: Self.baselineKey) ?? ""
+        followsOthers = d.bool(forKey: Self.followKey)
+        art = own.flatMap { Self.picture($0.id) }
     }
+
+    /// The id of the theme that is on: a preset's name or a custom theme's "user:…".
+    var activeID: String { custom?.id ?? preset.rawValue }
+    var activeTitle: String { custom?.name ?? preset.title }
+    /// The app is light only for a light theme of the person's own.
+    var isLight: Bool { !FestiveStore.shared.themeOn && custom?.isLight == true }
+    var colorScheme: ColorScheme { isLight ? .light : .dark }
+
+    private func changed() { NotificationCenter.default.post(name: .harborThemesChanged, object: self) }
 
     @MainActor
     func select(_ new: ThemePreset) {
-        let d = UserDefaults.standard
-        accentBaseline = AppSettings.shared.accent.rawValue
-        d.set(accentBaseline, forKey: Self.baselineKey)
         preset = new
-        presetPalette = new.palette
-        d.set(new.rawValue, forKey: Self.presetKey)
+        custom = nil
+        art = nil
+        basePalette = new.palette
+        space.defaults.set(new.rawValue, forKey: Self.presetKey)
+        space.defaults.removeObject(forKey: Self.customKey)
+        useThemeAccent()
+        changed()
     }
+
+    /// Names other Harbor apps use for the themes they share with this one.
+    private static let otherNames: [String: ThemePreset] = ["cool-grey": .harbor, "crunch": .crunchy, "tokyo-night": .royal,
+                                                            "midnight": .royal, "minui-dark": .minui]
+
+    /// Puts on a theme by id. False when this app doesn't have it, and then nothing changes.
+    @MainActor @discardableResult
+    func use(_ id: String) -> Bool {
+        if let own = customThemes.first(where: { $0.id == id }) {
+            guard own.id != custom?.id else { return true }
+            show(own)
+            space.defaults.set(own.id, forKey: Self.customKey)
+            useThemeAccent()
+            changed()
+            return true
+        }
+        guard let p = ThemePreset(rawValue: id) ?? Self.otherNames[id] else { return false }
+        if custom != nil || p != preset { select(p) }
+        return true
+    }
+
+    private func show(_ theme: PortableTheme) {
+        custom = theme
+        basePalette = theme.palette
+        art = Self.picture(theme.id)
+    }
+
+    /// Adds or replaces a theme. `art` is its picture as JPEG or PNG; nil keeps the one it has, and a theme without a
+    /// background has none. False when it isn't a sound theme.
+    @MainActor @discardableResult
+    func save(_ theme: PortableTheme, art: Data? = nil) -> Bool {
+        guard let good = theme.checked else { return false }
+        let picture = Self.artURL(good.id)
+        if good.background == nil {
+            try? FileManager.default.removeItem(at: picture)
+        } else if let art {
+            guard let ready = art.count <= ThemeArt.maxBytes && art.starts(with: [0xFF, 0xD8, 0xFF]) && UIImage(data: art) != nil
+                    ? art : ThemeArt.prepared(art) else { return false }
+            try? ready.write(to: picture, options: .atomic)
+        }
+        if let i = customThemes.firstIndex(where: { $0.id == good.id }) { customThemes[i] = good } else { customThemes.append(good) }
+        Storage.save(customThemes, to: Self.file)
+        if custom?.id == good.id { show(good) }
+        changed()
+        return true
+    }
+
+    /// Takes a theme away. When it was on, the last built-in theme comes back.
+    @MainActor
+    func remove(_ id: String) {
+        guard customThemes.contains(where: { $0.id == id }) else { return }
+        customThemes.removeAll { $0.id == id }
+        Storage.save(customThemes, to: Self.file)
+        try? FileManager.default.removeItem(at: Self.artURL(id))
+        if custom?.id == id { select(preset) } else { changed() }
+    }
+
+    /// A theme's picture as it is kept (JPEG), for sending on.
+    func artData(_ id: String) -> Data? { try? Data(contentsOf: Self.artURL(id)) }
+
+    private static func picture(_ id: String) -> UIImage? { UIImage(contentsOfFile: artURL(id).path) }
+    private static func artURL(_ id: String) -> URL {
+        let safe = String(id.dropFirst(PortableTheme.prefix.count).map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") ? $0 : "_" })
+        return Storage.url("theme-\(safe).jpg")
+    }
+
+    /// An accent chosen in the picker since the theme was put on. Read from the saved value, so any thread may ask.
+    var accentIsPicked: Bool { (space.defaults.string(forKey: "accent") ?? AccentPreset.amber.rawValue) != accentBaseline }
 
     /// True when the accent picker is overriding the theme's own accent.
     @MainActor var accentIsOverridden: Bool {
-        preset != .harbor && AppSettings.shared.accent.rawValue != accentBaseline
+        (custom != nil || preset != .harbor) && AppSettings.shared.accent.rawValue != accentBaseline
     }
 
     /// Drops the accent override so the theme's own accent shows again.
     @MainActor func useThemeAccent() {
         accentBaseline = AppSettings.shared.accent.rawValue
-        UserDefaults.standard.set(accentBaseline, forKey: Self.baselineKey)
+        space.defaults.set(accentBaseline, forKey: Self.baselineKey)
     }
 }

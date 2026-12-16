@@ -5,7 +5,9 @@ import Observation
 @MainActor
 @Observable
 final class SimklStore {
-    static let shared = SimklStore()
+    private(set) static var shared = SimklStore()
+    static func useActiveProfile() { shared = SimklStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
 
     struct Session: Codable, Equatable {
         var accessToken: String
@@ -22,15 +24,15 @@ final class SimklStore {
     private(set) var signIn: TrackerSignIn = .idle
 
     /// Optional: the client id of your own Simkl app. Empty uses Harbor's.
-    var ownClientId: String { didSet { TrackerVault.setString(ownClientId, "simkl.clientId") } }
-    var scrobbleEnabled: Bool { didSet { UserDefaults.standard.set(scrobbleEnabled, forKey: "simkl.scrobble") } }
+    var ownClientId: String { didSet { TrackerVault.setString(ownClientId, space.vault("simkl.clientId")) } }
+    var scrobbleEnabled: Bool { didSet { space.defaults.set(scrobbleEnabled, forKey: "simkl.scrobble") } }
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
     private init() {
-        ownClientId = TrackerVault.string("simkl.clientId")
-        scrobbleEnabled = UserDefaults.standard.object(forKey: "simkl.scrobble") as? Bool ?? true
-        session = TrackerVault.load(Session.self, Self.vaultKey)
+        ownClientId = TrackerVault.string(ProfileSpace.current.vault("simkl.clientId"))
+        scrobbleEnabled = ProfileSpace.current.defaults.object(forKey: "simkl.scrobble") as? Bool ?? true
+        session = TrackerVault.load(Session.self, ProfileSpace.current.vault(Self.vaultKey))
     }
 
     var isConnected: Bool { session != nil }
@@ -38,7 +40,7 @@ final class SimklStore {
 
     private func setSession(_ s: Session?) {
         session = s
-        TrackerVault.save(s, Self.vaultKey)
+        TrackerVault.save(s, space.vault(Self.vaultKey))
     }
 
     // MARK: Requests

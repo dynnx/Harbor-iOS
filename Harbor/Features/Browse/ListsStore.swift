@@ -32,16 +32,18 @@ struct UserList: Codable, Hashable, Identifiable {
 @MainActor
 @Observable
 final class ListsStore {
-    static let shared = ListsStore()
+    private(set) static var shared = ListsStore()
+    static func useActiveProfile() { shared = ListsStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
     private static let file = "lists.json"
 
     private(set) var lists: [UserList] = []
 
     private init() {
-        lists = Storage.load([UserList].self, from: Self.file) ?? []
+        lists = Storage.load([UserList].self, from: ProfileSpace.current.file(Self.file)) ?? []
     }
 
-    private func save() { Storage.save(lists, to: Self.file) }
+    private func save() { Storage.save(lists, to: space.file(Self.file)) }
 
     private func update(_ listId: String, _ change: (inout UserList) -> Void) {
         guard let i = lists.firstIndex(where: { $0.id == listId }) else { return }

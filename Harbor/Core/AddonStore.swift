@@ -60,7 +60,9 @@ struct AddonStreamBatch {
 @MainActor
 @Observable
 final class AddonStore {
-    static let shared = AddonStore()
+    private(set) static var shared = AddonStore()
+    static func useActiveProfile() { shared = AddonStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
 
     static let cinemetaURL = "https://v3-cinemeta.strem.io/manifest.json"
     static let openSubtitlesURL = "https://opensubtitles-v3.strem.io/manifest.json"
@@ -72,7 +74,7 @@ final class AddonStore {
     @ObservationIgnored private var catalogCache: [String: (at: Date, items: [MetaItem])] = [:]
 
     private init() {
-        if let saved = Storage.load([Addon].self, from: "addons.json"), !saved.isEmpty {
+        if let saved = Storage.load([Addon].self, from: ProfileSpace.current.file("addons.json")), !saved.isEmpty {
             addons = saved
         } else {
             addons = [Self.bundledCinemeta, Self.bundledOpenSubtitles]
@@ -117,7 +119,7 @@ final class AddonStore {
 
     // MARK: Management
 
-    private func persist() { Storage.save(addons, to: "addons.json") }
+    private func persist() { Storage.save(addons, to: space.file("addons.json")) }
 
     func isInstalled(_ transportUrl: String) -> Bool {
         let key = Self.identity(transportUrl)

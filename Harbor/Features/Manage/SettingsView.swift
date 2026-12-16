@@ -50,10 +50,15 @@ struct SettingsView: View {
             .listRowBackground(Color.surface)
 
             Section {
+                SettingsScreenLink(title: "Profiles", detail: ProfileStore.shared.hasSeveral ? "\(ProfileStore.shared.active.name) is watching" : "Separate libraries, kids and PINs",
+                                   symbol: "person.crop.circle.fill") {
+                    ProfilesSettingsView()
+                }
                 SettingsPageLink(title: "Appearance", detail: "Accent colour, pure black, home, haptics",
                                  symbol: "paintpalette.fill") {
                     FestiveSettingsSection()
                     ThemePickerSection()
+                    CustomThemesSection()
                     SettingsAppearanceSection(settings: settings)
                     SettingsInterfaceSection(settings: settings)
                     HomeRailsSettingsSection()

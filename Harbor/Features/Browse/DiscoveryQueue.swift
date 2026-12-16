@@ -56,7 +56,7 @@ enum SurpriseMe {
 
     private static func recent() -> [String: Double] {
         let now = Date().timeIntervalSince1970
-        let stored = (UserDefaults.standard.dictionary(forKey: recentKey) as? [String: Double]) ?? [:]
+        let stored = (ProfileSpace.current.defaults.dictionary(forKey: recentKey) as? [String: Double]) ?? [:]
         return stored.filter { now - $0.value < recentTTL }
     }
 
@@ -66,7 +66,7 @@ enum SurpriseMe {
         if r.count > recentCap {
             for (key, _) in r.sorted(by: { $0.value < $1.value }).prefix(r.count - recentCap) { r[key] = nil }
         }
-        UserDefaults.standard.set(r, forKey: recentKey)
+        ProfileSpace.current.defaults.set(r, forKey: recentKey)
     }
 
     static func pick() async -> MetaItem? {
@@ -116,7 +116,7 @@ final class DiscoveryQueueModel {
     private static let skippedCap = 600
 
     init() {
-        skipped = UserDefaults.standard.stringArray(forKey: Self.skippedKey) ?? []
+        skipped = ProfileSpace.current.defaults.stringArray(forKey: Self.skippedKey) ?? []
     }
 
     var canUndo: Bool { !history.isEmpty }
@@ -154,7 +154,7 @@ final class DiscoveryQueueModel {
         case .skipped:
             skipped.append(meta.id)
             if skipped.count > Self.skippedCap { skipped.removeFirst(skipped.count - Self.skippedCap) }
-            UserDefaults.standard.set(skipped, forKey: Self.skippedKey)
+            ProfileSpace.current.defaults.set(skipped, forKey: Self.skippedKey)
         }
         Task { await loadIfNeeded() }
     }
@@ -167,7 +167,7 @@ final class DiscoveryQueueModel {
             addedCount = max(addedCount - 1, 0)
         case .skipped:
             skipped.removeAll { $0 == last.meta.id }
-            UserDefaults.standard.set(skipped, forKey: Self.skippedKey)
+            ProfileSpace.current.defaults.set(skipped, forKey: Self.skippedKey)
         }
         cards.insert(last.meta, at: 0)
     }
@@ -175,7 +175,7 @@ final class DiscoveryQueueModel {
     /// Forget every skip and start over.
     func reset() async {
         skipped = []
-        UserDefaults.standard.removeObject(forKey: Self.skippedKey)
+        ProfileSpace.current.defaults.removeObject(forKey: Self.skippedKey)
         cards = []; seen = []; history = []; page = 0; exhausted = false
         await loadIfNeeded()
     }
@@ -377,7 +377,7 @@ private struct QueueCard: View {
             .overlay(alignment: .topLeading) { stamp("Watchlist", symbol: "bookmark.fill", tint: Color.accent, opacity: verdict) }
             .overlay(alignment: .topTrailing) { stamp("Skip", symbol: "xmark", tint: Color.danger, opacity: -verdict) }
             .clipShape(RoundedRectangle(cornerRadius: Radius.xxl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.xxl, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.xxl, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
             .contentShape(RoundedRectangle(cornerRadius: Radius.xxl, style: .continuous))
             .accessibilityElement(children: .ignore)

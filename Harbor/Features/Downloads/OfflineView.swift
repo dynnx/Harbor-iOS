@@ -134,7 +134,7 @@ private struct OfflineCard: View {
                 }
                 .overlay(alignment: .bottom) { if fraction > 0.01, fraction < 1 { ProgressBar(fraction: fraction).padding(8) } }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
                 Text(caption).font(.system(size: 12)).foregroundStyle(Color.inkSubtle).lineLimit(1)

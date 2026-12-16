@@ -11,7 +11,9 @@ import Observation
 @MainActor
 @Observable
 final class TraktStore {
-    static let shared = TraktStore()
+    private(set) static var shared = TraktStore()
+    static func useActiveProfile() { shared = TraktStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
 
     struct Session: Codable, Equatable {
         var accessToken: String
@@ -52,27 +54,27 @@ final class TraktStore {
 
     // Settings (kept here rather than in AppSettings).
     var useOwnApp: Bool { didSet { defaults.set(useOwnApp, forKey: "trakt.useOwnApp") } }
-    var ownClientId: String { didSet { TrackerVault.setString(ownClientId, "trakt.clientId") } }
-    var ownClientSecret: String { didSet { TrackerVault.setString(ownClientSecret, "trakt.clientSecret") } }
+    var ownClientId: String { didSet { TrackerVault.setString(ownClientId, space.vault("trakt.clientId")) } }
+    var ownClientSecret: String { didSet { TrackerVault.setString(ownClientSecret, space.vault("trakt.clientSecret")) } }
     var scrobbleEnabled: Bool { didSet { defaults.set(scrobbleEnabled, forKey: "trakt.scrobble") } }
     var syncWatchlist: Bool { didSet { defaults.set(syncWatchlist, forKey: "trakt.syncWatchlist") } }
     var importLibrary: Bool { didSet { defaults.set(importLibrary, forKey: "trakt.importLibrary") } }
 
-    @ObservationIgnored private let defaults = UserDefaults.standard
+    @ObservationIgnored private let defaults = ProfileSpace.current.defaults
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Session?, Never>?
 
     private init() {
-        let d = UserDefaults.standard
+        let d = ProfileSpace.current.defaults
         useOwnApp = d.bool(forKey: "trakt.useOwnApp")
-        ownClientId = TrackerVault.string("trakt.clientId")
-        ownClientSecret = TrackerVault.string("trakt.clientSecret")
+        ownClientId = TrackerVault.string(ProfileSpace.current.vault("trakt.clientId"))
+        ownClientSecret = TrackerVault.string(ProfileSpace.current.vault("trakt.clientSecret"))
         scrobbleEnabled = d.object(forKey: "trakt.scrobble") as? Bool ?? true
         syncWatchlist = d.object(forKey: "trakt.syncWatchlist") as? Bool ?? true
         importLibrary = d.object(forKey: "trakt.importLibrary") as? Bool ?? true
-        session = TrackerVault.load(Session.self, Self.vaultKey)
+        session = TrackerVault.load(Session.self, ProfileSpace.current.vault(Self.vaultKey))
         lastSync = d.object(forKey: "trakt.lastSync") as? Date
-        if session != nil, let saved = Storage.load([[MetaItem]].self, from: Self.recsFile), saved.count == 2 {
+        if session != nil, let saved = Storage.load([[MetaItem]].self, from: ProfileSpace.current.file(Self.recsFile)), saved.count == 2 {
             recommendedMovies = saved[0]
             recommendedShows = saved[1]
             recommendations = Self.interleave(saved[0], saved[1])
@@ -88,7 +90,7 @@ final class TraktStore {
 
     private func setSession(_ s: Session?) {
         session = s
-        TrackerVault.save(s, Self.vaultKey)
+        TrackerVault.save(s, space.vault(Self.vaultKey))
     }
 
     // MARK: Sign in
@@ -196,7 +198,7 @@ final class TraktStore {
         }
         setSession(nil)
         recommendations = []; recommendedMovies = []; recommendedShows = []
-        Storage.remove(Self.recsFile)
+        Storage.remove(space.file(Self.recsFile))
         lastSync = nil; lastError = nil
         defaults.removeObject(forKey: "trakt.lastSync")
     }
@@ -428,7 +430,7 @@ final class TraktStore {
         if let movies { recommendedMovies = movies.list.compactMap { Self.meta($0, type: "movie") } }
         if let shows { recommendedShows = shows.list.compactMap { Self.meta($0, type: "series") } }
         recommendations = Self.interleave(recommendedMovies, recommendedShows)
-        Storage.save([recommendedMovies, recommendedShows], to: Self.recsFile)
+        Storage.save([recommendedMovies, recommendedShows], to: space.file(Self.recsFile))
     }
 
     /// Syncs at most once per `interval`; called on launch.
@@ -517,6 +519,7 @@ final class TraktStore {
                     if e.addedAt == .distantPast { e.addedAt = e.lastWatched ?? Date() }
                     return e
                 }
+                guard self === Self.shared else { return }     // someone else is watching now
                 LibraryStore.shared.merge(remote: items)
             }
             await refreshRecommendations()

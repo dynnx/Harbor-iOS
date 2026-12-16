@@ -129,10 +129,13 @@ struct DetailView: View {
                     if let providers = model.tmdb?.watchProviders, !providers.isEmpty {
                         WatchProvidersRow(providers: providers, region: MetadataStore.shared.region)
                     }
+                    // For a child the page ends here: people, awards and similar titles lead past the age limit.
+                    if !KidsGate.isActive {
                     castSection
                     AwardLaurelsRow(imdbId: meta.imdb, title: meta.name, year: meta.yearInt, linksToAwards: true)
                     if let collection = model.tmdb?.collection { CollectionRow(collection: collection) }
                     if !related.isEmpty { PosterRail(title: "More Like This", metas: related) }
+                    }
                     facts
                 }
                 .padding(.top, 26)

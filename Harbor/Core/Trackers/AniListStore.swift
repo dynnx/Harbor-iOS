@@ -6,7 +6,9 @@ import Observation
 @MainActor
 @Observable
 final class AniListStore {
-    static let shared = AniListStore()
+    private(set) static var shared = AniListStore()
+    static func useActiveProfile() { shared = AniListStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
 
     struct Session: Codable, Equatable {
         var accessToken: String
@@ -34,20 +36,20 @@ final class AniListStore {
     private(set) var lastUpdate: String?
 
     /// Optional: the client id of your own AniList API client (redirect URL https://anilist.co/api/v2/oauth/pin).
-    var ownClientId: String { didSet { TrackerVault.setString(ownClientId, "anilist.clientId") } }
-    var syncEnabled: Bool { didSet { UserDefaults.standard.set(syncEnabled, forKey: "anilist.sync") } }
+    var ownClientId: String { didSet { TrackerVault.setString(ownClientId, space.vault("anilist.clientId")) } }
+    var syncEnabled: Bool { didSet { space.defaults.set(syncEnabled, forKey: "anilist.sync") } }
 
-    var mangaSyncEnabled: Bool { didSet { UserDefaults.standard.set(mangaSyncEnabled, forKey: "anilist.mangaSync") } }
+    var mangaSyncEnabled: Bool { didSet { space.defaults.set(mangaSyncEnabled, forKey: "anilist.mangaSync") } }
     /// Continue Watching and reading shelves from the lists on Home.
-    var showOnHome: Bool { didSet { UserDefaults.standard.set(showOnHome, forKey: "anilist.showOnHome") } }
+    var showOnHome: Bool { didSet { space.defaults.set(showOnHome, forKey: "anilist.showOnHome") } }
 
     private init() {
-        mangaSyncEnabled = UserDefaults.standard.object(forKey: "anilist.mangaSync") as? Bool ?? true
-        showOnHome = UserDefaults.standard.object(forKey: "anilist.showOnHome") as? Bool ?? true
-        ownClientId = TrackerVault.string("anilist.clientId")
-        syncEnabled = UserDefaults.standard.object(forKey: "anilist.sync") as? Bool ?? true
-        session = TrackerVault.load(Session.self, Self.vaultKey)
-        if let s = session, s.expiresAt < Date() { session = nil; TrackerVault.save(Session?.none, Self.vaultKey) }
+        mangaSyncEnabled = ProfileSpace.current.defaults.object(forKey: "anilist.mangaSync") as? Bool ?? true
+        showOnHome = ProfileSpace.current.defaults.object(forKey: "anilist.showOnHome") as? Bool ?? true
+        ownClientId = TrackerVault.string(ProfileSpace.current.vault("anilist.clientId"))
+        syncEnabled = ProfileSpace.current.defaults.object(forKey: "anilist.sync") as? Bool ?? true
+        session = TrackerVault.load(Session.self, ProfileSpace.current.vault(Self.vaultKey))
+        if let s = session, s.expiresAt < Date() { session = nil; TrackerVault.save(Session?.none, ProfileSpace.current.vault(Self.vaultKey)) }
         #if DEBUG
         // `-debugAniListUser <id>`: that user's public lists, read without an account (nothing is stored).
         if let id = Int(UserDefaults.standard.string(forKey: "debugAniListUser") ?? "") {
@@ -62,7 +64,7 @@ final class AniListStore {
 
     private func setSession(_ s: Session?) {
         session = s
-        TrackerVault.save(s, Self.vaultKey)
+        TrackerVault.save(s, space.vault(Self.vaultKey))
     }
 
     // MARK: Sign in

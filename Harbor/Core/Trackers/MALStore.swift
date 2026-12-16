@@ -6,7 +6,9 @@ import Observation
 @MainActor
 @Observable
 final class MALStore {
-    static let shared = MALStore()
+    private(set) static var shared = MALStore()
+    static func useActiveProfile() { shared = MALStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
 
     struct Session: Codable, Equatable {
         var accessToken: String
@@ -35,18 +37,18 @@ final class MALStore {
     private(set) var awaitingCode = false
 
     /// Optional: the client id of your own MAL API app (App Type "other", so no secret is needed).
-    var ownClientId: String { didSet { TrackerVault.setString(ownClientId, "mal.clientId") } }
-    var syncEnabled: Bool { didSet { UserDefaults.standard.set(syncEnabled, forKey: "mal.sync") } }
-    var mangaSyncEnabled: Bool { didSet { UserDefaults.standard.set(mangaSyncEnabled, forKey: "mal.mangaSync") } }
+    var ownClientId: String { didSet { TrackerVault.setString(ownClientId, space.vault("mal.clientId")) } }
+    var syncEnabled: Bool { didSet { space.defaults.set(syncEnabled, forKey: "mal.sync") } }
+    var mangaSyncEnabled: Bool { didSet { space.defaults.set(mangaSyncEnabled, forKey: "mal.mangaSync") } }
 
     @ObservationIgnored private var pending: Pending?
     @ObservationIgnored private var refreshTask: Task<Session?, Never>?
 
     private init() {
-        ownClientId = TrackerVault.string("mal.clientId")
-        syncEnabled = UserDefaults.standard.object(forKey: "mal.sync") as? Bool ?? true
-        mangaSyncEnabled = UserDefaults.standard.object(forKey: "mal.mangaSync") as? Bool ?? true
-        session = TrackerVault.load(Session.self, Self.vaultKey)
+        ownClientId = TrackerVault.string(ProfileSpace.current.vault("mal.clientId"))
+        syncEnabled = ProfileSpace.current.defaults.object(forKey: "mal.sync") as? Bool ?? true
+        mangaSyncEnabled = ProfileSpace.current.defaults.object(forKey: "mal.mangaSync") as? Bool ?? true
+        session = TrackerVault.load(Session.self, ProfileSpace.current.vault(Self.vaultKey))
     }
 
     var isConnected: Bool { session != nil }
@@ -54,7 +56,7 @@ final class MALStore {
 
     private func setSession(_ s: Session?) {
         session = s
-        TrackerVault.save(s, Self.vaultKey)
+        TrackerVault.save(s, space.vault(Self.vaultKey))
     }
 
     // MARK: Sign in

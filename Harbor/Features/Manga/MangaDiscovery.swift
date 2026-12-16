@@ -6,12 +6,13 @@ import Observation
 @MainActor
 @Observable
 final class MangaPicks {
-    static let shared = MangaPicks()
+    private(set) static var shared = MangaPicks()
+    static func useActiveProfile() { shared = MangaPicks() }
     private struct Saved: Codable { var from: [Int]; var entries: [AniListEntry] }
     private var all: [AniListEntry]
     @ObservationIgnored private var from: [Int]
     @ObservationIgnored private var isLoading = false
-    private static var key: String { "manga-picks" + (ParentalStore.shared.allowsAdult ? "-all" : "") }
+    private static var key: String { ProfileSpace.current.vault("manga-picks") + (ParentalStore.shared.allowsAdult ? "-all" : "") }
 
     private init() {
         let saved = AnimeDiskCache.load(Saved.self, Self.key, maxAge: 3 * 86_400)

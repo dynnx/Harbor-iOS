@@ -39,8 +39,10 @@ enum QualityCap: String, CaseIterable, Identifiable, Codable {
 @MainActor
 @Observable
 final class AppSettings {
-    static let shared = AppSettings()
-    @ObservationIgnored private let d = UserDefaults.standard
+    private(set) static var shared = AppSettings()
+    static func useActiveProfile() { shared = AppSettings() }
+    @ObservationIgnored private let space = ProfileSpace.current
+    @ObservationIgnored private let d = ProfileSpace.current.defaults
 
     // Appearance
     var accent: AccentPreset { didSet { d.set(accent.rawValue, forKey: "accent") } }
@@ -112,13 +114,14 @@ final class AppSettings {
     var hasOnboarded: Bool { didSet { d.set(hasOnboarded, forKey: "hasOnboarded") } }
 
     private init() {
-        let d = UserDefaults.standard
+        let d = ProfileSpace.current.defaults
         accent = AccentPreset(rawValue: d.string(forKey: "accent") ?? "") ?? .amber
         amoledBlack = d.bool(forKey: "amoledBlack")
         showRatingsOnPosters = d.object(forKey: "showRatingsOnPosters") as? Bool ?? true
-        tmdbKey = d.string(forKey: "tmdbKey") ?? ""
+        // Keys and the server belong to the phone: a profile without its own uses the first one's.
+        tmdbKey = d.string(forKey: "tmdbKey") ?? UserDefaults.standard.string(forKey: "tmdbKey") ?? ""
         hideAdult = d.object(forKey: "hideAdult") as? Bool ?? true
-        streamingServerURL = d.string(forKey: "streamingServerURL") ?? ""
+        streamingServerURL = d.string(forKey: "streamingServerURL") ?? UserDefaults.standard.string(forKey: "streamingServerURL") ?? ""
         qualityCap = QualityCap(rawValue: d.string(forKey: "qualityCap") ?? "") ?? .any
         maxSizeGB = d.double(forKey: "maxSizeGB")
         hideCamRips = d.object(forKey: "hideCamRips") as? Bool ?? true

@@ -203,7 +203,7 @@ struct MangaCover: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
         .task(id: url) {
             guard let u = url.flatMap(URL.init(string:)) else { image = nil; return }
             let px = Int(220 * min(scale, 3))

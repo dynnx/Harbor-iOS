@@ -46,14 +46,16 @@ struct LibraryEntry: Codable, Hashable, Identifiable {
 @MainActor
 @Observable
 final class LibraryStore: PlaybackReporting {
-    static let shared = LibraryStore()
+    private(set) static var shared = LibraryStore()
+    static func useActiveProfile() { shared = LibraryStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
     static let finishedRatio = 0.92
 
     private(set) var entries: [String: LibraryEntry] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
     private init() {
-        entries = Storage.load([String: LibraryEntry].self, from: "library.json") ?? [:]
+        entries = Storage.load([String: LibraryEntry].self, from: ProfileSpace.current.file("library.json")) ?? [:]
         // Linked trackers (Trakt etc.) refresh once the store exists.
         Task { @MainActor in TrackerHub.shared.appLaunched() }
     }
@@ -63,10 +65,10 @@ final class LibraryStore: PlaybackReporting {
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard let self, !Task.isCancelled else { return }
-            Storage.save(self.entries, to: "library.json")
+            Storage.save(self.entries, to: space.file("library.json"))
         }
     }
-    func flush() { saveTask?.cancel(); Storage.save(entries, to: "library.json") }
+    func flush() { saveTask?.cancel(); Storage.save(entries, to: space.file("library.json")) }
 
     // MARK: Queries
 

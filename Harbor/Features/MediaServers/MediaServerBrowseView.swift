@@ -276,7 +276,7 @@ private struct MediaServerPosterCell: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
             Text(item.title)
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink)
                 .lineLimit(2).multilineTextAlignment(.leading)
@@ -350,7 +350,7 @@ struct MediaServerItemView: View {
                              symbol: item.kind == .series ? "tv" : "film")
                 .frame(width: 112, height: 168)
                 .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.title).font(.display(24, weight: .medium)).foregroundStyle(Color.ink).lineLimit(3)
                 Text(facts).font(.system(size: 13.5)).foregroundStyle(Color.inkMuted)

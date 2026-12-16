@@ -5,14 +5,16 @@ import Observation
 @MainActor
 @Observable
 final class StremioAccount {
-    static let shared = StremioAccount()
+    private(set) static var shared = StremioAccount()
+    static func useActiveProfile() { shared = StremioAccount() }
+    @ObservationIgnored private let space = ProfileSpace.current
     private static let api = "https://api.strem.io/api"
 
     private(set) var email: String?
     private(set) var isSyncing = false
     private(set) var lastSync: Date?
     var lastError: String?
-    var syncLibrary: Bool { didSet { UserDefaults.standard.set(syncLibrary, forKey: "stremio.syncLibrary") } }
+    var syncLibrary: Bool { didSet { space.defaults.set(syncLibrary, forKey: "stremio.syncLibrary") } }
 
     @ObservationIgnored private var authKey: String?
     /// Raw library items exactly as the API returned them, so pushes never drop fields we don't model.
@@ -21,11 +23,11 @@ final class StremioAccount {
     var isSignedIn: Bool { authKey != nil }
 
     private init() {
-        authKey = Keychain.get("stremio.authKey")
-        email = UserDefaults.standard.string(forKey: "stremio.email")
-        syncLibrary = UserDefaults.standard.object(forKey: "stremio.syncLibrary") as? Bool ?? true
-        lastSync = UserDefaults.standard.object(forKey: "stremio.lastSync") as? Date
-        if let data = try? Data(contentsOf: Storage.url("stremio-library.json")),
+        authKey = Keychain.get(ProfileSpace.current.vault("stremio.authKey"))
+        email = ProfileSpace.current.defaults.string(forKey: "stremio.email")
+        syncLibrary = ProfileSpace.current.defaults.object(forKey: "stremio.syncLibrary") as? Bool ?? true
+        lastSync = ProfileSpace.current.defaults.object(forKey: "stremio.lastSync") as? Date
+        if let data = try? Data(contentsOf: Storage.url(ProfileSpace.current.file("stremio-library.json"))),
            let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
             for item in arr { if let id = item["_id"] as? String { rawItems[id] = item } }
         }
@@ -58,20 +60,20 @@ final class StremioAccount {
             throw APIError(message: "Sign-in failed. Check your email and password.")
         }
         authKey = key
-        Keychain.set(key, for: "stremio.authKey")
+        Keychain.set(key, for: space.vault("stremio.authKey"))
         let userEmail = (dict["user"] as? [String: Any])?["email"] as? String ?? email
         self.email = userEmail
-        UserDefaults.standard.set(userEmail, forKey: "stremio.email")
+        space.defaults.set(userEmail, forKey: "stremio.email")
         await sync()
     }
 
     func signOut() {
         if let key = authKey { Task { _ = try? await call("logout", ["type": "Logout", "authKey": key]) } }
         authKey = nil; email = nil; rawItems = [:]; lastSync = nil
-        Keychain.set(nil, for: "stremio.authKey")
-        UserDefaults.standard.removeObject(forKey: "stremio.email")
-        UserDefaults.standard.removeObject(forKey: "stremio.lastSync")
-        Storage.remove("stremio-library.json")
+        Keychain.set(nil, for: space.vault("stremio.authKey"))
+        space.defaults.removeObject(forKey: "stremio.email")
+        space.defaults.removeObject(forKey: "stremio.lastSync")
+        Storage.remove(space.file("stremio-library.json"))
     }
 
     // MARK: Sync
@@ -85,6 +87,7 @@ final class StremioAccount {
         do {
             // Addons
             let addonResult = try await call("addonCollectionGet", ["type": "AddonCollectionGet", "authKey": key, "update": true])
+            guard self === Self.shared else { return }     // someone else is watching now
             if let dict = addonResult as? [String: Any], let list = dict["addons"],
                let data = try? JSONSerialization.data(withJSONObject: list),
                let addons = try? JSONDecoder().decode([FailableBox<Addon>].self, from: data) {
@@ -93,6 +96,7 @@ final class StremioAccount {
             // Library
             if syncLibrary {
                 let result = try await call("datastoreGet", ["authKey": key, "collection": "libraryItem", "ids": [], "all": true])
+                guard self === Self.shared else { return }
                 if let items = result as? [[String: Any]] {
                     rawItems = [:]
                     for item in items { if let id = item["_id"] as? String { rawItems[id] = item } }
@@ -101,7 +105,7 @@ final class StremioAccount {
                 }
             }
             lastSync = Date()
-            UserDefaults.standard.set(lastSync, forKey: "stremio.lastSync")
+            space.defaults.set(lastSync, forKey: "stremio.lastSync")
         } catch {
             lastError = error.localizedDescription
             if error.localizedDescription.localizedCaseInsensitiveContains("session") { signOut() }
@@ -110,7 +114,7 @@ final class StremioAccount {
 
     private func persistRaw() {
         if let data = try? JSONSerialization.data(withJSONObject: Array(rawItems.values)) {
-            try? data.write(to: Storage.url("stremio-library.json"), options: .atomic)
+            try? data.write(to: Storage.url(space.file("stremio-library.json")), options: .atomic)
         }
     }
 

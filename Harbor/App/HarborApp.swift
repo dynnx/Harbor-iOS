@@ -40,6 +40,16 @@ final class AppRouter {
         }
     }
     var sheet: Sheet?
+    /// Something to tell the person, shown as an alert.
+    var notice: String?
+
+    /// Back to the start, for the next person.
+    func reset() {
+        let fresh = AppRouter()
+        tab = fresh.tab; discoverPath = fresh.discoverPath
+        homePath = NavigationPath(); mangaPath = NavigationPath()
+        reading = nil; sheet = nil; notice = nil
+    }
     var homePath = NavigationPath()
     var mangaPath = NavigationPath()
 
@@ -141,11 +151,21 @@ struct HarborApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .modifier(ProfilePickerGate())
                 .appLockGated()
                 .environment(router)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(ThemeStore.shared.colorScheme)
+                .onChange(of: ProfileStore.shared.generation) { router.reset() }
                 .tint(Color.accent)
                 .onOpenURL { url in
+                    if ThemeImport.isTheme(url) {
+                        Task {
+                            do { try await ThemeImport.add(url) } catch { router.notice = error.localizedDescription }
+                        }
+                        return
+                    }
+                    // A child can't add addons or leave the kids page through a link.
+                    guard !KidsGate.isActive || url.host == "mal" else { return }
                     guard let scheme = url.scheme?.lowercased(), ["stremio", "harbor"].contains(scheme) else { return }
                     if url.host == "mal" { _ = MALStore.shared.handleCallback(url); return }
                     // From the Home Screen widget and the lock screen score.
@@ -206,7 +226,9 @@ struct RootView: View {
                 // A tapped "is live" alert opens the stream over whatever is on screen.
                 .sportsWebPlayer(Binding(get: { NotificationsStore.shared.openedStream.flatMap { URL(string: "https://www.twitch.tv/\($0)") }.map { SportsWebVideo(url: $0) } },
                                          set: { if $0 == nil { NotificationsStore.shared.openedStream = nil } }))
-            if settings.hasOnboarded {
+            if ProfileStore.shared.active.isKid {
+                KidsRootView()
+            } else if settings.hasOnboarded {
                 TabView(selection: $router.tab) {
                     Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                         NavigationStack(path: $router.homePath) { HomeView().harborDestinations() }
@@ -241,7 +263,7 @@ struct RootView: View {
                 .onChange(of: ParentalStore.shared.hidesAnime) { _, hidden in
                     if hidden, router.tab == .manga { router.tab = .home }
                 }
-                .fullScreenCover(item: $router.reading) { MangaReaderView(request: $0) }
+                .fullScreenCover(item: $router.reading) { MangaReaderView(request: $0).alwaysDark() }
                 .tabBarMinimizeBehavior(.onScrollDown)
                 .tvRemoteBar { router.sheet = .tvRemote }
                 .onChange(of: TVRemoteCasting.shared.sent) { router.sheet = .tvRemote }
@@ -292,8 +314,11 @@ struct RootView: View {
             }
         }
         .fullScreenCover(item: $presenter.current) { request in
-            PlayerScreen(request: request)
+            PlayerScreen(request: request).alwaysDark()
         }
+        .alert("Harbor", isPresented: Binding(get: { router.notice != nil }, set: { if !$0 { router.notice = nil } })) {
+            Button("OK") { router.notice = nil }
+        } message: { Text(router.notice ?? "") }
         .togetherHost()
         .offlineNotice()
         .onChange(of: OfflineMode.shared.isOn) { _, isOn in
@@ -343,7 +368,7 @@ extension View {
             .navigationDestination(for: CatalogRoute.self) { CatalogGridView(route: $0) }
             .navigationDestination(for: StreamRoute.self) { StreamPickerView(route: $0) }
             .navigationDestination(for: AwardsRoute.self) { AwardsView(route: $0) }
-            .navigationDestination(for: LiveTVRoute.self) { _ in LiveTVView() }
+            .navigationDestination(for: LiveTVRoute.self) { _ in LiveTVView().alwaysDark() }
             .navigationDestination(for: SportsRoute.self) { $0.destination }
             .navigationDestination(for: MangaSummary.self) { MangaDetailView(manga: $0) }
             .navigationDestination(for: AniListMangaRoute.self) { MangaDetailView(entry: $0.entry) }
@@ -353,5 +378,9 @@ extension View {
             .navigationDestination(for: OfflineShowRoute.self) { OfflineShowView(metaId: $0.metaId) }
             .navigationDestination(for: OfflineMangaRoute.self) { OfflineMangaView(mangaId: $0.mangaId) }
             .navigationDestination(for: MangaDownloadsRoute.self) { _ in MangaDownloadsView() }
+            .navigationDestination(for: TMDBGridRoute.self) { TMDBGridView(route: $0) }
+            .navigationDestination(for: AnimeGridRoute.self) { AnimeGridView(route: $0) }
+            .navigationDestination(for: KidsRoute.self) { _ in KidsView() }
+            .navigationDestination(for: KidsWorldRoute.self) { KidsWorldView(franchise: $0.franchise) }
     }
 }

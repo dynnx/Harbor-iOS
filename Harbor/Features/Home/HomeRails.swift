@@ -25,8 +25,10 @@ struct StreamingService: Identifiable, Hashable {
 @MainActor
 @Observable
 final class HomeRailsStore {
-    static let shared = HomeRailsStore()
-    @ObservationIgnored private let d = UserDefaults.standard
+    private(set) static var shared = HomeRailsStore()
+    static func useActiveProfile() { shared = HomeRailsStore() }
+    @ObservationIgnored private let space = ProfileSpace.current
+    @ObservationIgnored private let d = ProfileSpace.current.defaults
 
     /// Desktop's "Classic Stremio home mode": one row per installed addon catalog, nothing else.
     var classicHome: Bool { didSet { d.set(classicHome, forKey: "homeRails.classic") } }
@@ -40,7 +42,7 @@ final class HomeRailsStore {
                           "PL", "PT", "BR", "MX", "AR", "IN", "JP", "KR", "PH", "SG", "ZA"]
 
     private init() {
-        let d = UserDefaults.standard
+        let d = ProfileSpace.current.defaults
         classicHome = d.bool(forKey: "homeRails.classic")
         showStreamingRails = d.object(forKey: "homeRails.streaming") as? Bool ?? true
         enabledServices = Set(d.stringArray(forKey: "homeRails.services") ?? StreamingService.all.map(\.id))

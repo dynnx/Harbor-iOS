@@ -8,7 +8,7 @@ struct ThemePickerSection: View {
         Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], alignment: .leading, spacing: 10) {
                 ForEach(ThemePreset.allCases) { preset in
-                    ThemeSwatchCard(preset: preset, isSelected: store.preset == preset) {
+                    ThemeSwatchCard(title: preset.title, palette: preset.palette, isSelected: store.activeID == preset.rawValue) {
                         Haptics.select()
                         withAnimation(.harbor()) { store.select(preset) }
                     }
@@ -21,7 +21,7 @@ struct ThemePickerSection: View {
                     Haptics.select()
                     withAnimation(.harbor()) { store.useThemeAccent() }
                 } label: {
-                    SettingLabel(title: "Use \(store.preset.title)'s accent",
+                    SettingLabel(title: "Use \(store.activeTitle)'s accent",
                                  detail: "You picked your own accent colour. Tap to go back to the one this theme ships with.")
                 }
             }
@@ -34,13 +34,15 @@ struct ThemePickerSection: View {
     }
 }
 
-private struct ThemeSwatchCard: View {
-    let preset: ThemePreset
+struct ThemeSwatchCard: View {
+    let title: String
+    let palette: ThemePalette
+    var isLight = false
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
-        let p = preset.palette
+        let p = palette
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
                 // A miniature page: canvas, a card on it, two text lines and the accent.
@@ -66,11 +68,12 @@ private struct ThemeSwatchCard: View {
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(p.canvas, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+                .environment(\.colorScheme, isLight ? .light : .dark)
                 .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                     .strokeBorder(isSelected ? Color.accent : Color.edge, lineWidth: isSelected ? 2 : 1))
 
                 HStack(spacing: 4) {
-                    Text(preset.title).font(.footnote.weight(isSelected ? .semibold : .regular))
+                    Text(title).font(.footnote.weight(isSelected ? .semibold : .regular))
                         .foregroundStyle(isSelected ? Color.ink : Color.inkMuted).lineLimit(1)
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(Color.accent)
@@ -80,7 +83,7 @@ private struct ThemeSwatchCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.pressScale)
-        .accessibilityLabel("\(preset.title) theme")
+        .accessibilityLabel("\(title) theme")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

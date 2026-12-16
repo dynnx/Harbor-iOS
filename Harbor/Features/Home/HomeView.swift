@@ -21,14 +21,14 @@ struct HomeView: View {
             if OfflineMode.shared.isOn { OfflineView() } else { online }
         }
         .harborBackground()
-        .navigationDestination(for: TMDBGridRoute.self) { TMDBGridView(route: $0) }
-        .navigationDestination(for: AnimeGridRoute.self) { AnimeGridView(route: $0) }
+
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { HarborWordmark() }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { router.sheet = .tvRemote } label: { Image(systemName: "av.remote") }
                     .accessibilityLabel("TV remote")
                 TogetherButton()
+                ProfileButton()
                 Button { router.sheet = .addons } label: { Image(systemName: "puzzlepiece.extension") }
                     .accessibilityLabel("Addons")
                 Button { router.sheet = .settings } label: { Image(systemName: "gearshape") }
@@ -283,7 +283,7 @@ struct HeroCard: View {
         .aspectRatio(16.0 / 13.0, contentMode: .fit)
         .frame(maxHeight: 440)
         .clipShape(RoundedRectangle(cornerRadius: Radius.xxl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.xxl, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.xxl, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
     }
 }
 
@@ -417,7 +417,7 @@ struct ContinueCardFrame: View {
                 }
                 .frame(width: 264, height: 148)
                 .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(1)
                 if let subtitle {

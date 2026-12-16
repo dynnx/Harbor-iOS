@@ -117,6 +117,8 @@ struct ParentalSettingsView: View {
 /// Choose a PIN, then type it again.
 struct PinSetupSheet: View {
     var isChange = false
+    /// For a PIN that is kept somewhere else than the parental controls.
+    var onSave: ((String) -> Void)? = nil
 
     @State private var first = ""
     @State private var second = ""
@@ -186,7 +188,11 @@ struct PinSetupSheet: View {
             withAnimation(.harbor()) { confirming = false }
             return
         }
-        if ParentalStore.shared.setPin(first) {
+        if let onSave {
+            onSave(first)
+            Haptics.success()
+            dismiss()
+        } else if ParentalStore.shared.setPin(first) {
             Haptics.success()
             dismiss()
         } else {
