@@ -114,7 +114,8 @@ struct AniListMangaRoute: Hashable { var entry: AniListEntry }
 
 /// Horizontal shelf of AniList titles.
 struct AniListRail: View {
-    let title: String
+    /// Nil where something above the shelf already names it.
+    var title: String? = nil
     var subtitle: String? = nil
     let entries: [AniListEntry]
     var caption: (AniListEntry) -> String? = { _ in nil }
@@ -122,7 +123,7 @@ struct AniListRail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
-            SectionHeader(title: title, subtitle: subtitle)
+            if let title { SectionHeader(title: title, subtitle: subtitle) }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Spacing.rail) {
                     ForEach(entries) { e in
@@ -214,6 +215,8 @@ enum ReadingItem: Identifiable {
 }
 
 struct ContinueReadingRail: View {
+    /// Off where something above the shelf already names it.
+    var showsTitle = true
     @Environment(AppRouter.self) private var router
     @State private var editing: AniListEntry?
     private let store = MangaStore.shared
@@ -222,7 +225,9 @@ struct ContinueReadingRail: View {
         let items = Array(ReadingItem.current().prefix(MangaStore.continueLimit))
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
-                SectionHeader(title: HomeRailsStore.shared.title(.reading, Studio.on ? "Continue reading" : "Continue Reading"), subtitle: Studio.on ? "Manga, books and light novels" : nil)
+                if showsTitle {
+                    SectionHeader(title: HomeRailsStore.shared.title(.reading, Studio.on ? "Continue reading" : "Continue Reading"), subtitle: Studio.on ? "Manga, books and light novels" : nil)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Spacing.rail) {
                         ForEach(items) { item in

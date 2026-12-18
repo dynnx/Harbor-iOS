@@ -197,6 +197,8 @@ struct StudioSegments<Value: Hashable>: View {
     /// Spreads the options over the whole width.
     var fill = false
     var onArt = false
+    /// With `fill`: no name is ever cut short, and the long ones take more of the width.
+    var keepsNames = false
     @Namespace private var space
 
     var body: some View {
@@ -211,7 +213,8 @@ struct StudioSegments<Value: Hashable>: View {
                     Text(title)
                         .font(.studio(fill ? Studio.labelSize : Studio.metaSize, .medium)).lineLimit(1)
                         .foregroundStyle(isOn ? Color.canvasBase : Color.ink.opacity(onArt ? 0.85 : 0.65))
-                        .padding(.horizontal, fill ? 14 : 11)
+                        .fixedSize(horizontal: keepsNames, vertical: false)
+                        .padding(.horizontal, keepsNames ? 8 : fill ? 14 : 11)
                         .frame(maxWidth: fill ? .infinity : nil).frame(height: fill ? 32 : 26)
                         .background { if isOn { Capsule().fill(Color.ink).matchedGeometryEffect(id: "pill", in: space) } }
                         .frame(height: 44).contentShape(Rectangle())

@@ -213,38 +213,11 @@ struct MangaView: View {
 
     @ViewBuilder
     private var shelves: some View {
-        if Studio.on {
-            ContinueReadingRail().studioRise(1)
-            MangaUpdatesRail().studioRise(2)
-        } else {
-            MangaUpdatesRail()
-            ContinueReadingRail()
-        }
-        if !store.favorites.isEmpty { rail("Favourites", store.favorites.map(\.summary)) }
-        let saved = MangaDownloads.shared.titles
-        if !saved.isEmpty { rail("On this device", saved.map(\.manga)) }
-        if lists.isActive {
-            let plan = lists.entries(.manga, .planning)
-            if !plan.isEmpty { AniListRail(title: "Plan to read", subtitle: "From your AniList", entries: Array(plan.prefix(30))) }
-        }
+        MangaOwnShelf().studioRise(1)
+        MangaUpdatesRail().studioRise(2)
         let picks = MangaPicks.shared.entries
         if !picks.isEmpty {
             AniListRail(title: "Picked for you", subtitle: "Liked by readers of what you read", entries: Array(picks.prefix(24))) { e in e.averageScore.map { "\($0)%" } }
-        }
-    }
-
-    private func rail(_ title: String, _ items: [MangaSummary]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: title)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: Spacing.rail) {
-                    ForEach(items) { m in
-                        NavigationLink(value: m) { MangaCard(manga: m, width: 118, showsFavorite: !Studio.on || title != "Favourites") }.buttonStyle(.pressScale)
-                    }
-                }
-                .padding(.horizontal, Spacing.page)
-            }
-            .scrollClipDisabled()
         }
     }
 
