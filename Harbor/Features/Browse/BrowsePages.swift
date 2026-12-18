@@ -16,7 +16,7 @@ enum BrowseRoute: Hashable {
         case .collections: BrowseCollectionsView()
         case .franchises: BrowseFranchisesView()
         case .lists: BrowseListsView()
-        case .keys: Form { MetadataKeysSection() }.formStyle(.grouped).harborList().navigationTitle("Metadata").navigationBarTitleDisplayMode(.inline)
+        case .keys: Form { SettingsMetadataSection(settings: .shared); MetadataKeysSection() }.formStyle(.grouped).harborList().navigationTitle("Metadata").navigationBarTitleDisplayMode(.inline)
         case .brands(let kind): BrowseBrandsView(kind: kind)
         case .service(let id): BrowseServiceView(service: StreamingService.all.first { $0.id == id } ?? StreamingService.all[0])
         case .list(let id): BrowseCuratedListView(listID: id)
