@@ -26,6 +26,16 @@
       ],
       "versions": [
         {
+          "version": "1.3.0",
+          "buildVersion": "4",
+          "marketingVersion": "1.3.0",
+          "date": "2026-12-18",
+          "localizedDescription": "**New look**\n- Home, Discover, Manga, Library and Search are redesigned in near black, with bigger buttons at the top. The classic look is still in Settings.\n- Home mixes movies, shows, anime and manga, with Home, Anime, Movies and Shows just below the banner.\n\n**Books and manga**\n- Books is one library that mixes every source you add, with read-aloud for many of them.\n- Manga chapters show as pictures, in a list or a grid, and pick up at the page you stopped on.\n- Extensions made for other apps: manga, novels, books, streams and video sites. Add them from Manga, options, Add extensions.\n\n**The same on every device**\n- Sign in with GitHub to keep profiles, choices, add-ons and extensions the same on your iPhone, Apple TV, Google TV and Mac. Keys and sign-ins only travel sealed with your own passphrase.\n- Cast to an Apple TV, Chromecast, Roku or another Harbor at home.\n\n**Also new**\n- Audiobooks, your own Komga, Kavita or OPDS server, more sports leagues, skipping sponsor segments, year in review, and a notice when a new version is out.",
+          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.3.0/Harbor-iOS.ipa",
+          "size": 34437587,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.2.0",
           "buildVersion": "3",
           "date": "2026-12-15",
