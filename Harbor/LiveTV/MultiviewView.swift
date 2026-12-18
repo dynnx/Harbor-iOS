@@ -124,7 +124,7 @@ struct MultiviewScreen: View {
             .padding(2)
 
             if chromeVisible || store.tiles.isEmpty || voiceOver {
-                topBar
+                Group { if Studio.on { studioBar } else { topBar } }
                     .transition(.opacity)
             }
 
@@ -134,7 +134,7 @@ struct MultiviewScreen: View {
                     .foregroundStyle(Color.ink)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-                    .playerGlass(in: Capsule())
+                    .modifier(MultiviewNoticeBackground())
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, 14)
                     .transition(.opacity)
@@ -212,6 +212,37 @@ struct MultiviewScreen: View {
     }
 
     // MARK: Top bar
+
+    private var studioBar: some View {
+        HStack(spacing: 4) {
+            StudioIconButton(symbol: "xmark", label: "Close Multiview", onArt: true) { close() }
+            Text("Multiview").font(.studio(16, .semibold)).foregroundStyle(.white).padding(.leading, 6).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Menu {
+                Picker("Layout", selection: Binding(get: { store.layout }, set: { store.layout = $0 })) {
+                    ForEach(MultiviewLayout.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                StudioIcon(symbol: store.layout.symbol, onArt: true)
+            }
+            .accessibilityLabel("Layout")
+            .accessibilityValue(store.layout.title)
+            .simultaneousGesture(TapGesture().onEnded { hideTask?.cancel() })
+            StudioIconButton(symbol: store.allMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                             label: store.allMuted ? "Unmute" : "Mute all", isOn: store.allMuted, onArt: true) {
+                store.toggleMute()
+                scheduleHide()
+            }
+            .disabled(store.tiles.isEmpty)
+            StudioIconButton(symbol: "plus", label: "Add a channel", onArt: true) { picker = .add }
+                .disabled(store.isFull)
+                .opacity(store.isFull ? 0.4 : 1)
+                .accessibilityHint(store.isFull ? "Multiview is full" : "")
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+    }
 
     private var topBar: some View {
         HStack(spacing: 10) {
@@ -324,6 +355,13 @@ struct MultiviewScreen: View {
     }
 }
 
+/// The note at the bottom: glass in the classic look, a flat dark pill in Studio.
+private struct MultiviewNoticeBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if Studio.on { content.background(Color.elevated, in: Capsule()) } else { content.playerGlass(in: Capsule()) }
+    }
+}
+
 // MARK: - Tile
 
 private struct MultiviewTileView: View {
@@ -361,7 +399,7 @@ private struct MultiviewTileView: View {
             }
         }
         .overlay {
-            shape.strokeBorder(isFocused && showsFocusRing ? Color.accent : Color.white.opacity(0.08),
+            shape.strokeBorder(isFocused && showsFocusRing ? Color.accent : Studio.on ? Color.clear : Color.white.opacity(0.08),
                                lineWidth: isFocused && showsFocusRing ? 2 : 1)
         }
         .contentShape(Rectangle())
@@ -462,7 +500,7 @@ private struct MultiviewTileView: View {
                             .lineLimit(1)
                     }
                 }
-                .shadow(color: .black.opacity(0.6), radius: 2, y: 1)
+                .modifier(MultiviewNameBackground())
                 .accessibilityHidden(true)
 
                 Spacer(minLength: 0)
@@ -495,9 +533,11 @@ private struct MultiviewTileView: View {
             }
             .padding(.leading, 10)
             .background(alignment: .top) {
-                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 64)
-                    .allowsHitTesting(false)
+                if !Studio.on {
+                    LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 64)
+                        .allowsHitTesting(false)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -514,11 +554,47 @@ private struct MultiviewTileView: View {
     }
 }
 
+/// Keeps a tile's name readable on any picture: a shadow in the classic look, a dark pill in Studio.
+private struct MultiviewNameBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if Studio.on {
+            content.padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.leading, -2)
+        } else {
+            content.shadow(color: .black.opacity(0.6), radius: 2, y: 1)
+        }
+    }
+}
+
 private struct MultiviewAddSlot: View {
     let isFirst: Bool
     let action: () -> Void
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                StudioIcon(symbol: "plus", size: 44)
+                Text("Add a channel").font(.studio(Studio.bodySize, .medium)).foregroundStyle(Color.ink)
+                if isFirst {
+                    Text("Watch up to \(MultiviewStore.shared.maxTiles) channels at once. Tap a channel to hear it.")
+                        .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.canvasBase)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(StudioDimStyle())
+    }
+
+    private var classic: some View {
         Button(action: action) {
             VStack(spacing: 10) {
                 Image(systemName: "plus")
@@ -597,10 +673,7 @@ struct MultiviewChannelPicker: View {
         NavigationStack {
             List {
                 if !isSearching {
-                    Picker("Show", selection: $scope) {
-                        ForEach(Scope.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    HarborSegments("Show", selection: $scope, options: Scope.allCases.map { ($0, $0.rawValue) })
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 8, leading: Spacing.page, bottom: 8, trailing: Spacing.page))
@@ -616,7 +689,7 @@ struct MultiviewChannelPicker: View {
                             LiveChannelRow(channel: channel, now: now)
                             if used {
                                 Text("In Multiview")
-                                    .font(.caption.weight(.semibold))
+                                    .font(Studio.on ? .studio(Studio.metaSize) : .caption.weight(.semibold))
                                     .foregroundStyle(Color.inkSubtle)
                             }
                         }
@@ -628,6 +701,7 @@ struct MultiviewChannelPicker: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: Spacing.page, bottom: 0, trailing: Spacing.page))
                     .listRowBackground(Color.clear)
                     .listRowSeparatorTint(Color.edgeSoft)
+                    .listRowSeparator(Studio.on ? .hidden : .automatic)
                 }
             }
             .listStyle(.plain)
@@ -669,7 +743,7 @@ struct MultiviewChannelPicker: View {
             case .all: return ("tv", "No channels", "Add a playlist in Live TV first.")
             }
         }()
-        return ContentUnavailableView(content.title, systemImage: content.symbol, description: Text(content.message))
+        return LiveEmpty(title: content.title, symbol: content.symbol, message: content.message)
             .padding(.top, 60)
     }
 }
@@ -681,6 +755,42 @@ struct MultiviewQueueBar: View {
     @State private var store = MultiviewStore.shared
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Multiview").font(.studio(Studio.labelSize, .medium)).foregroundStyle(Color.ink)
+                Text(summary).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button("Watch") {
+                Haptics.tap()
+                store.present()
+            }
+            .buttonStyle(.studio(.primary, size: .small))
+            .accessibilityLabel("Watch in Multiview")
+            Button {
+                Haptics.select()
+                store.removeAll()
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.inkMuted)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(StudioDimStyle())
+            .accessibilityLabel("Clear Multiview")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+        .padding(.vertical, 6)
+        .background(Color.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, Spacing.page)
+        .padding(.bottom, 8)
+    }
+
+    private var classic: some View {
         HStack(spacing: 10) {
             Image(systemName: "rectangle.split.2x2")
                 .font(.body.weight(.semibold))
@@ -790,7 +900,7 @@ struct MultiviewSettingsSection: View {
             }
             .tint(Color.accent)
         } header: {
-            Text("Multiview")
+            SettingsHeader("Multiview")
         } footer: {
             Text("Quality applies to channels that offer several bitrates. Fewer channels at once uses less battery and data.")
         }

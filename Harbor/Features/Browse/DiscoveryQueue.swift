@@ -212,7 +212,10 @@ struct DiscoveryQueueView: View {
                 stack
                     .padding(.horizontal, 24)
                     .frame(maxHeight: .infinity)
-                controls
+                if Studio.on {
+                    if let top = model.cards.first { studioWords(top) }
+                    studioControls
+                } else { controls }
             }
         }
         .padding(.top, 8)
@@ -303,6 +306,37 @@ struct DiscoveryQueueView: View {
         }
     }
 
+    /// What the top poster is, under it: the poster itself stays clean.
+    private func studioWords(_ meta: MetaItem) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(meta.name).font(.studio(22, .semibold)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: 10) {
+                Text(meta.studioLine)
+                if let rating = meta.ratingValue { Label(String(format: "%.1f", rating), systemImage: "star.fill").labelStyle(.titleAndIcon).imageScale(.small) }
+            }
+            .font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted).lineLimit(1)
+            Text(meta.description?.nilIfEmpty ?? " ").font(.studio(Studio.labelSize)).foregroundStyle(Color.inkSubtle)
+                .lineLimit(2, reservesSpace: true).padding(.top, 2)
+        }
+        .frame(maxWidth: 440, alignment: .leading)
+        .padding(.horizontal, 24)
+        .id(meta.id).transition(.opacity)
+        .animation(.studioBase, value: meta.id)
+        .contentShape(Rectangle())
+        .onTapGesture { opened = meta }
+        .accessibilityHidden(true) // the card says the same
+    }
+
+    private var studioControls: some View {
+        HStack(spacing: 16) {
+            Button { commit(.skipped) } label: { StudioIcon(symbol: "xmark", size: 56) }.accessibilityLabel("Skip")
+            Button { if let top = model.cards.first { opened = top } } label: { StudioIcon(symbol: "info", size: 46) }.accessibilityLabel("Details")
+            Button { commit(.added) } label: { StudioIcon(symbol: "bookmark.fill", size: 56, isOn: true) }.accessibilityLabel("Add to Watchlist")
+        }
+        .buttonStyle(.pressScale)
+        .disabled(flyingOut)
+    }
+
     private var controls: some View {
         HStack(spacing: 22) {
             roundButton("xmark", label: "Skip", tint: Color.danger) { commit(.skipped) }
@@ -344,6 +378,36 @@ private struct QueueCard: View {
     var verdict: Double
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// The whole poster and nothing else; its words sit under the stack.
+    private var studio: some View {
+        Color.surface
+            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay { RemoteImage(url: meta.posterURL, maxPoints: 500) { Color.elevated } }
+            .overlay(alignment: .topLeading) { studioStamp("Watchlist", symbol: "bookmark.fill", isOn: true, opacity: verdict) }
+            .overlay(alignment: .topTrailing) { studioStamp("Skip", symbol: "xmark", isOn: false, opacity: -verdict) }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([meta.name, meta.year, MediaTypes.singular(meta.type), meta.description?.nilIfEmpty].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private func studioStamp(_ text: String, symbol: String, isOn: Bool, opacity: Double) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+            Text(text).font(.studio(Studio.bodySize, .semibold))
+        }
+        .foregroundStyle(isOn ? Color.canvasBase : .white)
+        .padding(.horizontal, 14).frame(height: 36)
+        .background(isOn ? Color.ink : Studio.onArt, in: Capsule())
+        .padding(14)
+        .opacity(max(0, min(1, opacity)))
+        .accessibilityHidden(true)
+    }
+
+    private var classic: some View {
         Color.surface
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
             .overlay {
@@ -400,71 +464,41 @@ private struct QueueCard: View {
 
 // MARK: - Discover entry points
 
-/// Two tiles at the top of Discover: open the queue, or jump straight to a random pick.
+/// The queue and the random pick, as the last two of Discover's small tiles. They sit straight in the row they are put in.
 struct DiscoverQuickActions: View {
     @State private var surprising = false
     @State private var surprise: MetaItem?
     @State private var failed = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            NavigationLink {
-                DiscoveryQueueView()
-            } label: {
-                tile(title: "Discovery Queue", subtitle: "Swipe to build your watchlist", symbol: "rectangle.stack.fill", hue: 250)
-            }
-            .buttonStyle(.pressScale)
-
-            Button {
-                guard !surprising else { return }
-                Haptics.tap()
-                surprising = true
-                failed = false
-                Task {
-                    let pick = await SurpriseMe.pick()
-                    surprising = false
-                    if let pick { Haptics.success(); surprise = pick } else { Haptics.warn(); failed = true }
-                }
-            } label: {
-                tile(title: "Surprise Me", subtitle: failed ? "Couldn't find one. Try again" : "A random well-rated pick",
-                     symbol: "dice.fill", hue: 60, busy: surprising)
-            }
-            .buttonStyle(.pressScale)
-            .accessibilityHint("Opens a random well-rated title")
+        NavigationLink {
+            DiscoveryQueueView()
+        } label: {
+            tile("Discovery Queue", "rectangle.stack")
         }
-        .padding(.horizontal, Spacing.page)
+        .buttonStyle(.pressScale)
+
+        Button {
+            guard !surprising else { return }
+            Haptics.tap()
+            surprising = true
+            failed = false
+            Task {
+                let pick = await SurpriseMe.pick()
+                surprising = false
+                if let pick { Haptics.success(); surprise = pick } else { Haptics.warn(); failed = true }
+            }
+        } label: {
+            tile(failed ? "None found. Try again" : "Surprise Me", "dice")
+                .opacity(surprising ? 0.35 : 1)
+                .overlay { if surprising { ProgressView().controlSize(.small).tint(Color.ink) } }
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityHint("Opens a random well-rated title")
         .navigationDestination(item: $surprise) { DetailView(meta: $0) }
     }
 
-    private func tile(title: String, subtitle: String, symbol: String, hue: Double, busy: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                if busy { ProgressView().tint(Color.ink) } else {
-                    Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.ink)
-                }
-            }
-            .frame(width: 28, height: 28, alignment: .leading)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Text(subtitle)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Color.ink.opacity(0.75))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-        .background(LinearGradient(colors: [.oklch(0.44, 0.10, hue), .oklch(0.26, 0.06, hue + 28)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Color.ink.opacity(0.08), lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
-        .accessibilityElement(children: .combine)
+    @ViewBuilder private func tile(_ title: String, _ symbol: String) -> some View {
+        if Studio.on { DiscoverTile(title: title, symbol: symbol) } else { PlaceLabel(title: title, symbol: symbol) }
     }
 }

@@ -80,7 +80,8 @@ final class TVRemoteStore {
         TVRemoteVault.save(target)
     }
 
-    private var deviceId: String {
+    /// Who this iPhone is to the screens, and as a screen itself.
+    var deviceId: String {
         if let id = UserDefaults.standard.string(forKey: Self.deviceKey) { return id }
         let id = UUID().uuidString
         UserDefaults.standard.set(id, forKey: Self.deviceKey)
@@ -136,6 +137,7 @@ final class TVRemoteStore {
 
     private func startBrowser() {
         searchProblem = nil
+        HarborReceiver.shared.networkWasUsed()
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: Self.bonjourType, domain: nil), using: .tcp)
         browser.stateUpdateHandler = { [weak self, weak browser] state in
             MainActor.assumeIsolated {
@@ -166,6 +168,8 @@ final class TVRemoteStore {
                 name = record["name"] ?? service
                 kind = record["kind"]
             }
+            // Other iPhones take titles from the player, but have nothing to control. This one sees itself too.
+            guard id != deviceId, kind != "iphone" else { return nil }
             return Found(id: id, name: name, endpoint: result.endpoint, kind: kind)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -249,17 +253,11 @@ final class TVRemoteStore {
                 let key = LinkVaultBox.publicKey(paired.key) == nil ? nil : paired.key
                 let screen = TVRemoteTarget(id: pending.found.id, name: pending.found.name, host: pending.host, port: pending.port, token: paired.token,
                                             kind: pending.found.kind, key: key, profile: ProfileSpace.current.id)
-                if let index = targets.firstIndex(where: { $0.id == screen.id }) { targets[index] = screen } else { targets.append(screen) }
                 LinkCenter.shared.paired(screen)
-                selectedID = screen.id
-                save()
-                isAdding = false
-                connected = false
                 pendingPair = nil
                 pairing = .idle
-                state = nil
+                adopt(screen)
                 Haptics.success()
-                startFollowing()
             } catch {
                 guard pairing == .checking(pending.found) else { return }
                 if error as? TVRemoteError == .codeExpired {
@@ -271,6 +269,17 @@ final class TVRemoteStore {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    /// Keeps a screen that was just paired, here or from the player, and makes it the one the remote controls.
+    func adopt(_ screen: TVRemoteTarget) {
+        if let index = targets.firstIndex(where: { $0.id == screen.id }) { targets[index] = screen } else { targets.append(screen) }
+        selectedID = screen.id
+        save()
+        isAdding = false
+        connected = false
+        state = nil
+        startFollowing()
     }
 
     #if DEBUG

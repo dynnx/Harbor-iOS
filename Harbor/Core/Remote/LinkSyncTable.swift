@@ -36,6 +36,8 @@ enum LinkSyncTable {
         all += liveLines(held, playlists)
         all += titleLines
         all += themeLines
+        // After the theme, which brings an accent of its own.
+        all += CloudSettings.lines
         return all
     }
 
@@ -371,18 +373,25 @@ enum LinkSyncTable {
                 forgetArtStamps()
             }, away: { key in store.customThemes.contains { $0.id == tail(key) && $0.background != nil } },
             load: { key in store.artData(tail(key)).map { .object(["jpeg": .string($0.base64EncodedString())]) } }),
-            LinkLine(key: "theme.use", read: { store.followsOthers ? ["theme.use": .object(["id": .string(sharedName(store.activeID))])] : nil }, write: { changes in
-                if store.followsOthers, let id = changes["theme.use"]?["id"]?.string { store.use(id) }
+            LinkLine(key: "theme.use", read: { store.followsOthers ? ["theme.use": sharedTheme(store.activeID)] : nil }, write: { changes in
+                guard store.followsOthers, let sent = changes["theme.use"] else { return }
+                if let look = sent["look"]?.string, store.use(look) { return }
+                if let id = sent["id"]?.string { store.use(id) }
             }),
         ]
     }
     /// The desktop's names are the shared ones. This app's only MinUI is the dark one.
     private static func sharedName(_ id: String) -> String { ["harbor": "cool-grey", "crunchy": "crunch", "royal": "tokyo-night", "minui": "minui-dark"][id] ?? id }
+    /// Studio grey goes out as Studio with a `look`: apps from before it know only the first part.
+    private static func sharedTheme(_ id: String) -> LinkValue {
+        id == ThemePreset.studioGrey.rawValue ? .object(["id": .string(ThemePreset.studio.rawValue), "look": .string(id)]) : .object(["id": .string(sharedName(id))])
+    }
     static func stamp(_ data: Data) -> String { SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined() }
 
     // MARK: Sealed
 
-    /// Channel lists and keys. They travel sealed, and only to screens the person shares them with.
+    /// Channel lists, keys, sign-ins, PINs and addons. They travel sealed: to screens the person shares them with, and in the
+    /// sealed file on GitHub (CloudSync), which only the sync passphrase opens.
     static func sealedLines(_ playlists: LinkPlaylistKeys) -> [LinkLine] {
         func sealed(_ key: String, _ values: @escaping () -> LinkLine.Values?, _ write: @escaping (LinkLine.Values) -> Void) -> LinkLine {
             LinkLine(key: key, read: { values()?.mapValues { .string(stamp($0.data)) } }, write: write, load: { values()?[$0] })
@@ -433,12 +442,66 @@ enum LinkSyncTable {
                 else { TogetherStore.shared.relayURL = "" }
             }),
         ]
+        var servers = sealed(OwnServerLink.family, { OwnServerLink.values(OwnServerStore.shared.shared) }, { OwnServerStore.shared.adopt($0) })
+        // A sign-in that can't be read right now isn't a server that was removed.
+        servers.away = { _ in OwnServerStore.shared.shared.contains { $0.secret == nil } }
+        all.append(servers)
         let services: [(DebridService, String)] = [(.realDebrid, "realdebrid"), (.torBox, "torbox"), (.allDebrid, "alldebrid"), (.premiumize, "premiumize"), (.debridLink, "debridlink")]
         for (service, name) in services {
             all.append(secret("key|debrid|" + name, { _ = DebridStore.shared.linked; return DebridStore.shared.sharedKey(service) }, { key in
                 if let key { DebridStore.shared.adopt(service, key: key) } else { DebridStore.shared.unlink(service) }
             }))
         }
+        var metadata: MetadataStore { .shared }
+        all += [
+            secret("key|omdb", { metadata.omdbKey }, { metadata.setOMDBKey($0 ?? "") }),
+            secret("key|rpdb", { metadata.rpdbKey }, { metadata.setRPDBKey($0 ?? "") }),
+            secret("key|mdblist", { metadata.mdblistKey }, { metadata.setMDBListKey($0 ?? "") }),
+            secret("key|fanart", { metadata.fanartKey }, { metadata.setFanartKey($0 ?? "") }),
+        ]
+        // Sign-ins. A sign-out, or a refresh that failed, on one device never signs the others out; the newest pair
+        // arrives whenever any device refreshes.
+        func session(_ key: String, _ read: @escaping () -> LinkValue?, _ adopt: @escaping (LinkValue) -> Void) -> LinkLine {
+            var line = sealed(key, { read().map { [key: $0] } ?? [:] }, { changes in if let value = changes[key], !value.isNull { adopt(value) } })
+            line.away = { _ in true }
+            return line
+        }
+        all += [
+            session("key|trakt", { TraktStore.shared.sharedSession }, { TraktStore.shared.adoptShared($0) }),
+            session("key|simkl", { SimklStore.shared.sharedSession }, { SimklStore.shared.adoptShared($0) }),
+            session("key|anilist", { AniListStore.shared.sharedSession }, { AniListStore.shared.adoptShared($0) }),
+            session("key|mal", { MALStore.shared.sharedSession }, { MALStore.shared.adoptShared($0) }),
+            session("key|stremio", { StremioAccount.shared.sharedSession }, { StremioAccount.shared.adoptShared($0) }),
+        ]
+        // PINs, as typed. One set before Harbor kept it can't be sent, and that is no reason to take it away elsewhere.
+        var profiles: ProfileStore { .shared }
+        var pin = secret("key|pin", { profiles.sharedPin(profiles.activeID) }, { profiles.adoptPin($0, for: profiles.activeID) })
+        pin.away = { _ in profiles.hasPin(profiles.activeID) }
+        var parental = secret("key|pin|parental", { ParentalStore.shared.sharedPin }, { ParentalStore.shared.adoptPin($0) })
+        parental.away = { _ in ParentalStore.shared.hasPin }
+        all += [pin, parental]
+        // Addons: an address can hold a key. They are placed after they were installed, so they are offered again.
+        all.append(LinkLine(key: CloudAddons.family, read: { AddonStore.shared.syncValues }, write: { AddonStore.shared.applySynced($0) }, retry: true))
+        // Manga, book and stream extensions, the same way.
+        all.append(ExtensionHost.placer.line)
+        // The whole of Home, addon rows too, the same on every Harbor; the plain `set|ios|homeLayout` leaves addon rows out.
+        var rails: HomeRailsStore { .shared }
+        let carryKey = "homeRails.sharedCarry"
+        all.append(CloudLayout.line(names: {
+            CloudLayout.phone(AddonStore.shared.addons.map { addon in
+                CloudLayout.Addon(url: addon.transportUrl, manifest: addon.manifest.id, catalogs: addon.manifest.catalogs.map { ($0.type, $0.id) })
+            })
+        }, rows: { carry in
+            let layout = rails.layout
+            return CloudLayout.Shared(order: layout.order, hidden: layout.hidden, names: layout.names, ranked: layout.ranked, plain: layout.plain, shown: carry.shown)
+        }, apply: { rows in
+            let layout = HomeRailsStore.Layout(order: rows.order, hidden: rows.hidden, names: rows.names, ranked: rows.ranked, plain: rows.plain)
+            if layout != rails.layout { rails.layout = layout }
+        }, carry: {
+            ProfileSpace.current.defaults.data(forKey: carryKey).flatMap { try? JSONDecoder().decode(CloudLayout.Carry.self, from: $0) } ?? CloudLayout.Carry()
+        }, keep: { carry in
+            if let data = try? JSONEncoder().encode(carry) { ProfileSpace.current.defaults.set(data, forKey: carryKey) }
+        }))
         return all
     }
 

@@ -15,7 +15,7 @@ final class PlayerViewModel {
     }
 
     enum Panel: String, Identifiable {
-        case tracks, sources, speed, more, channels, picture, episodes
+        case tracks, sources, speed, more, channels, picture, episodes, harbors
         var id: String { rawValue }
     }
 
@@ -455,7 +455,7 @@ final class PlayerViewModel {
         requestedStart = start
         if let start, start > 1 { position = start } else { position = 0 }
         if seekPreview?.url != url { discardSeekPreview() }
-        engine?.load(url: url, start: start, headers: headers, paused: paused)
+        engine?.load(url: url, sound: request.sounds[url], start: start, headers: headers, paused: paused)
         updateSubling()     // a channel after a film (or the other way round)
         showControls()
     }

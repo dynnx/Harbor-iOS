@@ -23,9 +23,9 @@ struct MediaServerImage: View {
     var body: some View {
         ZStack {
             if let image {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).transition(.opacity)
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).filling().transition(.opacity)
             } else {
-                LinearGradient(colors: [.elevated, .surface], startPoint: .top, endPoint: .bottom)
+                if Studio.on { Color.surface } else { LinearGradient(colors: [.elevated, .surface], startPoint: .top, endPoint: .bottom) }
                 Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(Color.inkSubtle)
             }
         }
@@ -60,6 +60,8 @@ struct MediaServerImage: View {
 
 /// Entry point: every linked server with its libraries.
 struct MediaServerBrowseView: View {
+    /// Inside the Library, where Studio's bar has no room for the gear, so it is a row of the page.
+    var isPane = false
     private var store: MediaServerStore { MediaServerStore.shared }
 
     var body: some View {
@@ -78,15 +80,19 @@ struct MediaServerBrowseView: View {
                     ForEach(store.connections) { connection in
                         MediaServerLibrariesSection(connection: connection)
                     }
+                    if Studio.library, isPane {
+                        Section { NavigationLink("Manage media servers") { MediaServersSettingsView() }.foregroundStyle(Color.ink) }.harborRows()
+                    }
                 }
                 .harborList()
+                .libraryScroll()
             }
         }
         .harborBackground()
         .navigationTitle("Media servers")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !store.connections.isEmpty {
+            if !store.connections.isEmpty, !(Studio.library && isPane) {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink { MediaServersSettingsView() } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Manage media servers")
@@ -125,9 +131,9 @@ private struct MediaServerLibrariesSection: View {
                 }
             }
         } header: {
-            Text("\(connection.name) · \(connection.provider.name)")
+            SettingsHeader(Studio.on ? "\(connection.name), \(connection.provider.name)" : "\(connection.name) · \(connection.provider.name)")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
         .task { if libraries == nil { await load() } }
     }
 
@@ -219,8 +225,9 @@ struct MediaServerLibraryView: View {
                                                        : "Nothing in \(model.library.name) matches “\(search)”.")
                     .frame(minHeight: 380)
             } else {
-                LazyVGrid(columns: columns, spacing: 16) {
-                    if model.items.isEmpty {
+                if Studio.on, model.items.isEmpty { LibrarySkeleton().padding(.top, 8) }
+                LazyVGrid(columns: columns, spacing: Studio.on ? 22 : 16) {
+                    if model.items.isEmpty, !Studio.on {
                         ForEach(0..<12, id: \.self) { _ in Skeleton().aspectRatio(2 / 3, contentMode: .fit) }
                     }
                     ForEach(model.items) { item in
@@ -237,6 +244,7 @@ struct MediaServerLibraryView: View {
                 }
                 .padding(.horizontal, Spacing.page)
                 .padding(.top, 8)
+                .padding(.bottom, Studio.on ? 28 : 0)
                 if model.isLoading && !model.items.isEmpty { ProgressView().padding(.vertical, 18) }
             }
         }
@@ -257,6 +265,27 @@ private struct MediaServerPosterCell: View {
     let item: MediaServerItem
 
     var body: some View {
+        Group { if Studio.on { studio } else { classic } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([item.title, item.year.map(String.init), item.played ? "Watched" : nil].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MediaServerImage(connectionId: item.connectionId, path: item.posterPath, symbol: item.kind == .series ? "tv" : "film")
+                .aspectRatio(2 / 3, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .overlay(alignment: .topLeading) { if item.played { LibraryCheck().padding(6) } }
+                .overlay(alignment: .bottom) {
+                    if !item.played, item.fraction > 0.02 { StudioProgressLine(fraction: item.fraction, height: 3).padding(8) }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Radius.art, style: .continuous))
+            StudioCardText(title: item.title, detail: [item.year.map(String.init), item.kind == .series ? "Series" : "Movie"].compactMap { $0 }.joined(separator: ", "))
+        }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 6) {
             MediaServerImage(connectionId: item.connectionId, path: item.posterPath,
                              symbol: item.kind == .series ? "tv" : "film")
@@ -284,8 +313,6 @@ private struct MediaServerPosterCell: View {
                 Text(String(year)).font(.system(size: 11.5)).foregroundStyle(Color.inkSubtle)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.title, item.year.map(String.init), item.played ? "Watched" : nil].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
@@ -350,12 +377,12 @@ struct MediaServerItemView: View {
                              symbol: item.kind == .series ? "tv" : "film")
                 .frame(width: 112, height: 168)
                 .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Studio.on ? .clear : Color.hairline, lineWidth: 1))
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.title).font(.display(24, weight: .medium)).foregroundStyle(Color.ink).lineLimit(3)
                 Text(facts).font(.system(size: 13.5)).foregroundStyle(Color.inkMuted)
                 if let connection = store.connection(item.connectionId) {
-                    Label("\(connection.provider.name) · \(connection.name)", systemImage: "server.rack")
+                    Label(Studio.on ? "\(connection.provider.name), \(connection.name)" : "\(connection.provider.name) · \(connection.name)", systemImage: "server.rack")
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.inkSubtle).lineLimit(1)
                 }
             }
@@ -376,7 +403,7 @@ struct MediaServerItemView: View {
                 if let s = v.sizeBytes, s > 0 { parts.append(s.byteString) }
             }
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: Studio.on ? ", " : " · ")
     }
 
     @ViewBuilder private var playButton: some View {
@@ -422,7 +449,7 @@ struct MediaServerItemView: View {
         if loadingEpisodes && episodes.isEmpty {
             ForEach(0..<5, id: \.self) { _ in Skeleton().frame(height: 72) }
         }
-        LazyVStack(spacing: 10) {
+        LazyVStack(spacing: Studio.on ? 0 : 10) {
             ForEach(visibleEpisodes) { episode in
                 Button { play(episode) } label: { MediaServerEpisodeRow(episode: episode, isStarting: startingId == episode.id) }
                     .buttonStyle(.pressScale)
@@ -469,6 +496,41 @@ private struct MediaServerEpisodeRow: View {
     var isStarting: Bool
 
     var body: some View {
+        Group { if Studio.on { studio } else { classic } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(episode.episodeTag ?? ""). \(episode.title)\(episode.played ? ". Watched" : "")")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private var studioDetail: String? {
+        let parts = [episode.runtimeMs.flatMap { $0 > 0 ? "\(Int(($0 / 60_000).rounded())) min" : nil }, episode.played ? "Watched" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    private var studio: some View {
+        HStack(spacing: 14) {
+            MediaServerImage(connectionId: episode.connectionId, path: episode.posterPath, symbol: "tv", maxPoints: 240)
+                .frame(width: 128, height: 72)
+                .clipped()
+                .overlay(alignment: .bottom) {
+                    if !episode.played, episode.fraction > 0.02 { StudioProgressLine(fraction: episode.fraction, height: 3).padding(7) }
+                }
+                .overlay { if isStarting { ProgressView().tint(.white).padding(10).background(Studio.onArt, in: Circle()) } }
+                .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(episode.episode.map { "\($0). \(episode.title)" } ?? episode.title)
+                    .font(.studio(Studio.bodySize, .medium)).foregroundStyle(episode.played ? Color.inkMuted : Color.ink)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                if let studioDetail { Text(studioDetail).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if episode.played { Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle) }
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+
+    private var classic: some View {
         HStack(spacing: 12) {
             MediaServerImage(connectionId: episode.connectionId, path: episode.posterPath, symbol: "tv", maxPoints: 200)
                 .frame(width: 112, height: 63)
@@ -500,8 +562,5 @@ private struct MediaServerEpisodeRow: View {
         .padding(10)
         .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(episode.episodeTag ?? ""). \(episode.title)\(episode.played ? ". Watched" : "")")
-        .accessibilityAddTraits(.isButton)
     }
 }

@@ -65,7 +65,10 @@ final class MangaDownloads {
     }
 
     private static func folder(_ chapterId: String) -> URL {
-        root.appendingPathComponent(chapterId.replacingOccurrences(of: "[^A-Za-z0-9_-]+", with: "_", options: .regularExpression), isDirectory: true)
+        var name = chapterId.replacingOccurrences(of: "[^A-Za-z0-9_-]+", with: "_", options: .regularExpression)
+        // Ids from an OPDS feed hold a whole address, longer than a folder's name may be.
+        if name.utf8.count > 200 { name = name.prefix(60) + "_" + ZipArchive.stableName(chapterId) }
+        return root.appendingPathComponent(name, isDirectory: true)
     }
 
     func isSaved(_ chapterId: String) -> Bool { saved[chapterId] != nil }

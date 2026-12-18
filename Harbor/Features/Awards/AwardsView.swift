@@ -32,6 +32,108 @@ struct AwardsView: View {
     }
 
     var body: some View {
+        Group { if Studio.on { studio } else { classic } }
+            .task {
+                await store.ensureLoaded()
+                if selected == nil { select(route.ceremony ?? store.ceremonies.first?.type, preferring: route.year) }
+            }
+    }
+
+    // MARK: Studio
+
+    private var studio: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                VStack(alignment: .leading, spacing: 6) {
+                    StudioPageHeader(title: "Awards")
+                    if store.isLoaded { studioTabs }
+                }
+                if store.isLoaded, let selected {
+                    studioHeader(selected)
+                    if let year {
+                        if isAnime {
+                            AnimeAwardYearGrid(source: selected, year: year)
+                        } else {
+                            ForEach(Array(store.categories(for: selected, year: year).enumerated()), id: \.element.id) { index, cat in
+                                AwardCategoryRail(category: cat).studioRise(min(index, 10))
+                            }
+                        }
+                    }
+                } else if store.loadFailed {
+                    StudioEmpty(symbol: "trophy", title: "Awards unavailable", message: "The bundled award tables could not be read.").padding(.top, 80)
+                } else {
+                    RailSkeleton()
+                    RailSkeleton()
+                    RailSkeleton()
+                }
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 40)
+        }
+        .studioBarTitle("Awards")
+        .harborBackground()
+    }
+
+    /// Every ceremony, then the anime awards.
+    private var studioTabs: some View {
+        ScrollViewReader { proxy in
+            StudioTabs(options: store.ceremonies.map { ($0.type, $0.shorthand) } + store.animeSources.map { ($0.id, $0.name) },
+                       selection: Binding(get: { selected ?? "" }, set: { select($0) }))
+                // A laurel on a title's page can open any of them, so the open one may start out of sight.
+                .onAppear { if let selected { proxy.scrollTo(selected, anchor: .center) } }
+        }
+    }
+
+    private func studioHeader(_ type: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(store.ceremony(type)?.title ?? store.animeSource(type)?.name ?? "")
+                    .font(.studio(21, .semibold)).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
+                if let tagline = store.ceremony(type)?.tagline, !tagline.isEmpty {
+                    Text(tagline).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+                }
+            }
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            if let about = store.ceremony(type)?.description, !about.isEmpty {
+                Button { withAnimation(.studioBase) { showAbout.toggle() } } label: {
+                    Text(about).font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted).lineLimit(showAbout ? nil : 2)
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(StudioDimStyle())
+                .accessibilityHint(showAbout ? "Shows less" : "Shows all of it")
+            }
+            studioYears
+        }
+        .padding(.horizontal, Spacing.page)
+    }
+
+    /// The year as a menu, with a step back and forward beside it.
+    @ViewBuilder private var studioYears: some View {
+        if let year, let place = years.firstIndex(of: year) {
+            HStack(spacing: 4) {
+                Menu {
+                    Picker("Year", selection: Binding(get: { year }, set: { new in Haptics.select(); withAnimation(.studioBase) { self.year = new } })) {
+                        ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+                    }
+                } label: { StudioMenuLabel(title: String(year)) }
+                .accessibilityLabel("Year, \(String(year))")
+                .padding(.trailing, 4)
+                StudioIconButton(symbol: "chevron.left", label: "Earlier year", size: 36) { step(to: place + 1) }
+                    .disabled(place + 1 >= years.count).opacity(place + 1 >= years.count ? 0.35 : 1)
+                StudioIconButton(symbol: "chevron.right", label: "Later year", size: 36) { step(to: place - 1) }
+                    .disabled(place == 0).opacity(place == 0 ? 0.35 : 1)
+            }
+        }
+    }
+
+    private func step(to place: Int) {
+        guard years.indices.contains(place) else { return }
+        withAnimation(.studioBase) { year = years[place] }
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
         ScrollView {
             if store.isLoaded {
                 LazyVStack(alignment: .leading, spacing: Spacing.section) {
@@ -63,10 +165,6 @@ struct AwardsView: View {
         .harborBackground()
         .navigationTitle("Awards")
         .navigationBarTitleDisplayMode(.large)
-        .task {
-            await store.ensureLoaded()
-            if selected == nil { select(route.ceremony ?? store.ceremonies.first?.type, preferring: route.year) }
-        }
     }
 
     private func select(_ type: String?, preferring wanted: Int? = nil) {
@@ -163,7 +261,7 @@ struct AwardCategoryRail: View {
     var tint: Color = .harborGold
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
             SectionHeader(title: category.category.name,
                           subtitle: category.nominees.isEmpty ? nil : "\(category.all.count) nominated")
             ScrollView(.horizontal, showsIndicators: false) {
@@ -201,7 +299,7 @@ struct AwardNomineeCard: View {
                 .frame(width: width, height: width * 1.5)
             VStack(alignment: .leading, spacing: 1) {
                 Text(nominee.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13, weight: Studio.on ? .semibold : .medium))
                     .foregroundStyle(Color.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -240,6 +338,13 @@ struct AwardPoster: View {
         Group {
             if let meta {
                 PosterImage(meta: meta)
+            } else if Studio.on {
+                Color.surface
+                    .overlay {
+                        Text(title).font(.studio(Studio.labelSize, .medium)).foregroundStyle(Color.inkMuted)
+                            .multilineTextAlignment(.center).lineLimit(5).padding(10)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
             } else {
                 ZStack {
                     LinearGradient(colors: [.elevated, .surface], startPoint: .top, endPoint: .bottom)
@@ -256,7 +361,9 @@ struct AwardPoster: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            if won {
+            if won, Studio.on {
+                StudioArtPill(text: "Winner", symbol: "trophy.fill").padding(6)
+            } else if won {
                 HStack(spacing: 3) {
                     Image(systemName: "laurel.leading")
                     Text("Winner")
@@ -270,7 +377,7 @@ struct AwardPoster: View {
             }
         }
         .overlay {
-            if won {
+            if won, !Studio.on {
                 RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(tint.opacity(0.7), lineWidth: 1.5)
             }
         }
@@ -291,7 +398,7 @@ struct AnimeAwardYearGrid: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "\(year) winners", subtitle: "\(wins.count) \(wins.count == 1 ? "category" : "categories")")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: Spacing.rail, alignment: .top)],
-                      alignment: .leading, spacing: 18) {
+                      alignment: .leading, spacing: Studio.on ? 22 : 18) {
                 ForEach(wins) { win in
                     AnimeAwardCard(win: win, meta: store.animeMeta(for: win), tint: tint)
                 }
@@ -320,22 +427,34 @@ struct AnimeAwardCard: View {
         VStack(alignment: .leading, spacing: 7) {
             AwardPoster(meta: meta, title: win.title, won: win.isAOTY, tint: tint)
                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(win.categoryName)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Text(win.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.ink)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Group { if Studio.on { studioWords } else { classicWords } }
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(win.categoryName), \(win.title)")
         .accessibilityAddTraits(meta == nil ? [] : .isButton)
+    }
+
+    private var studioWords: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(win.title).font(.studio(Studio.metaSize, .semibold)).foregroundStyle(Color.ink).lineLimit(2)
+            Text(win.categoryName).font(.studio(12)).foregroundStyle(Color.inkSubtle).lineLimit(2)
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private var classicWords: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(win.categoryName)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(tint)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Text(win.title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
     }
 }

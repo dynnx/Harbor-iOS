@@ -45,8 +45,8 @@ struct KidsRootView: View {
 
     private var timeIsUp: some View {
         VStack(spacing: 16) {
-            Image(systemName: "moon.stars.fill").font(.system(size: 44)).foregroundStyle(Color.accent).accessibilityHidden(true)
-            Text("That's all for today").font(.system(.title, design: .rounded, weight: .bold)).foregroundStyle(Color.ink)
+            Image(systemName: "moon.stars.fill").font(.system(size: 44)).foregroundStyle(kidsStar).accessibilityHidden(true)
+            Text("That's all for today").font(kidsFont(.title)).foregroundStyle(Color.ink)
             Text("Time to do something else. See you tomorrow!").font(.body).foregroundStyle(Color.inkMuted)
             if ProfileStore.shared.hasGrownUpPin {
                 Button("More time") { asksForMore = true }.buttonStyle(GlassPillStyle()).padding(.top, 10)
@@ -60,6 +60,14 @@ struct KidsRootView: View {
             ProfilePinSheet(title: "30 more minutes", message: "Enter a grown-up's PIN", check: ProfileStore.shared.checkGrownUpPin) { clock.addTime(minutes: 30) }
         }
     }
+}
+
+/// The accent is white in Studio, so the kids page brings its own warm star.
+@MainActor private var kidsStar: Color { Studio.on ? Color(red: 0.98, green: 0.79, blue: 0.4) : .accent }
+
+/// Rounded and bold in the classic look, the plain system face in Studio.
+@MainActor private func kidsFont(_ style: Font.TextStyle) -> Font {
+    Studio.on ? .system(style, weight: .semibold) : .system(style, design: .rounded, weight: .bold)
 }
 
 /// The way out of a kids profile: past a grown-up's PIN when there is one.
@@ -149,7 +157,7 @@ struct KidsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("What should we watch?").font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(Color.ink)
+                Text("What should we watch?").font(kidsFont(.largeTitle)).foregroundStyle(Color.ink)
                     .minimumScaleFactor(0.7).lineLimit(2)
                 Text(KidsGate.explains(age: age)).font(.subheadline).foregroundStyle(Color.inkMuted)
             }
@@ -157,7 +165,7 @@ struct KidsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topTrailing) {
                 ZStack {
-                    Image(systemName: "star.fill").font(.system(size: 18)).rotationEffect(.degrees(14)).offset(x: -18, y: -6).foregroundStyle(Color.accent.opacity(0.8))
+                    Image(systemName: "star.fill").font(.system(size: 18)).rotationEffect(.degrees(14)).offset(x: -18, y: Studio.on ? -26 : -6).foregroundStyle(kidsStar.opacity(0.8))
                     Image(systemName: "moon.stars.fill").font(.system(size: 22)).rotationEffect(.degrees(-8)).offset(x: -50, y: 56).foregroundStyle(Color.ink.opacity(0.14))
                 }
                 .accessibilityHidden(true)
@@ -185,7 +193,7 @@ struct KidsView: View {
                             .overlay { RemoteImage(url: meta.heroBackgroundURL ?? meta.posterURL, maxPoints: 520) }
                             .overlay { LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom) }
                             .overlay(alignment: .bottomLeading) {
-                                Text(meta.name).font(.system(.title3, design: .rounded, weight: .bold)).foregroundStyle(.white)
+                                Text(meta.name).font(kidsFont(.title3)).foregroundStyle(.white)
                                     .lineLimit(2).multilineTextAlignment(.leading).shadow(color: .black.opacity(0.6), radius: 6, y: 2).padding(16)
                             }
                             .aspectRatio(16 / 9, contentMode: .fit)
@@ -257,12 +265,20 @@ private struct KidsWorldTile: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: franchise.colors.map { RGBA(hex: $0)?.color ?? .accentColor }, startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(systemName: franchise.symbol).font(.system(size: 54, weight: .bold)).foregroundStyle(.white.opacity(0.9))
-                .shadow(color: .black.opacity(0.3), radius: 6, y: 4)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
-            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-            Text(franchise.name).font(.system(.headline, design: .rounded, weight: .bold)).foregroundStyle(.white)
+            if Studio.on {
+                // One flat, deep colour of the world's own; the symbol carries the bright one.
+                let tint = franchise.colors.first.flatMap { RGBA(hex: $0)?.color } ?? .accentColor
+                Color.surface.overlay(tint.opacity(0.34))
+                Image(systemName: franchise.symbol).font(.system(size: 44, weight: .medium)).foregroundStyle(tint)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
+            } else {
+                LinearGradient(colors: franchise.colors.map { RGBA(hex: $0)?.color ?? .accentColor }, startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: franchise.symbol).font(.system(size: 54, weight: .bold)).foregroundStyle(.white.opacity(0.9))
+                    .shadow(color: .black.opacity(0.3), radius: 6, y: 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
+                LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+            }
+            Text(franchise.name).font(kidsFont(.headline)).foregroundStyle(.white)
                 .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading).padding(12)
         }
         .frame(width: 176, height: 112)

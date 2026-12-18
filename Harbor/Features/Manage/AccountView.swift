@@ -13,7 +13,7 @@ struct AccountView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Sign in to Stremio")
-                            .font(.display(28, weight: .medium)).foregroundStyle(Color.ink)
+                            .font(Studio.on ? .studio(Studio.titleSize, .semibold) : .display(28, weight: .medium)).foregroundStyle(Color.ink)
                         Text("Optional. Harbor works without an account; signing in brings what you already have in Stremio.")
                             .font(.subheadline).foregroundStyle(Color.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -45,10 +45,10 @@ struct AccountView: View {
     private var signedIn: some View {
         HStack(spacing: 14) {
             Image(systemName: "person.crop.circle.badge.checkmark")
-                .font(.system(size: 40)).foregroundStyle(Color.accent)
+                .font(.system(size: Studio.on ? 30 : 40)).foregroundStyle(Studio.on ? Color.inkMuted : Color.accent)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Signed in").font(.footnote.weight(.semibold)).foregroundStyle(Color.inkSubtle)
+                Text("Signed in").font(Studio.on ? .studio(Studio.metaSize) : .footnote.weight(.semibold)).foregroundStyle(Color.inkSubtle)
                 Text(account.email ?? "Stremio account")
                     .font(.headline).foregroundStyle(Color.ink)
                     .lineLimit(1).truncationMode(.middle)
@@ -56,7 +56,7 @@ struct AccountView: View {
             Spacer(minLength: 0)
         }
         .padding(16)
-        .harborCard()
+        .settingsPanel()
         .accessibilityElement(children: .combine)
 
         VStack(alignment: .leading, spacing: 14) {
@@ -102,19 +102,24 @@ struct AccountView: View {
             }
         }
         .padding(16)
-        .harborCard()
+        .settingsPanel()
 
         SyncExplainer()
 
-        Button(role: .destructive) { confirmSignOut = true } label: {
-            Text("Sign out")
-                .font(.headline)
-                .foregroundStyle(Color.danger)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .harborCard()
-                .contentShape(Rectangle())
+        if Studio.on {
+            Button("Sign out", role: .destructive) { confirmSignOut = true }
+                .buttonStyle(.studio(.danger, size: .large, fill: true))
+        } else {
+            Button(role: .destructive) { confirmSignOut = true } label: {
+                Text("Sign out")
+                    .font(.headline)
+                    .foregroundStyle(Color.danger)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .harborCard()
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressScale)
         }
-        .buttonStyle(.pressScale)
     }
 }
 
@@ -131,12 +136,12 @@ struct SyncExplainer: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .harborCard()
+        .settingsPanel()
     }
 
     private func row(_ symbol: String, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(Color.accent).frame(width: 24)
+            Image(systemName: symbol).foregroundStyle(Studio.on ? Color.inkMuted : Color.accent).frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
@@ -173,14 +178,14 @@ struct StremioSignInForm: View {
                 .submitLabel(.next)
                 .focused($focus, equals: .email)
                 .onSubmit { focus = .password }
-                .harborField()
+                .settingsField()
 
             SecureField("Password", text: $password)
                 .textContentType(.password)
                 .submitLabel(.go)
                 .focused($focus, equals: .password)
                 .onSubmit { submit() }
-                .harborField()
+                .settingsField()
 
             if let error { StatusLine(kind: .failure, text: error) }
 

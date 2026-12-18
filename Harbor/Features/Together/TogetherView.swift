@@ -12,10 +12,394 @@ struct TogetherView: View {
     @State private var copied = false
     @State private var confirmLeave = false
     @FocusState private var focus: Field?
+    /// Studio only: the open pane of a room, and whether the keyboard is up for the chat.
+    @State private var pane = Pane.chat
+    @State private var typing = false
+    @Environment(\.verticalSizeClass) private var height
 
     private enum Field { case code, relay, name, chat }
+    private enum Pane: Hashable { case chat, people }
 
     var body: some View {
+        page
+            .confirmationDialog(store.isHost && store.participants.count > 1
+                                    ? "You are the host. Leaving hands the room to someone else."
+                                    : "Leave this room?",
+                                isPresented: $confirmLeave, titleVisibility: .visible) {
+                Button("Leave room", role: .destructive) { store.leave() }
+            }
+            .onAppear { relayDraft = store.relayURL }
+            .animation(.harbor(0.3), value: store.isInRoom)
+            .animation(.harbor(0.3), value: store.connection)
+    }
+
+    @ViewBuilder private var page: some View {
+        if !Studio.on { classic } else if store.isInRoom { studioRoom } else { studioStart }
+    }
+
+    // MARK: Studio, not in a room
+
+    private var studioStart: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 10) {
+                    StudioPageHeader(title: "Watch Together")
+                    Text("Everyone presses play on their own device and Harbor keeps the picture in step. Play, pause and seek are shared, and there is a chat on the side.")
+                        .font(.subheadline).foregroundStyle(Color.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Spacing.page)
+                }
+                if let link = store.pendingLink { studioPending(link).padding(.horizontal, Spacing.page) }
+                if store.hasRelay && !editingRelay {
+                    studioOpen
+                    studioSection("How you appear") { TogetherProfileEditor().padding(14).studioGroup() }
+                    studioSection("Relay") { studioRelaySummary }
+                } else {
+                    studioSection("Your relay") { studioRelay }
+                }
+            }
+            .padding(.top, 8).padding(.bottom, 28)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .harborBackground()
+        .studioBarTitle("Watch Together")
+    }
+
+    private func studioSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Studio.headerGap) {
+            StudioSectionTitle(title)
+            content().padding(.horizontal, Spacing.page)
+        }
+    }
+
+    private func studioPending(_ link: TogetherInviteLink) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("You were invited").font(.footnote).foregroundStyle(Color.inkMuted)
+            Text("Join room \(link.room)?").font(.headline).foregroundStyle(Color.ink)
+            Text("It runs on the relay at \(TogetherRelayURL.host(link.relayURL)). Joining saves that relay as yours. Only join rooms from people you know.")
+                .font(.footnote).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button("Join") { store.join(link: link) }.buttonStyle(.studio(.primary))
+                Button("Not now") { store.pendingLink = nil }.buttonStyle(.studio())
+            }
+            .padding(.top, 4)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .studioGroup()
+    }
+
+    private var studioOpen: some View {
+        let tooShort = TogetherWire.normalizeRoomCode(code).count < TogetherWire.roomLength
+        return VStack(alignment: .leading, spacing: 28) {
+            VStack(spacing: 8) {
+                Button("Start a room") { store.createRoom() }
+                    .buttonStyle(.studio(store.pendingLink == nil ? .primary : .secondary, size: .large, fill: true))
+                if let rejoin = store.rejoinCode {
+                    Button("Rejoin \(rejoin)") { store.join(code: rejoin) }.buttonStyle(.studio(.secondary, size: .large, fill: true))
+                }
+            }
+            .padding(.horizontal, Spacing.page)
+            studioSection("Have a code?") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        TextField("ABC123", text: $code)
+                            .font(.title3.weight(.semibold).monospacedDigit())
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .keyboardType(.asciiCapable)
+                            .submitLabel(.join)
+                            .focused($focus, equals: .code)
+                            .frame(minHeight: 44)
+                            .onChange(of: code) { _, value in codeChanged(value) }
+                            .onSubmit(joinCode)
+                            .accessibilityLabel("Room code")
+                        Button("Join", action: joinCode).buttonStyle(.studio(.secondary, size: .small)).disabled(tooShort)
+                    }
+                    .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 4)
+                    .studioGroup()
+                    Text("You can also paste an invite link here.").font(.footnote).foregroundStyle(Color.inkSubtle)
+                }
+            }
+        }
+    }
+
+    private var studioRelaySummary: some View {
+        HStack(spacing: 12) {
+            Text(TogetherRelayURL.host(store.relayURL)).font(.subheadline).foregroundStyle(Color.ink)
+                .lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 8)
+            Button("Change") {
+                relayDraft = store.relayURL
+                health = nil
+                editingRelay = true
+            }
+            .buttonStyle(.studio(.secondary, size: .small))
+            .accessibilityLabel("Change relay")
+        }
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 4)
+        .studioGroup()
+    }
+
+    private var studioRelay: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Rooms run on a small relay in your own Cloudflare account. Set it up once in Harbor on your computer (Settings, Relay), then paste its address here. An invite link from a friend works too.")
+                .font(.footnote).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
+            TextField("wss://your-relay.workers.dev", text: $relayDraft, axis: .vertical)
+                .font(.subheadline)
+                .lineLimit(1...3)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .focused($focus, equals: .relay)
+                .padding(.horizontal, 14).padding(.vertical, 13)
+                .studioGroup()
+                .accessibilityLabel("Relay address")
+            if let health {
+                Label(health.message, systemImage: health.ok ? "checkmark" : "exclamationmark.circle")
+                    .font(.footnote).foregroundStyle(health.ok ? Color.inkMuted : Color.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                Button { saveRelay() } label: {
+                    if testing { ProgressView().tint(Color.canvasBase) } else { Text("Save") }
+                }
+                .buttonStyle(.studio(store.pendingLink == nil ? .primary : .secondary))
+                .disabled(relayDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || testing)
+                if UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs {
+                    PasteButton(payloadType: String.self) { strings in
+                        if let first = strings.first { relayDraft = first }
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .buttonBorderShape(.capsule)
+                    .tint(Color.elevated)
+                }
+                if store.hasRelay { Button("Cancel") { editingRelay = false }.buttonStyle(.studio()) }
+            }
+            Button("Use Harbor's public relay instead") {
+                relayDraft = TogetherWire.publicRelay
+                saveRelay()
+            }
+            .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
+            .frame(minHeight: 44)
+            .buttonStyle(StudioDimStyle())
+        }
+    }
+
+    // MARK: Studio, in a room
+
+    /// The room fills the screen: who runs it and the buttons on top, what is playing, then the chat or the people.
+    private var studioRoom: some View {
+        // On its side a phone is too low for both, so the chat goes beside the rest.
+        let isLow = height == .compact
+        let layout = isLow ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+        return layout {
+            if !isLow {
+                studioRoomTop
+            } else if !typing {
+                ScrollView { studioRoomTop.padding(.bottom, 12) }.scrollBounceBehavior(.basedOnSize).frame(maxWidth: 340)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                StudioTabs(options: panes, selection: $pane).padding(.top, isLow ? 0 : 10)
+                switch pane {
+                case .chat: studioChat
+                case .people: studioPeople
+                }
+            }
+        }
+        .frame(maxWidth: isLow ? .infinity : 620)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .harborBackground()
+        .navigationTitle("Watch Together")
+        .navigationBarTitleDisplayMode(.inline)
+        .animation(.studioBase, value: typing)
+        .onChange(of: pane) { typing = false }
+        .onDisappear { typing = false }
+    }
+
+    private var studioRoomTop: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            studioRoomHeader.padding(.top, 4)
+            if !typing {
+                VStack(alignment: .leading, spacing: 12) {
+                    studioRoomButtons
+                    if let link = store.pendingLink { studioPending(link) }
+                    studioRoomNotes
+                    studioWatching
+                }
+                .padding(.horizontal, Spacing.page).padding(.top, 10)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private var panes: [(Pane, String)] {
+        let unread = store.unreadCount, people = store.participants.count
+        return [(.chat, unread > 0 ? "Chat \(unread)" : "Chat"), (.people, people > 0 ? "People \(people)" : "People")]
+    }
+
+    private var studioRoomHeader: some View {
+        let state = switch store.connection {
+        case .joined: "Connected"
+        case .connecting: "Connecting…"
+        case .error, .disconnected: "Offline"
+        }
+        let host = store.isHost ? "Hosted by you" : store.hostName.map { "Hosted by \($0)" }
+        let caption = [host, state].compactMap { $0 }.joined(separator: "  ·  ")
+        return StudioPageHeader(title: "Room \(store.room ?? "")", caption: caption)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Room code \((store.room ?? "").map(String.init).joined(separator: " ")). \(caption)")
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var studioRoomButtons: some View {
+        if store.connection == .error {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(store.snapshot.lastError ?? "Could not connect to the relay.")
+                    .font(.footnote).foregroundStyle(Color.danger).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button("Try again") { store.retry() }.buttonStyle(.studio(store.pendingLink == nil ? .primary : .secondary))
+                    studioLeave
+                }
+            }
+        } else {
+            HStack(spacing: 8) {
+                if let link = store.inviteLink, let url = URL(string: link.webURL) {
+                    ShareLink(item: url, message: Text("Join my Harbor room \(link.room)")) { Text("Invite") }
+                        .buttonStyle(.studio(joinable == nil && store.pendingLink == nil ? .primary : .secondary))
+                }
+                Button(action: copyCode) { Text(copied ? "Copied" : "Copy code").contentTransition(.opacity) }
+                    .buttonStyle(.studio())
+                studioLeave
+            }
+        }
+    }
+
+    private var studioLeave: some View {
+        Button("Leave") { confirmLeave = true }.buttonStyle(.studio(.danger)).accessibilityLabel("Leave room")
+    }
+
+    @ViewBuilder private var studioRoomNotes: some View {
+        if let notice = store.syncNotice {
+            Text(notice.text).font(.footnote).foregroundStyle(Color.inkMuted).accessibilityAddTraits(.updatesFrequently)
+        }
+        if store.relayOutdated {
+            Text("This relay is out of date. Redeploy it from Harbor on your computer to keep playback in step.")
+                .font(.footnote).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// What the room is playing, when this phone is not playing it yet and somebody else started it.
+    private var joinable: TogetherSyncState? {
+        guard let state = store.snapshot.syncState, let mediaId = state.mediaId, state.updatedBy != store.clientId else { return nil }
+        let playingHere = PlayerPresenter.shared.current?.media.map {
+            $0.metaId == mediaId && $0.season == state.episode?.season && $0.episode == state.episode?.episode
+        } ?? false
+        return playingHere ? nil : state
+    }
+
+    @ViewBuilder private var studioWatching: some View {
+        if let state = store.snapshot.syncState, let mediaId = state.mediaId {
+            HStack(spacing: 12) {
+                RemoteImage(url: state.posterUrl.flatMap(URL.init(string:)), maxPoints: 120) { Color.elevated }
+                    .frame(width: 44, height: 66)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(state.playing ? "Now watching" : "Paused on").font(.caption).foregroundStyle(Color.inkMuted)
+                    Text(state.mediaTitle ?? "A title").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
+                    if let episode = state.episode {
+                        Text("Season \(episode.season), episode \(episode.episode)" + (episode.name.map { "  \($0)" } ?? ""))
+                            .font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(1)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 8)
+                if joinable != nil {
+                    Button("Join in") { joinIn(state, mediaId: mediaId) }
+                        .buttonStyle(.studio(store.pendingLink == nil && store.connection != .error ? .primary : .secondary))
+                }
+            }
+            .padding(10).padding(.trailing, 4)
+            .studioGroup()
+        }
+    }
+
+    private var studioChat: some View {
+        VStack(spacing: 0) {
+            TogetherChatList(maxHeight: .infinity)
+                .frame(maxHeight: .infinity)
+                .padding(.horizontal, Spacing.page)
+                .scrollDismissesKeyboard(.interactively)
+                .contentShape(Rectangle())
+                // A short chat can't be dragged, so a tap on it puts the keyboard away too.
+                .simultaneousGesture(TapGesture().onEnded {
+                    if typing { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+                })
+            TogetherChatInput(onFocus: { typing = $0 })
+                .padding(.leading, Spacing.page).padding(.trailing, 12).padding(.vertical, 8)
+        }
+    }
+
+    private var studioPeople: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if store.participants.isEmpty {
+                    Text(store.connection == .connecting ? "Joining…" : "Nobody here yet.")
+                        .font(.subheadline).foregroundStyle(Color.inkSubtle).padding(.vertical, 16)
+                }
+                ForEach(store.participants) { person in studioPerson(person) }
+                if store.participants.count == 1, store.isJoined {
+                    Text("Share the code or the invite link so others can join.")
+                        .font(.footnote).foregroundStyle(Color.inkSubtle).padding(.top, 8)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Spacing.page).padding(.vertical, 8)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func studioPerson(_ person: TogetherParticipant) -> some View {
+        HStack(spacing: 12) {
+            TogetherAvatar(name: person.name, color: store.color(of: person), size: 36).opacity(person.away ? 0.45 : 1)
+            HStack(spacing: 6) {
+                Text(person.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink).lineLimit(1)
+                if person.id == store.clientId { Text("You").font(.footnote).foregroundStyle(Color.inkSubtle) }
+                if person.id == store.snapshot.hostClientId {
+                    Image(systemName: "crown.fill").font(.system(size: 11)).foregroundStyle(Color.inkMuted).accessibilityLabel("Host")
+                }
+            }
+            Spacer(minLength: 8)
+            if let status = status(of: person) { Text(status).font(.footnote).foregroundStyle(Color.inkMuted) }
+        }
+        .frame(minHeight: 54)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func copyCode() {
+        UIPasteboard.general.string = store.room
+        copied = true
+        Haptics.success()
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            copied = false
+        }
+    }
+
+    private func joinIn(_ state: TogetherSyncState, mediaId: String) {
+        var invite = TogetherPlayInvite(mediaId: mediaId, mediaType: state.episode == nil ? "movie" : "series",
+                                        mediaTitle: state.mediaTitle ?? "", posterUrl: state.posterUrl,
+                                        episode: state.episode)
+        invite.guestPick = state.guestPick
+        store.accept(TogetherIncomingInvite(from: state.updatedBy, name: store.hostName ?? "Host", invite: invite))
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let link = store.pendingLink { pendingCard(link) }
@@ -52,15 +436,6 @@ struct TogetherView: View {
                 }
             }
         }
-        .confirmationDialog(store.isHost && store.participants.count > 1
-                                ? "You are the host. Leaving hands the room to someone else."
-                                : "Leave this room?",
-                            isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Leave room", role: .destructive) { store.leave() }
-        }
-        .onAppear { relayDraft = store.relayURL }
-        .animation(.harbor(0.3), value: store.isInRoom)
-        .animation(.harbor(0.3), value: store.connection)
     }
 
     // MARK: Not in a room
@@ -327,15 +702,7 @@ struct TogetherView: View {
                 }
             } else {
                 HStack(spacing: 10) {
-                    Button {
-                        UIPasteboard.general.string = store.room
-                        copied = true
-                        Haptics.success()
-                        Task {
-                            try? await Task.sleep(for: .seconds(1.6))
-                            copied = false
-                        }
-                    } label: {
+                    Button(action: copyCode) {
                         Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                     .buttonStyle(GlassPillStyle())
@@ -416,13 +783,7 @@ struct TogetherView: View {
                 }
                 Spacer(minLength: 8)
                 if !playingHere, state.updatedBy != store.clientId {
-                    Button("Join in") {
-                        var invite = TogetherPlayInvite(mediaId: mediaId, mediaType: state.episode == nil ? "movie" : "series",
-                                                        mediaTitle: state.mediaTitle ?? "", posterUrl: state.posterUrl,
-                                                        episode: state.episode)
-                        invite.guestPick = state.guestPick
-                        store.accept(TogetherIncomingInvite(from: state.updatedBy, name: store.hostName ?? "Host", invite: invite))
-                    }
+                    Button("Join in") { joinIn(state, mediaId: mediaId) }
                     .buttonStyle(PrimaryPillStyle(tint: .accent, foreground: .onAccent))
                 }
             }
@@ -510,7 +871,7 @@ struct TogetherAvatar: View {
 
     var body: some View {
         Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-            .font(.system(size: size * 0.44, weight: .bold, design: .rounded))
+            .font(.system(size: size * 0.44, weight: Studio.on ? .semibold : .bold, design: Studio.on ? .default : .rounded))
             .foregroundStyle(Color.onAccent)
             .frame(width: size, height: size)
             .background(color, in: Circle())
@@ -573,15 +934,16 @@ struct TogetherChatList: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                LazyVStack(alignment: .leading, spacing: Studio.on && !onVideo ? 4 : 8) {
                     if store.chat.isEmpty {
                         Text("No messages yet. Say hello.")
                             .font(.system(size: 14))
                             .foregroundStyle(onVideo ? Color.white.opacity(0.6) : Color.inkSubtle)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, Studio.on ? 16 : 6)
                     }
                     ForEach(store.chat) { message in
-                        row(message).id(message.id)
+                        if Studio.on, !onVideo, !message.isSystem { studioRow(message).id(message.id) }
+                        else { row(message).id(message.id) }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -598,6 +960,23 @@ struct TogetherChatList: View {
         .onDisappear { store.chatDisappeared() }
     }
 
+    /// A small avatar, the name in grey and the words under it.
+    private func studioRow(_ message: TogetherChatMessage) -> some View {
+        let name = message.from == store.clientId ? "You" : message.name
+        return HStack(alignment: .top, spacing: 10) {
+            TogetherAvatar(name: message.name, color: store.color(ofSender: message.from, name: message.name), size: 28)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.footnote.weight(.medium)).foregroundStyle(Color.inkMuted)
+                Text(message.text).font(.subheadline).foregroundStyle(Color.ink)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+        }
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name): \(message.text)")
+    }
+
     @ViewBuilder
     private func row(_ message: TogetherChatMessage) -> some View {
         if message.isSystem {
@@ -608,7 +987,7 @@ struct TogetherChatList: View {
         } else {
             let mine = message.from == store.clientId
             let sender = Text(mine ? "You" : message.name)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 14, weight: Studio.on ? .semibold : .bold))
                 .foregroundStyle(store.color(ofSender: message.from, name: message.name))
             let body = Text(message.text)
                 .font(.system(size: 15))
@@ -623,6 +1002,8 @@ struct TogetherChatList: View {
 
 struct TogetherChatInput: View {
     var onVideo = false
+    /// The keyboard came up for this field or went away.
+    var onFocus: ((Bool) -> Void)? = nil
     @State private var store = TogetherStore.shared
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -635,6 +1016,7 @@ struct TogetherChatInput: View {
                 .font(.system(size: 16))
                 .lineLimit(1...3)
                 .focused($focused)
+                .onChange(of: focused) { _, now in onFocus?(now) }
                 .submitLabel(.send)
                 .foregroundStyle(onVideo ? Color.white : Color.ink)
                 .padding(.horizontal, 14)
@@ -652,7 +1034,7 @@ struct TogetherChatInput: View {
                 }
             Button(action: send) {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 16, weight: Studio.on ? .semibold : .bold))
                     .foregroundStyle(Color.onAccent)
                     .frame(width: 40, height: 40)
                     .background(Color.accent.opacity(canSend ? 1 : 0.35), in: Circle())
@@ -728,10 +1110,10 @@ struct TogetherPromptBanner: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(eyebrow)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .tracking(0.4)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.accent)
+                    .font(.system(size: Studio.on ? 12.5 : 11.5, weight: Studio.on ? .regular : .semibold))
+                    .tracking(Studio.on ? 0 : 0.4)
+                    .textCase(Studio.on ? nil : .uppercase)
+                    .foregroundStyle(Studio.on ? Color.inkMuted : Color.accent)
                     .lineLimit(1)
                 Text(title)
                     .font(.system(size: 15, weight: .semibold))
@@ -749,7 +1131,7 @@ struct TogetherPromptBanner: View {
                 .buttonStyle(.pressScale)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13, weight: Studio.on ? .semibold : .bold))
                     .foregroundStyle(Color.inkMuted)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -760,8 +1142,8 @@ struct TogetherPromptBanner: View {
         .padding(.leading, 10)
         .padding(.vertical, 8)
         .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Color.edge, lineWidth: 1))
-        .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
+        .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Color.edge, lineWidth: Studio.on ? 0 : 1))
+        .shadow(color: .black.opacity(Studio.on ? 0.3 : 0.45), radius: Studio.on ? 12 : 24, y: Studio.on ? 4 : 12)
         .frame(maxWidth: 520)
         .padding(.horizontal, 12)
         .transition(.move(edge: .top).combined(with: .opacity))

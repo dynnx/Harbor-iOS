@@ -10,7 +10,7 @@ struct SportsRacingSeasonView: View {
         let now = Date().addingTimeInterval(-4 * 3600)
         let coming = season.races.filter { $0.winner.isEmpty && ($0.start ?? .distantPast) > now }
         let done = season.races.filter { !$0.winner.isEmpty }.reversed()
-        VStack(spacing: 16) {
+        VStack(spacing: Studio.on ? 26 : 16) {
             if !coming.isEmpty { block("Coming up", Array(coming)) }
             if !done.isEmpty { block("\(String(season.year)) results", Array(done)) }
         }
@@ -24,6 +24,7 @@ struct SportsRacingSeasonView: View {
             VStack(spacing: 0) {
                 ForEach(races) { race in
                     if race.winner.isEmpty { row(race) } else { Button { opened = race } label: { row(race) }.buttonStyle(.plain) }
+                    if Studio.on, race.id != races.last?.id { SportsLine().padding(.horizontal, 12) }
                 }
             }
         }
@@ -44,7 +45,7 @@ struct SportsRacingSeasonView: View {
                 }
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, 12).padding(.vertical, Studio.on ? 11 : 8)
         .contentShape(Rectangle())
     }
 }

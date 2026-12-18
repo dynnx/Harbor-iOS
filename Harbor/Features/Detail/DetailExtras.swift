@@ -11,6 +11,11 @@ enum DetailSheet: Identifiable, Hashable {
     }
 }
 
+extension View {
+    /// The card behind a block of text: outlined in the classic look, flat in Studio.
+    @ViewBuilder func detailCard() -> some View { if Studio.on { studioGroup() } else { harborCard() } }
+}
+
 // MARK: - More about a title
 
 /// Rows that open episode ratings, reviews and the parents' guide.
@@ -21,6 +26,34 @@ struct DetailMoreRows: View {
     let open: (DetailSheet) -> Void
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    @ViewBuilder private var studio: some View {
+        let rows: [(String, String, String, DetailSheet)] = [
+            hasEpisodeRatings ? ("chart.xyaxis.line", "Episode ratings", "How people scored every episode", .ratings) : nil,
+            hasReviews ? ("text.bubble", "Reviews", "What people wrote", .reviews) : nil,
+            hasGuide ? ("figure.and.child.holdinghands", "Parents' guide", "Violence, language and more", .parents) : nil,
+        ].compactMap { $0 }
+        if !rows.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                    Button { open(row.3) } label: {
+                        StudioRow(title: row.1, detail: row.2) {
+                            Image(systemName: row.0).font(.system(size: 17)).foregroundStyle(Color.inkMuted).frame(width: 26)
+                        } trailing: {
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
+                        }
+                        .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.edgeSoft).frame(height: 1).padding(.leading, 40) } }
+                    }
+                    .buttonStyle(StudioDimStyle())
+                }
+            }
+            .padding(.horizontal, Spacing.page)
+        }
+    }
+
+    @ViewBuilder private var classic: some View {
         if hasEpisodeRatings || hasReviews || hasGuide {
             VStack(spacing: 0) {
                 if hasEpisodeRatings {
@@ -92,7 +125,7 @@ struct EpisodeRatingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Picker("Look", selection: $asGraph) { Text("Grid").tag(false); Text("Graph").tag(true) }.pickerStyle(.segmented)
+                    HarborSegments("Look", selection: $asGraph, options: [(false, "Grid"), (true, "Graph")])
                     if asGraph { graph(seasons) } else { ForEach(seasons) { grid($0) } }
                 }
                 .padding(Spacing.page)
@@ -121,8 +154,8 @@ struct EpisodeRatingsView: View {
                         withAnimation(.harbor()) { picked = picked == video ? nil : video }
                     } label: {
                         VStack(spacing: 1) {
-                            Text("E\(video.episode ?? 0)").font(.system(size: 10.5, weight: .semibold)).opacity(0.7)
-                            Text(String(format: "%.1f", rating)).font(.system(size: 15, weight: .bold))
+                            Text("E\(video.episode ?? 0)").font(.system(size: 10.5, weight: Studio.on ? .medium : .semibold)).opacity(0.7)
+                            Text(String(format: "%.1f", rating)).font(.system(size: 15, weight: Studio.on ? .semibold : .bold))
                         }
                         .monospacedDigit().foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 46)
                         .background(Self.color(rating), in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
@@ -173,7 +206,11 @@ struct EpisodeRatingsView: View {
                 Text(video.displayTitle).font(.callout.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
             }
             Spacer(minLength: 8)
-            Button("Open") { show(video); dismiss() }.buttonStyle(AccentButtonStyle()).fixedSize()
+            if Studio.on {
+                Button("Open") { show(video); dismiss() }.buttonStyle(.studio(.primary))
+            } else {
+                Button("Open") { show(video); dismiss() }.buttonStyle(AccentButtonStyle()).fixedSize()
+            }
         }
         .padding(14).background(Color.elevated, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)).padding(Spacing.page)
     }
@@ -221,7 +258,7 @@ struct ParentsGuideView: View {
     }
 
     private func tint(_ level: Int) -> Color {
-        switch level { case 3: .danger; case 2: .accent; case 1: .inkMuted; default: .inkSubtle }
+        switch level { case 3: .danger; case 2: Studio.on ? .ink : .accent; case 1: .inkMuted; default: .inkSubtle }
     }
 
     private func section(_ c: ParentsGuideCategory) -> some View {
@@ -236,10 +273,10 @@ struct ParentsGuideView: View {
                         HStack(alignment: .firstTextBaseline) {
                             Text(c.title).font(.callout.weight(.semibold)).foregroundStyle(Color.ink)
                             Spacer(minLength: 8)
-                            Text(c.severity).font(.footnote.weight(.semibold)).foregroundStyle(tint(c.level))
+                            Text(c.severity).font(.footnote.weight(Studio.on ? .medium : .semibold)).foregroundStyle(tint(c.level))
                         }
                         HStack(spacing: 4) {
-                            ForEach(1..<4, id: \.self) { i in Capsule().fill(i <= c.level ? tint(c.level) : Color.raised).frame(height: 4) }
+                            ForEach(1..<4, id: \.self) { i in Capsule().fill(i <= c.level ? tint(c.level) : Color.raised).frame(height: Studio.on ? 3 : 4) }
                         }
                     }
                     if !c.notes.isEmpty {
@@ -263,7 +300,7 @@ struct ParentsGuideView: View {
                 .padding([.horizontal, .bottom], 14)
             }
         }
-        .harborCard()
+        .detailCard()
     }
 }
 
@@ -307,8 +344,8 @@ struct TitleReviewsView: View {
             HStack(spacing: 8) {
                 Text(r.author).font(.callout.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
                 if let rating = r.rating {
-                    Label(rating.formatted(.number.precision(.fractionLength(0...1))), systemImage: "star.fill").labelStyle(.titleAndIcon)
-                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.accent)
+                    Label(rating.formatted(.number.precision(.fractionLength(0...1))), systemImage: Studio.on ? "star" : "star.fill").labelStyle(.titleAndIcon)
+                        .font(.footnote.weight(Studio.on ? .regular : .semibold)).foregroundStyle(Studio.on ? Color.inkMuted : Color.accent)
                 }
                 Spacer(minLength: 0)
                 if r.likes > 0 { Label("\(r.likes)", systemImage: "heart").font(.footnote).foregroundStyle(Color.inkSubtle).accessibilityLabel("\(r.likes) likes") }
@@ -325,7 +362,7 @@ struct TitleReviewsView: View {
             }
             Text([r.source, r.date?.formatted(date: .abbreviated, time: .omitted)].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(Color.inkSubtle)
         }
-        .padding(14).harborCard()
+        .padding(14).detailCard()
     }
 }
 
@@ -354,7 +391,13 @@ struct TraktRateView: View {
             }
             .disabled(saving)
             if failed { StatusLine(kind: .failure, text: "Trakt didn't save that. Try again in a moment.") }
-            if rating != nil { Button("Remove my rating", role: .destructive) { save(nil) }.disabled(saving) }
+            if rating != nil {
+                if Studio.on {
+                    Button("Remove my rating", role: .destructive) { save(nil) }.buttonStyle(.studio(.quiet)).disabled(saving)
+                } else {
+                    Button("Remove my rating", role: .destructive) { save(nil) }.disabled(saving)
+                }
+            }
         }
         .padding(24)
         .presentationDetents([.height(330)])
@@ -378,6 +421,30 @@ struct DetailGalleryRow: View {
     let open: (Int) -> Void
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// Two pictures beside each other.
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: Studio.headerGap) {
+            SectionHeader(title: "Pictures")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 300), spacing: 12)], spacing: 12) {
+                ForEach(Array(urls.prefix(20).enumerated()), id: \.offset) { i, url in
+                    Button { open(i) } label: {
+                        Color.surface.aspectRatio(16.0 / 9.0, contentMode: .fit)
+                            .overlay { RemoteImage(url: url, maxPoints: 300) }
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityLabel("Picture \(i + 1) of \(min(urls.count, 20))")
+                }
+            }
+            .padding(.horizontal, Spacing.page)
+        }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Pictures")
             ScrollView(.horizontal, showsIndicators: false) {
@@ -433,6 +500,29 @@ struct DetailVideosRow: View {
     let play: (MetaTrailer) -> Void
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: Studio.headerGap) {
+            SectionHeader(title: "Trailers and extras")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: Studio.cardGap) {
+                    ForEach(videos.prefix(16), id: \.ytId) { video in
+                        Button { play(video) } label: {
+                            StudioLandscapeCard(title: video.title ?? "Trailer", image: URL(string: "https://i.ytimg.com/vi/\(video.ytId)/mqdefault.jpg"), width: 240)
+                        }
+                        .buttonStyle(.pressScale)
+                        .accessibilityLabel("Play \(video.title ?? "trailer")")
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+            .scrollClipDisabled()
+        }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Trailers and extras")
             ScrollView(.horizontal, showsIndicators: false) {

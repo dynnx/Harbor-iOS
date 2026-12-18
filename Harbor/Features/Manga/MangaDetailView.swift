@@ -91,15 +91,15 @@ struct MangaDetailView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                header
-                actions
-                synopsis
-                Picker("Show", selection: $tab) {
-                    Text("Chapters").tag(Tab.chapters)
-                    Text("About").tag(Tab.about)
+                if Studio.on {
+                    studioTop
+                } else {
+                    header
+                    actions
+                    synopsis
+                    HarborSegments("Show", selection: $tab, options: [(Tab.chapters, "Chapters"), (Tab.about, "About")])
+                        .padding(.horizontal, Spacing.page)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Spacing.page)
                 switch tab {
                 case .chapters:
                     MangaSourcesSection(model: sources, picked: picked?.serverId, pick: pick, addSources: { showExtensions = true }, title: current.title)
@@ -111,19 +111,21 @@ struct MangaDetailView: View {
             .padding(.top, 12)
             .padding(.bottom, 40)
         }
+        .modifier(MangaDetailBar(title: current.title))
         .harborBackground()
-        .navigationTitle(current.title)
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Haptics.tap()
-                    store.toggleFavorite(current)
-                } label: {
-                    Image(systemName: store.isFavorite(manga.id) ? "heart.fill" : "heart")
+            // Studio has the heart beside the button that starts reading.
+            if !Studio.on {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Haptics.tap()
+                        store.toggleFavorite(current)
+                    } label: {
+                        Image(systemName: store.isFavorite(manga.id) ? "heart.fill" : "heart")
+                    }
+                    .accessibilityLabel(store.isFavorite(manga.id) ? "Remove from favourites" : "Add to favourites")
+                    .disabled(picked == nil)
                 }
-                .accessibilityLabel(store.isFavorite(manga.id) ? "Remove from favourites" : "Add to favourites")
-                .disabled(picked == nil)
             }
         }
         .refreshable {
@@ -234,6 +236,128 @@ struct MangaDetailView: View {
         if AniListStore.shared.isConnected || MALStore.shared.isConnected { await tracking.link(current) }
     }
 
+    // MARK: Studio
+
+    @ViewBuilder private var studioTop: some View {
+        ReadingPanel(cover: current.cover, title: current.title, lines: panelLines)
+        VStack(alignment: .leading, spacing: 10) {
+            mainRow
+            if let target = resumeTarget { underButton(target.chapter, gap: target.gap) }
+            pills
+        }
+        .tvMangaFailure()
+        if let text = current.description { ReadingSynopsis(text: text) }
+        StudioTabs(options: [(Tab.chapters, "Chapters"), (Tab.about, "Details")], selection: $tab)
+    }
+
+    private var panelLines: [String] {
+        var facts = [current.year.map(String.init) ?? "", "Manga"].filter { !$0.isEmpty }
+        if let s = current.status, !s.isEmpty, s != "unknown" { facts.append(s.replacingOccurrences(of: "_", with: " ").localizedCapitalized) }
+        if !chapters.isEmpty { facts.append("\(chapters.count) \(chapters.count == 1 ? "chapter" : "chapters")") }
+        return [current.author, facts.joined(separator: ", "), current.genres.flatMap { $0.isEmpty ? nil : $0.prefix(4).joined(separator: ", ") }]
+            .compactMap { $0?.nilIfEmpty }
+    }
+
+    /// The white button, then the heart and the download menu.
+    private var mainRow: some View {
+        HStack(spacing: 8) {
+            if let target = resumeTarget {
+                StudioSplitButton(title: target.title, symbol: target.chapter.externalURL == nil ? "book.fill" : "arrow.up.right", fill: true) {
+                    open(target.chapter)
+                } menu: { readMenu(target.chapter) }
+            } else if isLoading, picked != nil || !sources.isSettled || sources.rows.isEmpty, !store.servers.isEmpty {
+                // Holds the button's place, so the page doesn't move when the chapters arrive.
+                Button {} label: {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small).tint(Color.canvasBase); Text(picked == nil ? "Finding sources" : "Loading chapters") }
+                }
+                .buttonStyle(.studio(.primary, fill: true)).disabled(true)
+            }
+            StudioIconButton(symbol: store.isFavorite(manga.id) ? "heart.fill" : "heart",
+                             label: store.isFavorite(manga.id) ? "Remove from favourites" : "Add to favourites") { store.toggleFavorite(current) }
+                .disabled(picked == nil).opacity(picked == nil ? 0.4 : 1)
+            downloadMenu { busy, saved in
+                StudioIcon(symbol: saved > 0 ? "arrow.down.circle.fill" : "arrow.down.to.line").symbolEffect(.pulse, isActive: busy > 0)
+                    .opacity(chapters.isEmpty ? 0.4 : 1)
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+    }
+
+    /// Where else to start from.
+    @ViewBuilder private func readMenu(_ target: MangaChapter) -> some View {
+        if let first = chapters.first, first.id != target.id {
+            Button { open(first) } label: { Label("From the beginning", systemImage: "backward.end") }
+        }
+        if let last = chapters.last, last.id != target.id {
+            Button { open(last) } label: { Label("Latest, \(last.label)", systemImage: "forward.end") }
+        }
+        if target.externalURL == nil, let tv = TVMangaLink.shared.tvName {
+            Button { readOnTV(target) } label: { Label("Read on \(tv)", systemImage: "appletv") }.disabled(TVMangaLink.shared.opening != nil)
+        }
+        if !store.isRead(manga.id, target) {
+            Button { store.markRead(manga: current, chapter: target, read: true) } label: { Label("Mark \(target.label) as read", systemImage: "checkmark.circle") }
+        } else {
+            Button { store.markRead(manga: current, chapter: target, read: false) } label: { Label("Mark \(target.label) as unread", systemImage: "circle") }
+        }
+    }
+
+    @ViewBuilder private func underButton(_ chapter: MangaChapter, gap: String?) -> some View {
+        Group {
+            if gap != nil || chapter.externalURL != nil {
+                Text([gap, chapter.externalSite.map { "Opens on \($0)." }].compactMap { $0 }.joined(separator: " "))
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
+            }
+            if let entry, entry.chapterId == chapter.id, entry.completed != true, entry.totalPages > 0 {
+                HStack(spacing: 12) {
+                    ProgressBar(fraction: entry.fraction, height: 3, track: Color.raised)
+                    Text("Page \(entry.page) of \(entry.totalPages)").font(.studio(Studio.metaSize)).monospacedDigit().foregroundStyle(Color.inkSubtle)
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+    }
+
+    private var adaptation: AniListEntry? {
+        (extras?.anime.first { $0.how == "ADAPTATION" && $0.entry.format != "MOVIE" } ?? extras?.anime.first { $0.how == "ADAPTATION" })?.entry
+    }
+
+    /// Dark pills: the place on AniList, the anime, the TV.
+    @ViewBuilder private var pills: some View {
+        let tv = resumeTarget.flatMap { $0.chapter.externalURL == nil && TVMangaLink.shared.tvName != nil ? $0.chapter : nil }
+        if AniListStore.shared.isConnected || adaptation != nil || tv != nil {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if AniListStore.shared.isConnected {
+                        let mine = tracking.entry(for: manga.id) ?? listing.flatMap { AniListLibrary.shared.entry($0.id, .manga) }
+                        Button { Haptics.tap(); openList(mine) } label: {
+                            ReadingPillLabel(symbol: mine?.status?.symbol ?? "plus", title: mine.map { "AniList, " + $0.progressText } ?? "Add to AniList")
+                        }
+                        .buttonStyle(.pressScale)
+                        .contextMenu { Button { matching = true } label: { Label("Match to another title", systemImage: "arrow.left.arrow.right") } }
+                    }
+                    if let adaptation { AniListLink(entry: adaptation) { ReadingPillLabel(symbol: "play.tv", title: "Watch anime") } }
+                    if let tv {
+                        let busy = TVMangaLink.shared.opening != nil
+                        Button { readOnTV(tv) } label: {
+                            ReadingPillLabel(symbol: TVRemoteStore.shared.target?.symbol ?? "appletv", title: busy ? "Opening…" : TVRemoteStore.shared.target?.brand ?? "TV", working: busy)
+                        }
+                        .buttonStyle(.pressScale).disabled(busy).accessibilityLabel("Read on the TV")
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+            .scrollClipDisabled()
+        }
+    }
+
+    /// The AniList button: edit the entry, or find the title there first.
+    private func openList(_ mine: AniListEntry?) {
+        if let mine { editing = mine }
+        else if picked == nil, let listing { editing = listing }
+        else if tracking.links[manga.id]?.anilistId == nil, tracking.links[manga.id]?.chosen == true { matching = true }
+        else { lookingUp = true }
+    }
+
     // MARK: Sections
 
     private var header: some View {
@@ -309,6 +433,14 @@ struct MangaDetailView: View {
     }
 
     private var downloadTile: some View {
+        downloadMenu { busy, saved in
+            ActionTileLabel(symbol: saved > 0 ? "arrow.down.circle.fill" : "arrow.down.circle", title: busy > 0 ? "\(busy) left" : saved > 0 ? "\(saved) saved" : "Download",
+                            active: saved > 0 || busy > 0, working: busy > 0)
+        }
+    }
+
+    /// The label is given how many chapters are being saved and how many are.
+    private func downloadMenu(@ViewBuilder label: (Int, Int) -> some View) -> some View {
         let busy = chapters.filter { downloads.isBusy($0.id) }.count
         let saved = chapters.filter { downloads.isSaved($0.id) }.count
         return Menu {
@@ -323,11 +455,11 @@ struct MangaDetailView: View {
             if busy > 0 { Button("Stop downloading", role: .destructive) { chapters.forEach { downloads.cancel($0.id) } } }
             if saved > 0 { Button("Delete saved chapters", role: .destructive) { downloads.removeAll(of: manga.id) } }
         } label: {
-            ActionTileLabel(symbol: saved > 0 ? "arrow.down.circle.fill" : "arrow.down.circle", title: busy > 0 ? "\(busy) left" : saved > 0 ? "\(saved) saved" : "Download",
-                            active: saved > 0 || busy > 0, working: busy > 0)
+            label(busy, saved)
         }
         .disabled(chapters.isEmpty)
         .accessibilityLabel("Download chapters")
+        .accessibilityValue(busy > 0 ? "\(busy) left" : saved > 0 ? "\(saved) saved" : "")
     }
 
     @ViewBuilder
@@ -382,7 +514,7 @@ struct MangaDetailView: View {
     private var chapterList: some View {
         if chapters.isEmpty {
             if isLoading {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
+                if Studio.on { ReadingRowsSkeleton(count: 5, pictures: true) } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 30) }
             } else {
                 let here = MangaFormat.languageName(store.language(for: manga.id))
                 EmptyStateView(symbol: "list.bullet", title: error == nil ? "No chapters" : "Couldn't load chapters",
@@ -415,10 +547,20 @@ struct MangaDetailView: View {
                 }
             }
         } label: {
-            Label(store.language(for: manga.id).uppercased(), systemImage: "globe")
-                .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.inkMuted).frame(minHeight: 44)
+            if Studio.on { StudioMenuLabel(title: store.language(for: manga.id).uppercased()) } else {
+                Label(store.language(for: manga.id).uppercased(), systemImage: "globe")
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.inkMuted).frame(minHeight: 44)
+            }
         }
         .accessibilityLabel("Chapter language")
+    }
+}
+
+/// The title in the bar: always there in the classic look, once the page's own has scrolled away in Studio.
+private struct MangaDetailBar: ViewModifier {
+    let title: String
+    @ViewBuilder func body(content: Content) -> some View {
+        if Studio.on { content.studioBarTitle(title, after: 130) } else { content.navigationTitle(title).navigationBarTitleDisplayMode(.inline) }
     }
 }
 
@@ -429,6 +571,7 @@ struct MangaChapterRow: View {
     var isNew = false
     /// The whole list, for marking what comes before.
     var all: [MangaChapter] = []
+    var isGrid = false
     var open: () -> Void
     private let store = MangaStore.shared
     private let downloads = MangaDownloads.shared
@@ -443,6 +586,110 @@ struct MangaChapterRow: View {
             Haptics.tap()
             open()
         } label: {
+            if !Studio.on { classicLabel(read) } else if isGrid { studioTile(read) } else { studioRow(read) }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if Studio.on, let group = chapter.group?.nilIfEmpty { Section("By \(group)") { menu(read) } } else { menu(read) }
+        }
+        .overlay(alignment: .bottom) {
+            if !Studio.on { Rectangle().fill(Color.edgeSoft).frame(height: 1).padding(.leading, Spacing.page) }
+        }
+    }
+
+    /// The chapter reading stopped in the middle of.
+    private var reading: MangaProgressEntry? { inProgress.flatMap { $0.completed != true ? $0 : nil } }
+
+    private func picture(_ read: Bool, _ shape: MangaChapterPictures.Shape) -> some View {
+        MangaChapterPicture(manga: manga, chapter: chapter, page: reading.map { max(0, $0.page - 1) }, shape: shape)
+            .opacity(read && reading == nil ? 0.5 : 1)
+            .overlay(alignment: .bottom) {
+                if let reading {
+                    // Pages are mostly white, so the bar needs something dark behind it.
+                    ProgressBar(fraction: reading.fraction, height: 4, track: .white.opacity(0.35)).padding(.horizontal, 8).padding(.bottom, 8).padding(.top, 26)
+                        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: Radius.md, bottomTrailingRadius: Radius.md, style: .continuous))
+                }
+            }
+    }
+
+    /// The picture, the name beside it, and where it stands on the right.
+    private func studioRow(_ read: Bool) -> some View {
+        HStack(spacing: 14) {
+            picture(read, .wide).frame(width: 132, height: 84)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.studio(15.5, .semibold)).foregroundStyle(read && reading == nil ? Color.inkSubtle : Color.ink).lineLimit(2)
+                    .accessibilityLabel(spokenName)
+                if let line = studioLine { Text(line).font(.studio(Studio.metaSize)).foregroundStyle(reading == nil ? Color.inkSubtle : Color.ink).lineLimit(1) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 4)
+            downloadMark
+            if isNew { newMark } else if chapter.externalURL != nil {
+                Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.inkSubtle).accessibilityHidden(true)
+            } else if read, reading == nil {
+                Image(systemName: "checkmark").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.inkSubtle).accessibilityLabel("Read")
+            }
+        }
+        .padding(.horizontal, Spacing.page).padding(.vertical, 7)
+        .contentShape(Rectangle())
+    }
+
+    /// The whole page, with the name under it.
+    private func studioTile(_ read: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            picture(read, .tall).aspectRatio(MangaChapterPictures.Shape.tall.aspect, contentMode: .fit)
+                .overlay(alignment: .topLeading) { if isNew { newMark.padding(7) } }
+                .padding(.bottom, 6)
+            Text(name).font(.studio(Studio.labelSize, .semibold)).foregroundStyle(read && reading == nil ? Color.inkSubtle : Color.ink).lineLimit(1)
+                .accessibilityLabel(spokenName)
+            HStack(spacing: 5) {
+                downloadMark
+                if let line = tileLine { Text(line).font(.studio(Studio.metaSize)).foregroundStyle(reading == nil ? Color.inkSubtle : Color.ink).lineLimit(1) }
+            }
+            .accessibilityValue(read && reading == nil ? "Read" : "")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var newMark: some View {
+        Text("New").font(.studio(Studio.microSize, .semibold)).foregroundStyle(Color.ink)
+            .padding(.horizontal, 7).frame(height: 20).background(Color.elevated, in: Capsule()).fixedSize()
+    }
+
+    @ViewBuilder private var downloadMark: some View {
+        if let share = downloads.active[chapter.id] {
+            ProgressView(value: share).progressViewStyle(.circular).controlSize(.small).accessibilityLabel("Downloading")
+        } else if downloads.failed.contains(chapter.id) {
+            Image(systemName: "exclamationmark.circle").font(.system(size: 13)).foregroundStyle(Color.danger).accessibilityLabel("Download failed")
+        } else if downloads.isSaved(chapter.id) {
+            Image(systemName: "arrow.down.circle.fill").font(.system(size: 13)).foregroundStyle(Color.inkMuted).accessibilityLabel("Saved on this device")
+        }
+    }
+
+    /// "24. The Last Stop", or "Chapter 24" when it has no name.
+    private var name: String {
+        guard let n = chapter.chapter, let title = chapter.subtitle else { return chapter.label }
+        return "\(MangaFormat.number(n)). \(title)"
+    }
+    private var spokenName: String { [chapter.label, chapter.subtitle].compactMap { $0 }.joined(separator: ", ") }
+    private var pagesRead: String? { reading.map { "Page \($0.page) of \(max($0.totalPages, $0.page))" } }
+    private var pageCount: String? { chapter.pages > 0 ? "\(chapter.pages) \(chapter.pages == 1 ? "page" : "pages")" : nil }
+    private var otherLanguage: String? {
+        chapter.language == "en" || chapter.language.isEmpty || chapter.language.lowercased() == "localsourcelang" ? nil : MangaFormat.languageName(chapter.language)
+    }
+    private var studioLine: String? {
+        if let pagesRead { return pagesRead }
+        // The year only when it isn't this one.
+        let date = chapter.publishAt.map { d in
+            Calendar.current.isDate(d, equalTo: .now, toGranularity: .year) ? d.formatted(.dateTime.month(.abbreviated).day()) : Self.dateFormat.string(from: d)
+        }
+        return [date, pageCount, chapter.externalSite.map { "on " + $0 }, otherLanguage].compactMap { $0 }.joined(separator: ", ").nilIfEmpty
+    }
+    private var tileLine: String? { pagesRead ?? chapter.externalSite ?? pageCount ?? chapter.publishAt.map { $0.formatted(.dateTime.month(.abbreviated).day().year()) } }
+
+    private func classicLabel(_ read: Bool) -> some View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
@@ -485,9 +732,9 @@ struct MangaChapterRow: View {
             .padding(.horizontal, Spacing.page)
             .frame(minHeight: 56)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
+    }
+
+    @ViewBuilder private func menu(_ read: Bool) -> some View {
             if downloads.isSaved(chapter.id) {
                 Button(role: .destructive) { downloads.remove(chapter.id) } label: { Label("Delete download", systemImage: "trash") }
             } else if downloads.isBusy(chapter.id) {
@@ -526,10 +773,6 @@ struct MangaChapterRow: View {
                     }
                 }
             }
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.edgeSoft).frame(height: 1).padding(.leading, Spacing.page)
-        }
     }
 
     private var metaLine: String? {

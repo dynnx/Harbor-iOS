@@ -4,13 +4,25 @@ import Network
 // Casting: send the stream that is playing to a TV on the local network. Ported from desktop Harbor's
 // `src-tauri/src/cast.rs`, `dlna.rs` and `roku.rs`. Desktop runs a local proxy that converts and re-serves
 // every stream; iOS has no such server, so the receiver fetches the stream's own URL directly.
+//
+// The files in this folder are the same in Harbor for iOS (Harbor/Core/Cast) and HarborTV (HarborTV/Services/Cast).
+// Keep them byte-identical; what differs between the two is behind `#if os(...)`.
+
+/// What this device is called in messages.
+enum CastHere {
+    #if os(tvOS)
+    static let name = "Apple TV"
+    #else
+    static let name = "iPhone"
+    #endif
+}
 
 enum CastKind: String, Sendable {
     case chromecast, roku, dlna
 
     var label: String {
         switch self {
-        case .chromecast: "Chromecast"
+        case .chromecast: "Chromecast · Google TV"
         case .roku: "Roku"
         case .dlna: "DLNA"
         }
@@ -146,7 +158,7 @@ struct CastError: LocalizedError, Sendable {
                 switch code {
                 case .ECONNREFUSED: return CastError("Device refused the connection. Try restarting it.")
                 case .ETIMEDOUT, .EHOSTUNREACH, .ENETUNREACH, .EHOSTDOWN, .ENETDOWN:
-                    return CastError("Couldn't reach the device. Check it's on the same Wi-Fi as this iPhone.")
+                    return CastError("Couldn't reach the device. Check it's on the same Wi-Fi as this \(CastHere.name).")
                 case .ECONNRESET, .ENOTCONN, .EPIPE, .ECONNABORTED:
                     return CastError("Device dropped the connection. It may be busy with another app, asleep, or another phone is already casting to it. Wake the screen, stop other casts, and try again.")
                 default: break
@@ -161,7 +173,7 @@ struct CastError: LocalizedError, Sendable {
         if let url = error as? URLError {
             switch url.code {
             case .timedOut, .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .notConnectedToInternet:
-                return CastError("Couldn't reach the device. Check it's on the same Wi-Fi as this iPhone.")
+                return CastError("Couldn't reach the device. Check it's on the same Wi-Fi as this \(CastHere.name).")
             default: break
             }
         }
@@ -187,14 +199,14 @@ enum CastAbility: Equatable, Sendable {
     static func check(url: URL, headers: [String: String]) -> CastAbility {
         let scheme = (url.scheme ?? "").lowercased()
         if url.isFileURL || scheme == "file" {
-            return .notCastable("This is a file on this iPhone. A TV can only play streams it can fetch from the internet by itself, so downloads cannot be cast.")
+            return .notCastable("This is a file on this \(CastHere.name). A TV can only play streams it can fetch from the internet by itself, so downloads cannot be cast.")
         }
         guard scheme == "http" || scheme == "https" else {
-            return .notCastable("Only direct http or https streams can be cast. This one is a \(scheme.isEmpty ? "local" : scheme) source that only this iPhone can open.")
+            return .notCastable("Only direct http or https streams can be cast. This one is a \(scheme.isEmpty ? "local" : scheme) source that only this \(CastHere.name) can open.")
         }
         let host = (url.host ?? "").lowercased()
         if host.isEmpty || host == "localhost" || host == "::1" || host.hasPrefix("127.") || host == "0.0.0.0" {
-            return .notCastable("This stream is served by Harbor on this iPhone (a torrent without a debrid link, or a local file), so a TV cannot fetch it. Pick a direct or debrid source to cast.")
+            return .notCastable("This stream is served by Harbor on this \(CastHere.name) (a torrent without a debrid link, or a local file), so a TV cannot fetch it. Pick a direct or debrid source to cast.")
         }
         let needed = headers.keys.filter { !harmlessHeaders.contains($0.lowercased()) }.sorted()
         return needed.isEmpty ? .ok : .needsHeaders(needed)

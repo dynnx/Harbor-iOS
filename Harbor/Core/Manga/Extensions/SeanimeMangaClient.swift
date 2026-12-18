@@ -87,7 +87,7 @@ actor SeanimeMangaClient: MangaSourceClient {
     }
 
     /// Extensions don't say what is adult, so with adult content off the names that give it away are left out.
-    private static func soundsAdult(_ title: String) -> Bool {
+    static func soundsAdult(_ title: String) -> Bool {
         title.range(of: #"\b(dj|doujin(shi)?|r-?18|hentai|ecchi|smut|nsfw|uncensored|adult)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 

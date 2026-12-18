@@ -40,9 +40,9 @@ struct SettingsStreamsSection: View {
                           detail: "Hides streams that are labelled with other languages only.",
                           isOn: $settings.requirePreferredLanguage)
         } header: {
-            Text("Streams & ranking")
+            SettingsHeader("Streams & ranking")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
 
         Section {
             SettingToggle(title: "Cached and direct only",
@@ -69,9 +69,9 @@ struct SettingsStreamsSection: View {
                              detail: settings.streamFilters.first { $0.id == settings.activeStreamFilter }?.name ?? "None in use")
             }
         } header: {
-            Text("Results")
+            SettingsHeader("Results")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
 
         StreamingServerSection(settings: settings)
     }
@@ -151,7 +151,7 @@ struct LanguageMultiPicker: View {
             } footer: {
                 Text("Pick one or more. The first you choose is preferred most. With none selected, language doesn't affect ranking.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
         .listStyle(.insetGrouped)
         .harborList()
@@ -200,11 +200,11 @@ struct StreamingServerSection: View {
                 StatusLine(kind: .failure, text: "No Stremio server answered there. Check that the server is running, that this device is on the same network, and that the address includes the port (usually 11470).")
             }
         } header: {
-            Text("Streaming server")
+            SettingsHeader("Streaming server")
         } footer: {
             Text("Debrid and direct HTTP streams play on their own. Without a debrid service, torrent-only streams need a Stremio streaming server running on your network, for example http://192.168.1.20:11470. Leave this empty if you don't use one.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private func test() {
@@ -269,9 +269,9 @@ struct SettingsPlayerSection: View {
                 SettingLabel(title: "Picture", detail: "Fill crops to cover the screen.")
             }
         } header: {
-            Text("Starting playback")
+            SettingsHeader("Starting playback")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
 
         Section {
             SettingToggle(title: "Auto-play next episode",
@@ -294,18 +294,15 @@ struct SettingsPlayerSection: View {
             SettingToggle(title: "Skip credits automatically",
                           detail: "Goes straight to the next episode when there is one.", isOn: $settings.autoSkipCredits)
         } header: {
-            Text("Episodes")
+            SettingsHeader("Episodes")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
 
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 SettingLabel(title: "Seek step", detail: "Seconds jumped by the skip buttons and double-tap.")
-                Picker("Seek step", selection: $settings.seekStep) {
-                    ForEach([5, 10, 15, 30], id: \.self) { Text("\($0)s").tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                HarborSegments("Seek step", selection: $settings.seekStep, options: [5, 10, 15, 30].map { ($0, "\($0)s") })
+                    .labelsHidden()
             }
             .padding(.vertical, 2)
 
@@ -330,9 +327,9 @@ struct SettingsPlayerSection: View {
                           detail: "Touch gestures on the video, such as double-tap to seek.",
                           isOn: $settings.gestureControls)
         } header: {
-            Text("Controls")
+            SettingsHeader("Controls")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
 
         Section {
             SettingToggle(title: "Keep playing in the background",
@@ -364,9 +361,9 @@ struct SettingsPlayerSection: View {
                 SettingLabel(title: "Buffer", detail: "Large reads further ahead.")
             }
         } header: {
-            Text("Advanced")
+            SettingsHeader("Advanced")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private static func speedLabel(_ speed: Double) -> String {
@@ -381,7 +378,11 @@ struct SubtitlePreview: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            LinearGradient(colors: [Color.raised, Color.canvasBase], startPoint: .top, endPoint: .bottom)
+            if Studio.on {
+                Color.elevated
+            } else {
+                LinearGradient(colors: [Color.raised, Color.canvasBase], startPoint: .top, endPoint: .bottom)
+            }
             Text("The tide waits for no one.")
                 .font(.system(size: 15 * scale, weight: .semibold))
                 .foregroundStyle(.white)
@@ -399,7 +400,7 @@ struct SubtitlePreview: View {
         .frame(maxWidth: .infinity)
         .frame(height: 104)
         .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Studio.on ? Color.clear : Color.edgeSoft, lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Subtitle preview")
     }
@@ -515,8 +516,8 @@ struct SettingsSubtitlesSection: View {
             }
             .padding(.vertical, 4)
         } header: {
-            Text("Audio & subtitles")
+            SettingsHeader("Audio & subtitles")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }

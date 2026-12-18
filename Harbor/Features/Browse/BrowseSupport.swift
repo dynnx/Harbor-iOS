@@ -225,7 +225,10 @@ struct BrowseRailsList: View {
         ForEach(model.rails) { rail in
             Group {
                 if let metas = model.metas[rail.id] {
-                    if !metas.isEmpty { PosterRail(title: rail.title, metas: metas, destination: rail.grid) }
+                    if !metas.isEmpty {
+                        if Studio.on { StudioBrowseRail(rail: rail, metas: metas).studioFade() }
+                        else { PosterRail(title: rail.title, metas: metas, destination: rail.grid) }
+                    }
                 } else {
                     RailSkeleton()
                 }
@@ -242,12 +245,63 @@ struct BrowseRailsList: View {
     }
 }
 
+/// Studio's rail: the title with the place it comes from beside it.
+private struct StudioBrowseRail: View {
+    let rail: BrowseRail
+    let metas: [MetaItem]
+
+    private var source: String {
+        switch rail.origin {
+        case .tmdb: "TMDB"
+        case .cinemeta: "Cinemeta"
+        case .awards: "Winners of the top film prizes"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Studio.headerGap) {
+            SectionHeader(title: rail.title, subtitle: source, destination: rail.grid)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: Spacing.rail) {
+                    ForEach(metas) { meta in
+                        NavigationLink(value: meta) { PosterCard(meta: meta, width: 118, showTitle: true) }
+                            .buttonStyle(.pressScale)
+                            .metaContextMenu(meta)
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabled()
+        }
+    }
+}
+
 /// Says that a page needs a TMDB key, with the way to add one.
 struct BrowseKeyNotice: View {
     var title = "Add a TMDB key for more"
     var message = "A free TMDB key brings mood rows, streaming services, studios and collections."
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        NavigationLink(value: BrowseRoute.keys) {
+            StudioRow(title: title, detail: message) {
+                Image(systemName: "key.horizontal").font(.system(size: 17, weight: .regular)).foregroundStyle(Color.inkMuted).frame(width: 24)
+            } trailing: {
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
+            }
+            .padding(.horizontal, 14)
+            .studioGroup()
+        }
+        .buttonStyle(.pressScale)
+        .padding(.horizontal, Spacing.page)
+    }
+
+    private var classic: some View {
         NavigationLink(value: BrowseRoute.keys) {
             HStack(spacing: 14) {
                 Image(systemName: "key.horizontal.fill").font(.system(size: 20)).foregroundStyle(Color.accent)

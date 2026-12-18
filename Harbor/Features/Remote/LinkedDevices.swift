@@ -10,7 +10,7 @@ struct LinkedDevicesSection: View {
                 ForEach(store.targets) { device in
                     NavigationLink { LinkedDeviceView(id: device.id) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: device.symbol + ".fill").foregroundStyle(Color.accent).frame(width: 30)
+                            Image(systemName: Studio.on ? device.symbol : device.symbol + ".fill").foregroundStyle(Studio.on ? Color.ink : Color.accent).frame(width: 30)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(device.name).foregroundStyle(Color.ink)
                                 Text(LinkedDeviceView.status(device)).font(.footnote).foregroundStyle(Color.inkMuted)
@@ -19,11 +19,11 @@ struct LinkedDevicesSection: View {
                     }
                 }
             } header: {
-                Text("Linked devices")
+                SettingsHeader("Linked devices")
             } footer: {
                 Text("Your teams, channels, lists, reading choices and where you left off stay the same on all of them while Harbor is open on both.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
     }
 }
@@ -62,7 +62,7 @@ struct LinkedDeviceView: View {
                     Text(isMine ? "It happens by itself while Harbor is open here and on \(device.name)."
                          : "It was paired from another profile on this iPhone and only shares things with that one. You can still use it as a remote.")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
                 if isMine, device.keepsInSync {
                     Section {
                         if device.key == nil {
@@ -73,10 +73,10 @@ struct LinkedDeviceView: View {
                     } footer: {
                         Text(shareNote(device, standing))
                     }
-                    .listRowBackground(Color.surface)
+                    .harborRows()
                 }
                 Section { Button("Forget \(device.name)", role: .destructive) { forgetting = device } }
-                    .listRowBackground(Color.surface)
+                    .harborRows()
             }
         }
         .formStyle(.grouped)
@@ -91,7 +91,7 @@ struct LinkedDeviceView: View {
 
     private func shareNote(_ device: TVRemoteTarget, _ standing: LinkCenter.Standing?) -> String {
         if device.key == nil { return "It was paired before channel lists and keys could be shared. Pair it once more to turn that on." }
-        let what = "Your channel lists, TMDB and debrid keys and the Watch Together address. They travel sealed, straight to \(device.name)."
+        let what = "Your channel lists, TMDB and debrid keys, the sign-ins for your own servers and the Watch Together address. They travel sealed, straight to \(device.name)."
         guard device.share == true, standing?.keepsOwn == true else { return what }
         return what + " It gives none back: turn that on for this iPhone in Harbor's settings there."
     }
@@ -106,7 +106,7 @@ extension View {
             Button("Share") { center.answerShare(true) }
             Button("Not Now", role: .cancel) { center.answerShare(false) }
         } message: { _ in
-            Text("Then you don't have to set them up there. They go straight to it, sealed. Only do this with a device of your own.")
+            Text("Then you don't have to set them up there. The sign-ins for your own servers go along. They go straight to it, sealed. Only do this with a device of your own.")
         }
     }
 

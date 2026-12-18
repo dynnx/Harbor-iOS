@@ -9,6 +9,7 @@ import WebKit
 struct SportsWebVideo: Identifiable, Hashable {
     enum Kind: Hashable {
         case twitch(login: String)
+        case kick(channel: String)
         case youtube(id: String, start: Int)
         case page
     }
@@ -37,6 +38,7 @@ struct SportsWebVideo: Identifiable, Hashable {
         if host == "twitch.tv", parts.count == 1, safe(parts[0]), !parts[0].contains("-") {
             return .twitch(login: parts[0].lowercased())
         }
+        if host == "kick.com", parts.count == 1, let channel = SportsKick.channel(from: parts[0]) { return .kick(channel: channel) }
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let start = query.first { $0.name == "t" || $0.name == "start" }?.value.flatMap { Int($0.trimmingCharacters(in: CharacterSet(charactersIn: "s"))) } ?? 0
         var youtubeID: String?
@@ -85,8 +87,9 @@ struct SportsStreamScreen: View {
     @State private var alerts = SportsLiveAlerts.shared
 
     private var login: String? { if case .twitch(let login) = video.kind { login } else { nil } }
+    private var kickChannel: String? { if case .kick(let channel) = video.kind { channel } else { nil } }
     private var channel: SportsTwitchChannel? { login.flatMap { l in SportsTwitch.channels.first { $0.login == l } } }
-    private var name: String { video.title.isEmpty ? channel?.name ?? login ?? "Video" : video.title }
+    private var name: String { video.title.isEmpty ? channel?.name ?? login ?? kickChannel ?? "Video" : video.title }
     private var onAir: Bool { login.map { store.liveChannels?.contains($0) == true } ?? false }
 
     var body: some View {
@@ -116,6 +119,9 @@ struct SportsStreamScreen: View {
                     if let login, showsChat {
                         SportsEmbedView(page: .chat(login: login))
                             .overlay(alignment: .top) { Rectangle().fill(Color.edgeSoft).frame(height: 1) }
+                    } else if let kickChannel, showsChat {
+                        SportsEmbedView(page: .kickChat(channel: kickChannel))
+                            .overlay(alignment: .top) { Rectangle().fill(Color.edgeSoft).frame(height: 1) }
                     } else {
                         details.frame(maxHeight: .infinity, alignment: .top)
                     }
@@ -132,29 +138,39 @@ struct SportsStreamScreen: View {
         .onDisappear { PlayerOrientation.readerClosed() }
     }
 
+    /// The picture of a round button in the bar.
+    @ViewBuilder
+    private func icon(_ symbol: String, size: CGFloat = 15, isOn: Bool = false) -> some View {
+        if Studio.on { StudioIcon(symbol: symbol, isOn: isOn) } else {
+            Image(systemName: symbol).font(.system(size: size, weight: .semibold)).foregroundStyle(isOn ? Color.accent : Color.ink)
+                .frame(width: 40, height: 40).background(Color.surface, in: Circle())
+        }
+    }
+
     private var closeButton: some View {
         Button { dismiss() } label: {
-            Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 38, height: 38).background(.black.opacity(0.55), in: Circle())
+            if Studio.on { StudioIcon(symbol: "xmark", size: 38, onArt: true) } else {
+                Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 38, height: 38).background(.black.opacity(0.55), in: Circle())
+            }
         }
         .accessibilityLabel("Close")
     }
 
     private var bar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Studio.on ? 4 : 12) {
             Button { dismiss() } label: {
-                Image(systemName: "chevron.down").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
-                    .frame(width: 40, height: 40).background(Color.surface, in: Circle())
+                icon("chevron.down", size: 16)
             }
             .accessibilityLabel("Close")
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(1)
                 HStack(spacing: 6) {
-                    if onAir {
-                        Text("LIVE").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
+                    if onAir, Studio.on { SportsLivePill() } else if onAir {
+                        Text("LIVE").font(.system(size: 10, weight: .sportsHeavy)).foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2).background(Color.danger, in: Capsule())
                     }
-                    Text(login != nil ? "Twitch" : "YouTube").font(.system(size: 12.5)).foregroundStyle(Color.inkMuted)
+                    Text(login != nil ? "Twitch" : kickChannel != nil ? "Kick" : "YouTube").font(.system(size: 12.5)).foregroundStyle(Color.inkMuted)
                 }
             }
             Spacer(minLength: 8)
@@ -162,29 +178,27 @@ struct SportsStreamScreen: View {
             if let login {
                 let on = alerts.follows(login)
                 Button { Task { await alerts.toggle(login) } } label: {
-                    Image(systemName: on ? "bell.fill" : "bell").font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? Color.accent : Color.ink)
-                        .frame(width: 40, height: 40).background(Color.surface, in: Circle())
+                    icon(on ? "bell.fill" : "bell", isOn: on)
                 }
                 .accessibilityLabel(on ? "Stop live alerts for \(name)" : "Tell me when \(name) goes live")
             }
-            if login != nil, second == nil {
+            if login != nil || kickChannel != nil, second == nil {
                 Button { withAnimation(.harbor()) { showsChat.toggle() } } label: {
-                    Image(systemName: showsChat ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
-                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(showsChat ? Color.accent : Color.ink)
-                        .frame(width: 40, height: 40).background(Color.surface, in: Circle())
+                    icon(showsChat ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right", isOn: showsChat)
                 }
                 .accessibilityLabel(showsChat ? "Hide chat" : "Show chat")
             }
             Menu {
                 if let login {
                     Button("Open in the Twitch app", systemImage: "arrow.up.forward.app") { openTwitchApp(login: login) }
+                } else if kickChannel != nil {
+                    Button("Open on Kick", systemImage: "arrow.up.forward.app") { UIApplication.shared.open(video.url) }
                 } else {
                     Button("Open in YouTube", systemImage: "arrow.up.forward.app") { UIApplication.shared.open(video.url) }
                 }
                 ShareLink(item: video.url) { Label("Share", systemImage: "square.and.arrow.up") }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
-                    .frame(width: 40, height: 40).background(Color.surface, in: Circle())
+                icon("ellipsis", size: 16)
             }
             .accessibilityLabel("More")
         }
@@ -198,15 +212,16 @@ struct SportsStreamScreen: View {
             if others.isEmpty {
                 Text("No other official channel is live right now")
             } else {
-                Section("Watch two at once") {
+                Section {
                     ForEach(others) { channel in
                         Button(channel.name) { withAnimation(.harbor()) { second = channel.login } }
                     }
+                } header: {
+                    SettingsHeader("Watch two at once")
                 }
             }
         } label: {
-            Image(systemName: "rectangle.split.1x2").font(.system(size: 15, weight: .semibold)).foregroundStyle(second == nil ? Color.ink : Color.accent)
-                .frame(width: 40, height: 40).background(Color.surface, in: Circle())
+            icon("rectangle.split.1x2", isOn: second != nil)
         }
         .accessibilityLabel("Add a second stream")
     }
@@ -217,7 +232,9 @@ struct SportsStreamScreen: View {
             Text("Second stream").font(.system(size: 12)).foregroundStyle(Color.inkMuted)
             Spacer()
             Button { withAnimation(.harbor()) { second = nil } } label: {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink).frame(width: 32, height: 32).background(Color.surface, in: Circle())
+                if Studio.on { StudioIcon(symbol: "xmark", size: 32) } else {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink).frame(width: 32, height: 32).background(Color.surface, in: Circle())
+                }
             }
             .accessibilityLabel("Close the second stream")
         }
@@ -226,9 +243,9 @@ struct SportsStreamScreen: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(login != nil ? "Chat is hidden. Turn the phone sideways for a bigger picture." : "Turn the phone sideways for a bigger picture.")
+            Text(login != nil || kickChannel != nil ? "Chat is hidden. Turn the phone sideways for a bigger picture." : "Turn the phone sideways for a bigger picture.")
                 .font(.system(size: 13.5)).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
-            Text("Plays in \(login != nil ? "Twitch" : "YouTube")'s own player, so their ads and quality menu stay.")
+            Text("Plays in \(login != nil ? "Twitch" : kickChannel != nil ? "Kick" : "YouTube")'s own player, so their ads and quality menu stay.")
                 .font(.system(size: 12.5)).foregroundStyle(Color.inkSubtle).fixedSize(horizontal: false, vertical: true)
         }
         .padding(Spacing.page)
@@ -242,6 +259,7 @@ private struct SportsEmbedView: UIViewRepresentable {
     enum Page: Equatable {
         case player(SportsWebVideo.Kind, muted: Bool = false)
         case chat(login: String)
+        case kickChat(channel: String)
     }
     let page: Page
 
@@ -262,11 +280,15 @@ private struct SportsEmbedView: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .black
         view.scrollView.backgroundColor = .black
-        if case .chat = page { view.scrollView.isScrollEnabled = true } else { view.scrollView.isScrollEnabled = false }
+        switch page {
+        case .chat, .kickChat: view.scrollView.isScrollEnabled = true
+        case .player: view.scrollView.isScrollEnabled = false
+        }
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         load(view)
+        if case .player(.youtube(let id, _), _) = page { Self.applySponsorBlock(id, to: view) }
         return view
     }
 
@@ -278,15 +300,68 @@ private struct SportsEmbedView: UIViewRepresentable {
         view.loadHTMLString("", baseURL: nil)
     }
 
+    /// SponsorBlock for YouTube's embedded player: the page listens to the player's time through YouTube's iframe API
+    /// (enablejsapi) and asks it to seek past the community's sponsor spans. If the lookup or the API fails, nothing changes.
+    private static let sponsorScript = """
+    <script>
+    (function(){
+      var f=document.getElementById('yt'),spans=[],last=-1,playing=false,note=document.createElement('div');
+      note.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:6px 12px;border-radius:14px;background:rgba(0,0,0,.65);color:#fff;font:600 13px -apple-system;opacity:0;transition:opacity .25s;pointer-events:none';
+      note.textContent='Skipped a sponsor';document.body.appendChild(note);
+      window.__sb=function(s){spans=s||[];};
+      function say(m){f.contentWindow.postMessage(JSON.stringify(m),'*');}
+      function listen(){say({event:'listening',id:1,channel:'widget'});}
+      f.addEventListener('load',function(){listen();setInterval(listen,2000);});
+      window.addEventListener('message',function(e){
+        if(e.source!==f.contentWindow||typeof e.data!=='string')return;
+        var d;try{d=JSON.parse(e.data);}catch(_){return;}
+        // Until it plays, the embed reports 0 even when it is about to start further in.
+        if(d.info&&typeof d.info.playerState==='number')playing=d.info.playerState===1;
+        var t=d.info&&d.info.currentTime;if(!playing||typeof t!=='number')return;
+        for(var i=0;i<spans.length;i++){var s=spans[i];
+          if(t>=s[0]&&t<s[1]-0.6&&Math.abs(t-last)>0.4){last=t;
+            say({event:'command',func:'seekTo',args:[s[1],true]});
+            note.style.opacity=1;setTimeout(function(){note.style.opacity=0;},1800);break;}}
+      });
+    })();
+    </script>
+    """
+
+    private static func applySponsorBlock(_ id: String, to view: WKWebView) {
+        Task { @MainActor [weak view] in
+            let spans = await SponsorBlock.spans(videoID: id)
+            guard !spans.isEmpty, let view else { return }
+            let json = "[" + spans.map { "[\($0.start),\($0.end)]" }.joined(separator: ",") + "]"
+            // The lookup can answer before the page is up, so ask until the script is there.
+            for _ in 0..<40 {
+                if let ok = try? await view.evaluateJavaScript("window.__sb ? (window.__sb(\(json)), true) : false") as? Bool, ok { return }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+
     private func load(_ view: WKWebView) {
         let frame: String, base: URL
+        var isYouTube = false
+        var page = page
+        #if DEBUG
+        // `-debugMuted YES`: for tests on a Mac that somebody is using.
+        if UserDefaults.standard.bool(forKey: "debugMuted"), case .player(let kind, _) = page { page = .player(kind, muted: true) }
+        #endif
         switch page {
         case .player(.twitch(let login), let muted):
             frame = "https://player.twitch.tv/?channel=\(login)&parent=localhost&autoplay=true&muted=\(muted)"
             base = Self.twitchBase
-        case .player(.youtube(let id, let start), let muted):
-            frame = "https://www.youtube.com/embed/\(id)?playsinline=1&autoplay=1&rel=0&modestbranding=1\(start > 0 ? "&start=\(start)" : "")\(muted ? "&mute=1" : "")"
+        case .player(.kick(let channel), let muted):
+            frame = "https://player.kick.com/\(channel)?autoplay=true&muted=\(muted)"
             base = Self.youtubeBase
+        case .kickChat(let channel):
+            frame = "https://kick.com/popout/\(channel)/chat"
+            base = Self.youtubeBase
+        case .player(.youtube(let id, let start), let muted):
+            frame = "https://www.youtube.com/embed/\(id)?enablejsapi=1&playsinline=1&autoplay=1&rel=0&modestbranding=1\(start > 0 ? "&start=\(start)" : "")\(muted ? "&mute=1" : "")"
+            base = Self.youtubeBase
+            isYouTube = SponsorBlock.isOn
         case .chat(let login):
             frame = "https://www.twitch.tv/embed/\(login)/chat?parent=localhost&darkpopout"
             base = Self.twitchBase
@@ -297,7 +372,7 @@ private struct SportsEmbedView: UIViewRepresentable {
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
         <meta name="referrer" content="strict-origin-when-cross-origin">
         <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
-        </head><body><iframe src="\(frame)" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>
+        </head><body><iframe id="yt" src="\(frame)" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>\(isYouTube ? Self.sponsorScript : "")</body></html>
         """
         view.loadHTMLString(html, baseURL: base)
     }

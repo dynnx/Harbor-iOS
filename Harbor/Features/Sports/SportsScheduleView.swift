@@ -37,26 +37,27 @@ struct SportsScheduleView: View {
         let shown = inSport.filter { passes($0, show) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if Studio.on { StudioPageHeader(title: "Schedule", count: count(shown)) }
                 SportsDayStrip(day: $day)
                 filters(found)
-                Picker("Show", selection: $show) {
-                    ForEach(Show.allCases) { s in let n = count(inSport.filter { passes($0, s) }); Text(n > 0 ? "\(s.rawValue) \(n)" : s.rawValue).tag(s) }
-                }
-                .pickerStyle(.segmented).padding(.horizontal, Spacing.page)
+                showPicker(Show.allCases.map { s in
+                    let n = count(inSport.filter { passes($0, s) })
+                    return (s, n > 0 ? "\(s.rawValue) \(n)" : s.rawValue)
+                })
                 if self.all == nil, !failed {
-                    ForEach(0..<4, id: \.self) { _ in Skeleton().frame(height: 92).padding(.horizontal, Spacing.page) }
+                    ForEach(0..<4, id: \.self) { _ in Skeleton(radius: Studio.on ? 12 : Radius.art).frame(height: 92).padding(.horizontal, Spacing.page) }
                 } else if shown.isEmpty {
                     EmptyStateView(symbol: failed ? "wifi.exclamationmark" : "calendar", title: failed ? "No answer from the scores service" : "No games", message: emptyText, actionTitle: failed ? "Try again" : nil,
                                    action: failed ? { Task { await load() } } : nil).frame(minHeight: 280)
                 } else {
                     ForEach(sections(shown), id: \.league.key) { section in
                         let isClosed = closed.contains(section.league.key) && query.isEmpty
-                        Button { withAnimation(.harbor()) { if isClosed { closed.remove(section.league.key) } else { closed.insert(section.league.key) } } } label: {
+                        Button { withAnimation(Studio.on ? .studioBase : .harbor()) { if isClosed { closed.remove(section.league.key) } else { closed.insert(section.league.key) } } } label: {
                             HStack(spacing: 8) {
-                                SportsLogo(url: section.league.logoURL, name: section.league.name, size: 22)
-                                Text(section.league.name).font(.display(18)).foregroundStyle(Color.ink).lineLimit(1)
+                                SportsLogo(url: section.league.logoURL, name: section.league.name, size: Studio.on ? 20 : 22)
+                                Text(section.league.name).font(Studio.on ? .studio(16, .semibold) : .display(18)).foregroundStyle(Color.ink).lineLimit(1)
                                 let live = section.games.filter(\.isLive).count
-                                if live > 0 { Text("\(live) live").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.danger) }
+                                if live > 0, Studio.on { SportsLivePill(text: "\(live) live") } else if live > 0 { Text("\(live) live").font(.system(size: 12, weight: .sportsBold)).foregroundStyle(Color.danger) }
                                 Spacer()
                                 Text("\(count(section.games))").font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(Color.inkSubtle)
                                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.inkSubtle).rotationEffect(.degrees(isClosed ? -90 : 0))
@@ -72,7 +73,7 @@ struct SportsScheduleView: View {
             .padding(.top, 6).padding(.bottom, 40)
         }
         .harborBackground()
-        .navigationTitle("Schedule").navigationBarTitleDisplayMode(.inline)
+        .sportsBarTitle("Schedule").navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Find a game")
         .autocorrectionDisabled()
         .refreshable { await load(force: true) }
@@ -87,6 +88,19 @@ struct SportsScheduleView: View {
         return favorites.showsOnlyMine ? "None of your teams play on this day." : "Nothing in your leagues on this day."
     }
 
+    /// Names with counts are too long for four equal parts on a phone, so in Studio each takes the width it needs.
+    @ViewBuilder
+    private func showPicker(_ options: [(Show, String)]) -> some View {
+        if Studio.on {
+            ScrollView(.horizontal, showsIndicators: false) {
+                StudioSegments(options: options, selection: $show).fixedSize().padding(.horizontal, Spacing.page)
+            }
+            .accessibilityLabel("Show")
+        } else {
+            HarborSegments("Show", selection: $show, options: options).padding(.horizontal, Spacing.page)
+        }
+    }
+
     @ViewBuilder
     private func filters(_ found: [SportsGame]) -> some View {
         let bySport = Dictionary(grouping: found, by: \.group)
@@ -95,7 +109,7 @@ struct SportsScheduleView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Chip(title: "All sports", isSelected: sport == nil) { sport = nil; league = nil }
-                    ForEach(sports) { s in Chip(title: "\(s.name) \(count(bySport[s.key] ?? []))", systemImage: s.symbol, isSelected: sport == s.key) { sport = sport == s.key ? nil : s.key; league = nil } }
+                    ForEach(sports) { s in Chip(title: "\(s.name) \(count(bySport[s.key] ?? []))", systemImage: Studio.on ? nil : s.symbol, isSelected: sport == s.key) { sport = sport == s.key ? nil : s.key; league = nil } }
                 }
                 .padding(.horizontal, Spacing.page)
             }
@@ -165,12 +179,13 @@ struct SportsSearchExtras: View {
                         }
                         .accessibilityLabel(on ? "Unfollow \(league.name)" : "Follow \(league.name)")
                     }
-                    .padding(.leading, 14).frame(minHeight: 50)
+                    .padding(.leading, 14).frame(minHeight: Studio.on ? 56 : 50)
+                    if Studio.on, league.id != leagues.last?.id { SportsLine().padding(.horizontal, 14) }
                 }
             }
-            .harborCard().padding(.horizontal, Spacing.page)
+            .sportsCard().padding(.horizontal, Spacing.page)
         }
     }
 
-    private func heading(_ text: String) -> some View { Text(text).font(.display(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page).accessibilityAddTraits(.isHeader) }
+    private func heading(_ text: String) -> some View { Text(text).font(Studio.on ? .studio(Studio.sectionSize, .semibold) : .display(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page).accessibilityAddTraits(.isHeader) }
 }

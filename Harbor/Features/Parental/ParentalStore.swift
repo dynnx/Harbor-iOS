@@ -88,6 +88,8 @@ final class ParentalStore {
     func setPin(_ pin: String) -> Bool {
         guard Self.isValidPin(pin) else { return false }
         guard let record = Self.record(for: pin), ParentalKeychain.write(record) else { return false }
+        Keychain.set(pin, for: Self.plainName)
+        pinChanges += 1
         hasPin = true
         pinLength = pin.count
         d.set(pin.count, forKey: Key.pinLength)
@@ -97,8 +99,33 @@ final class ParentalStore {
     }
 
     /// Removes the PIN, which switches every lock off. Callers gate this behind the current PIN.
+    /// The PIN as typed, kept only so it can go sealed to this person's other devices (`key|pin|parental`).
+    private static let plainName = "parental.pin.plain"
+    /// Bumped on every PIN change, so the sealed sync notices one.
+    private(set) var pinChanges = 0
+    var sharedPin: String? {
+        _ = pinChanges
+        return hasPin ? Keychain.get(Self.plainName) : nil
+    }
+
+    /// A PIN set or taken away on another device. It locks this one too, without opening any gate here.
+    func adoptPin(_ pin: String?) {
+        if let pin {
+            guard Self.isValidPin(pin), pin != sharedPin, let record = Self.record(for: pin), ParentalKeychain.write(record) else { return }
+            Keychain.set(pin, for: Self.plainName)
+            pinChanges += 1
+            hasPin = true
+            pinLength = pin.count
+            d.set(pin.count, forKey: Key.pinLength)
+            clearFailures()
+        } else if hasPin {
+            removePin()
+        }
+    }
+
     func removePin() {
         ParentalKeychain.delete()
+        Keychain.set(nil, for: Self.plainName)
         hasPin = false
         isAppLocked = false
         biometricsEnabled = false

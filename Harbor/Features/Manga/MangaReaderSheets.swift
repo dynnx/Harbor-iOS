@@ -16,18 +16,20 @@ struct MangaReaderSettingsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Layout", selection: Binding(get: { store.layout(for: model.manga.id) }, set: { store.setLayout($0, for: model.manga.id) })) {
-                        Text("Auto").tag(MangaReaderMode?.none)
-                        Text("Scroll").tag(MangaReaderMode?.some(.long))
-                        Text("Pages").tag(MangaReaderMode?.some(.paged))
-                    }
-                    .pickerStyle(.segmented)
+                    HarborSegments("Layout", selection: Binding(get: { store.layout(for: model.manga.id) }, set: { store.setLayout($0, for: model.manga.id) }),
+                                   options: [(MangaReaderMode?.none, "Auto"), (MangaReaderMode?.some(.long), "Scroll"), (MangaReaderMode?.some(.paged), "Pages")])
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 } header: {
-                    Text("Layout for this title")
+                    SettingsHeader("Layout for this title")
                 } footer: {
                     Text(store.layout(for: model.manga.id) == nil ? "Auto scrolls webtoons and turns pages for manga. Now: \(model.mode.title.lowercased())." : "Remembered for this title.")
+                }
+                if Studio.on {
+                    Section {
+                        HarborSegments("Background", selection: $store.prefs.bg, options: MangaReaderBackground.allCases.map { ($0, $0.title) })
+                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    } header: { SettingsHeader("Background") }
                 }
                 Section {
                     LabeledContent("Dim") { Slider(value: $store.prefs.dim, in: 0...1).frame(maxWidth: 200).accessibilityLabel("Dim") }
@@ -39,17 +41,23 @@ struct MangaReaderSettingsSheet: View {
                         DatePicker("Until", selection: time(\.nightEnd), displayedComponents: .hourAndMinute)
                     }
                 } header: {
-                    Text("Comfort")
+                    SettingsHeader("Comfort")
                 } footer: {
                     Text("Inverted pages turn white paper black." + (store.prefs.nightOnly ? " Outside these hours pages look normal." : ""))
                 }
-                Section("Look") {
+                .readingRows()
+                Section {
                     Toggle("Black and white", isOn: $store.prefs.blackAndWhite)
-                    Picker("Background", selection: $store.prefs.bg) {
-                        ForEach(MangaReaderBackground.allCases) { Text($0.title).tag($0) }
+                    if !Studio.on {
+                        Picker("Background", selection: $store.prefs.bg) {
+                            ForEach(MangaReaderBackground.allCases) { Text($0.title).tag($0) }
+                        }
                     }
+                } header: {
+                    SettingsHeader("Look")
                 }
-                Section("Pages") {
+                .readingRows()
+                Section {
                     if model.mode == .paged { Toggle("Crop blank borders", isOn: $store.prefs.cropMargins) }
                     if model.mode == .long {
                         Toggle("Gap between pages", isOn: $store.prefs.pageGap)
@@ -65,7 +73,10 @@ struct MangaReaderSettingsSheet: View {
                         }
                     }
                     Toggle("Go on to the next chapter", isOn: $store.prefs.autoNextChapter)
+                } header: {
+                    SettingsHeader("Pages")
                 }
+                .readingRows()
                 Section {
                     if UIDevice.current.userInterfaceIdiom == .phone { Toggle("Turn with the phone", isOn: $store.prefs.rotates) }
                     Toggle("Keep screen awake", isOn: $store.prefs.keepAwake)
@@ -73,6 +84,7 @@ struct MangaReaderSettingsSheet: View {
                 } footer: {
                     Text("Private reading lasts until you close the reader. What you read isn't kept here or sent to AniList or MyAnimeList.")
                 }
+                .readingRows()
             }
             .formStyle(.grouped)
             .harborList()
@@ -91,6 +103,8 @@ struct MangaReaderChaptersSheet: View {
     let model: MangaReaderModel
     var changeSource: () -> Void
     @State private var query = ""
+    /// Studio keeps the bookmarks under their own tab.
+    @State private var showsMarks = false
     @Environment(\.dismiss) private var dismiss
     private let store = MangaStore.shared
 
@@ -100,7 +114,7 @@ struct MangaReaderChaptersSheet: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    if store.servers.count > 1 {
+                    if store.servers.count > 1, !showsMarks {
                         Button { changeSource() } label: {
                             HStack {
                                 Label("Source", systemImage: "books.vertical").foregroundStyle(Color.ink)
@@ -109,11 +123,15 @@ struct MangaReaderChaptersSheet: View {
                                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
                             }
                         }
-                        .listRowBackground(Color.surface)
+                        .harborRows()
                     }
                     let marks = store.bookmarks.filter { mark in model.chapters.contains { $0.id == mark.chapterId } }
-                    if words.isEmpty, !marks.isEmpty {
-                        Section("Bookmarks") {
+                    if showsMarks, marks.isEmpty {
+                        StudioEmpty(symbol: "bookmark", title: "No bookmarks yet", message: "The bookmark at the top of the page keeps your place here.")
+                            .frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    }
+                    if Studio.on ? showsMarks : words.isEmpty, !marks.isEmpty {
+                        Section {
                             ForEach(marks) { mark in
                                 Button {
                                     dismiss()
@@ -122,10 +140,12 @@ struct MangaReaderChaptersSheet: View {
                                 } label: { LabeledContent(mark.chapterLabel) { Text("Page \(mark.page + 1)") }.foregroundStyle(Color.ink) }
                                 .swipeActions { Button("Remove", role: .destructive) { store.removeBookmark(mark) } }
                             }
+                        } header: {
+                            if !Studio.on { SettingsHeader("Bookmarks") }
                         }
-                        .listRowBackground(Color.surface)
+                        .harborRows()
                     }
-                    ForEach(rows, id: \.element.id) { i, c in
+                    if !showsMarks { ForEach(rows, id: \.element.id) { i, c in
                         let here = c.id == model.chapter?.id
                         Button {
                             dismiss()
@@ -142,13 +162,23 @@ struct MangaReaderChaptersSheet: View {
                                 if here { Image(systemName: "book.fill").foregroundStyle(Color.accent).accessibilityLabel("Reading") }
                             }
                         }
-                        .listRowBackground(Color.surface)
+                        .harborRows()
                         .id(c.id)
-                    }
+                    } }
                 }
                 .harborList()
                 .onAppear { if let id = model.chapter?.id { proxy.scrollTo(id, anchor: .center) } }
+                .onChange(of: showsMarks) {
+                    guard !showsMarks, query.isEmpty, let id = model.chapter?.id else { return }
+                    Task { proxy.scrollTo(id, anchor: .center) }
+                }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if Studio.on {
+                    StudioTabs(options: [(false, "Contents"), (true, "Marks")], selection: $showsMarks).padding(.top, 4).background(Color.canvas)
+                }
+            }
+            .onChange(of: query) { if !query.isEmpty { showsMarks = false } }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Number or name")
             .keyboardType(.default)
             .navigationTitle("Chapters")

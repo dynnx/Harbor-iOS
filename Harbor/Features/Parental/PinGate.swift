@@ -20,15 +20,21 @@ struct PinEntryView: View {
     var body: some View {
         let cooldown = cooldownRemaining
         VStack(spacing: 18) {
-            Image(systemName: symbol)
-                .font(.system(size: 30, weight: .medium))
-                .foregroundStyle(Color.accent)
-                .frame(width: 72, height: 72)
-                .background(Color.accentSoft, in: Circle())
-                .accessibilityHidden(true)
+            if Studio.on {
+                Image(systemName: symbol == "lock.fill" ? "lock" : symbol)
+                    .font(.system(size: 28)).foregroundStyle(Color.inkMuted)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 30, weight: .medium))
+                    .foregroundStyle(Color.accent)
+                    .frame(width: 72, height: 72)
+                    .background(Color.accentSoft, in: Circle())
+                    .accessibilityHidden(true)
+            }
 
             VStack(spacing: 6) {
-                Text(reason).font(.display(24)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                Text(reason).font(Studio.on ? .studio(24, .semibold) : .display(24)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
                 Text(cooldown.map { "Too many tries. Wait \($0) seconds." } ?? message ?? "Enter your Harbor PIN")
                     .font(.subheadline)
                     .foregroundStyle(cooldown != nil || message != nil ? Color.danger : Color.inkMuted)
@@ -59,16 +65,19 @@ struct PinEntryView: View {
 
             HStack(spacing: 12) {
                 if store.canUseBiometrics {
-                    Button {
-                        Task { await tryBiometrics() }
-                    } label: {
-                        Label(store.biometryName, systemImage: store.biometrySymbol)
+                    if Studio.on {
+                        biometricsButton.buttonStyle(.studio(.secondary, size: .large))
+                    } else {
+                        biometricsButton.buttonStyle(GlassPillStyle())
                     }
-                    .buttonStyle(GlassPillStyle())
                 }
                 if pin.count >= ParentalStore.pinLengthRange.lowerBound, pin.count != store.pinLength {
-                    Button("Unlock") { submit() }
-                        .buttonStyle(PrimaryPillStyle(tint: .accent, foreground: .onAccent))
+                    if Studio.on {
+                        Button("Unlock") { submit() }.buttonStyle(.studio(.primary, size: .large))
+                    } else {
+                        Button("Unlock") { submit() }
+                            .buttonStyle(PrimaryPillStyle(tint: .accent, foreground: .onAccent))
+                    }
                 }
             }
             .frame(minHeight: 50)
@@ -92,6 +101,14 @@ struct PinEntryView: View {
                 if Task.isCancelled { return }
             }
             now = Date()
+        }
+    }
+
+    private var biometricsButton: some View {
+        Button {
+            Task { await tryBiometrics() }
+        } label: {
+            Label(store.biometryName, systemImage: store.biometrySymbol)
         }
     }
 
@@ -143,8 +160,8 @@ struct PinDots: View {
         HStack(spacing: 14) {
             ForEach(0..<max(length, 1), id: \.self) { i in
                 Circle()
-                    .fill(i < count ? Color.accent : Color.clear)
-                    .overlay(Circle().strokeBorder(i < count ? Color.accent : Color.edge, lineWidth: 1.5))
+                    .fill(i < count ? Color.accent : Studio.on ? Color.raised : Color.clear)
+                    .overlay(Circle().strokeBorder(i < count ? Color.accent : Studio.on ? Color.clear : Color.edge, lineWidth: 1.5))
                     .frame(width: 14, height: 14)
             }
         }

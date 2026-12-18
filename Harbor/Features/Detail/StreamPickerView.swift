@@ -25,12 +25,12 @@ final class StreamPickerModel {
         isLoading = true
         failures = []; answered = 0
         let target = PlaybackBuilder.streamTarget(meta: meta, video: video)
-        total = AddonStore.shared.streamAddons(type: target.type, id: target.id).count
+        total = AddonStore.shared.streamSourceCount(type: target.type, id: target.id, meta: meta, video: video)
         raw = PlaybackBuilder.embeddedStreams(meta: meta, video: video)
         if !raw.isEmpty { ranked = await PlaybackBuilder.rank(raw, meta: meta, video: video) }
 
         async let subs = AddonStore.shared.subtitles(type: target.type, id: target.id)
-        for await batch in AddonStore.shared.streams(type: target.type, id: target.id) {
+        for await batch in AddonStore.shared.streams(type: target.type, id: target.id, meta: meta, video: video) {
             answered += 1
             if let e = batch.error { failures.append("\(batch.addon.manifest.name): \(e)") }
             guard !batch.streams.isEmpty else { continue }
@@ -55,12 +55,15 @@ struct StreamPickerView: View {
     @State private var didAutoPlay = false
     @State private var startOver = false
     @State private var downloadNotice: StreamDownloadNotice?
+    /// Studio: only streams of this addon.
+    @State private var source: String?
     @Environment(\.openURL) private var openURL
     @Environment(AppRouter.self) private var router
 
-    init(route: StreamRoute) {
+    init(route: StreamRoute, startOver: Bool = false) {
         self.route = route
         _model = State(initialValue: StreamPickerModel(meta: route.meta, video: route.video))
+        _startOver = State(initialValue: startOver)
     }
 
     private var visible: [ScoredStream] {
@@ -69,48 +72,8 @@ struct StreamPickerView: View {
     }
 
     var body: some View {
-        let store = AddonStore.shared
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                header
-                if !store.hasAnyStreamAddon && model.ranked.all.isEmpty {
-                    EmptyStateView(symbol: "puzzlepiece.extension", title: "No stream addons yet",
-                                   message: "Harbor ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
-                                   actionTitle: "Open Addons") { router.sheet = .addons }
-                        .frame(minHeight: 380)
-                } else if model.ranked.all.isEmpty && model.isLoading {
-                    ForEach(0..<6, id: \.self) { _ in Skeleton().frame(height: 86) }
-                } else if model.ranked.all.isEmpty && model.hasLoaded {
-                    EmptyStateView(symbol: "exclamationmark.magnifyingglass", title: "No streams found",
-                                   message: emptyMessage, actionTitle: "Try again") { Task { await model.load() } }
-                        .frame(minHeight: 340)
-                } else {
-                    if model.ranked.byTier.count > 1 { tierBar }
-                    if let resumeAt {
-                        Picker("Start", selection: $startOver) {
-                            Text("Resume at \(resumeAt.clockString)").tag(false)
-                            Text("Start over").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    if tier == nil, let best = model.ranked.primary {
-                        StreamRow(stream: best, isBest: true, isResolving: resolvingId == best.id) { play(best) }
-                            .streamDownloadMenu(best, media: route, play: { play(best) }, download: { download(best) })
-                    }
-                    ForEach(visible.filter { tier != nil || $0.id != model.ranked.primary?.id }) { s in
-                        StreamRow(stream: s, isBest: false, isResolving: resolvingId == s.id) { play(s) }
-                            .streamDownloadMenu(s, media: route, play: { play(s) }, download: { download(s) })
-                    }
-                }
-                if !model.ranked.rejected.isEmpty { rejectedSection }
-                if !model.failures.isEmpty && model.hasLoaded {
-                    Text(model.failures.joined(separator: "\n"))
-                        .font(.system(size: 12)).foregroundStyle(Color.inkSubtle)
-                        .padding(.top, 6)
-                }
-            }
-            .padding(.horizontal, Spacing.page)
-            .padding(.bottom, 28)
+            if Studio.on { studio } else { classic }
         }
         .harborBackground()
         .navigationTitle("Streams")
@@ -124,6 +87,185 @@ struct StreamPickerView: View {
             Button("OK", role: .cancel) {}
         } message: { Text(alert ?? "") }
         .streamDownloadNotice($downloadNotice)
+    }
+
+    private var classic: some View {
+        let store = AddonStore.shared
+        return LazyVStack(alignment: .leading, spacing: 10) {
+            header
+            if !store.hasAnyStreamAddon && model.ranked.all.isEmpty {
+                EmptyStateView(symbol: "puzzlepiece.extension", title: "No stream addons yet",
+                               message: "Harbor ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
+                               actionTitle: "Open Addons") { router.sheet = .addons }
+                    .frame(minHeight: 380)
+            } else if model.ranked.all.isEmpty && model.isLoading {
+                ForEach(0..<6, id: \.self) { _ in Skeleton().frame(height: 86) }
+            } else if model.ranked.all.isEmpty && model.hasLoaded {
+                EmptyStateView(symbol: "exclamationmark.magnifyingglass", title: "No streams found",
+                               message: emptyMessage, actionTitle: "Try again") { Task { await model.load() } }
+                    .frame(minHeight: 340)
+            } else {
+                if model.ranked.byTier.count > 1 { tierBar }
+                if let resumeAt {
+                    HarborSegments("Start", selection: $startOver, options: [(false, "Resume at \(resumeAt.clockString)"), (true, "Start over")])
+                }
+                if tier == nil, let best = model.ranked.primary {
+                    StreamRow(stream: best, isBest: true, isResolving: resolvingId == best.id) { play(best) }
+                        .streamDownloadMenu(best, media: route, play: { play(best) }, download: { download(best) })
+                }
+                ForEach(visible.filter { tier != nil || $0.id != model.ranked.primary?.id }) { s in
+                    StreamRow(stream: s, isBest: false, isResolving: resolvingId == s.id) { play(s) }
+                        .streamDownloadMenu(s, media: route, play: { play(s) }, download: { download(s) })
+                }
+            }
+            if !model.ranked.rejected.isEmpty { rejectedSection }
+            if !model.failures.isEmpty && model.hasLoaded {
+                Text(model.failures.joined(separator: "\n"))
+                    .font(.system(size: 12)).foregroundStyle(Color.inkSubtle)
+                    .padding(.top, 6)
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+        .padding(.bottom, 28)
+    }
+
+    // MARK: Studio
+
+    private struct SourceGroup: Identifiable { var id: String; var streams: [ScoredStream] }
+
+    /// The streams that pass the filters under their addon, the addon with the best one first.
+    private var groups: [SourceGroup] {
+        var order: [String] = [], found: [String: [ScoredStream]] = [:]
+        for s in visible where (source == nil || s.stream.addonName == source) && !(showsBest && s.id == model.ranked.primary?.id) {
+            if found[s.stream.addonName] == nil { order.append(s.stream.addonName) }
+            found[s.stream.addonName, default: []].append(s)
+        }
+        return order.map { SourceGroup(id: $0, streams: found[$0] ?? []) }
+    }
+    private var sources: [String] {
+        var seen = Set<String>()
+        return model.ranked.all.map(\.stream.addonName).filter { seen.insert($0).inserted }
+    }
+    private var showsBest: Bool { tier == nil && source == nil }
+
+    private var studio: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            studioHeader
+            if !AddonStore.shared.hasAnyStreamAddon && model.ranked.all.isEmpty {
+                EmptyStateView(symbol: "puzzlepiece.extension", title: "No stream addons yet",
+                               message: "Harbor ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
+                               actionTitle: "Open Addons") { router.sheet = .addons }
+                    .frame(minHeight: 380)
+            } else if model.ranked.all.isEmpty && model.isLoading {
+                ForEach(0..<7, id: \.self) { _ in studioSkeleton }
+            } else if model.ranked.all.isEmpty && model.hasLoaded {
+                EmptyStateView(symbol: "exclamationmark.magnifyingglass", title: "No streams found",
+                               message: emptyMessage, actionTitle: "Try again") { Task { await model.load() } }
+                    .frame(minHeight: 340)
+            } else {
+                if model.ranked.byTier.count > 1 || sources.count > 1 { studioFilters }
+                if let resumeAt {
+                    HarborSegments("Start", selection: $startOver, options: [(false, "Resume at \(resumeAt.clockString)"), (true, "Start over")])
+                        .padding(.top, 6)
+                }
+                if showsBest, let best = model.ranked.primary {
+                    studioSource("Best match", detail: best.stream.addonName)
+                    row(best, isFirst: true)
+                }
+                ForEach(groups) { group in
+                    studioSource(group.id.nilIfEmpty ?? "Other", detail: "\(group.streams.count)")
+                    ForEach(group.streams) { s in row(s, isFirst: s.id == group.streams.first?.id) }
+                }
+                if groups.isEmpty, !showsBest {
+                    Text("No streams match both filters.").font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted)
+                        .frame(maxWidth: .infinity).padding(.vertical, 60)
+                }
+            }
+            if !model.ranked.rejected.isEmpty { rejectedSection }
+            if !model.failures.isEmpty && model.hasLoaded {
+                Text(model.failures.joined(separator: "\n")).font(.studio(12)).foregroundStyle(Color.inkSubtle).padding(.top, 10)
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+        .padding(.bottom, 28)
+    }
+
+    private func row(_ s: ScoredStream, isFirst: Bool) -> some View {
+        StreamRow(stream: s, isBest: showsBest && s.id == model.ranked.primary?.id, isResolving: resolvingId == s.id) { play(s) }
+            .streamDownloadMenu(s, media: route, play: { play(s) }, download: { download(s) })
+            .overlay(alignment: .top) { if !isFirst { Rectangle().fill(Color.edgeSoft).frame(height: 1) } }
+    }
+
+    private func studioSource(_ title: String, detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.studio(16, .semibold)).foregroundStyle(Color.ink)
+            Text(detail).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).monospacedDigit()
+        }
+        .lineLimit(1)
+        .padding(.top, 22).padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var studioHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(route.meta.name).font(.studio(Studio.titleSize, .semibold)).foregroundStyle(Color.ink).lineLimit(2).minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            if let v = route.video {
+                Text([v.episodeTag?.replacingOccurrences(of: " · ", with: " "), v.title].compactMap { $0 }.joined(separator: ", "))
+                    .font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted).lineLimit(2)
+            }
+            HStack(spacing: 8) {
+                if model.isLoading {
+                    ProgressView().controlSize(.small).tint(.inkMuted)
+                    Text(model.total == 0 ? "Checking addons…" : "\(model.answered) of \(model.total) addons answered").contentTransition(.numericText())
+                } else if model.hasLoaded {
+                    let n = model.ranked.all.count
+                    if n > 0 { Text("\(n) stream\(n == 1 ? "" : "s"), best first") }
+                }
+            }
+            .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+            .frame(minHeight: 22)
+        }
+        .padding(.top, 8).padding(.bottom, 6)
+    }
+
+    private var studioFilters: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if sources.count > 1 {
+                    Menu {
+                        Picker("Source", selection: Binding(get: { source }, set: { new in withAnimation(.studioBase) { source = new } })) {
+                            Text("All sources").tag(String?.none)
+                            ForEach(sources, id: \.self) { Text($0).tag(Optional($0)) }
+                        }
+                    } label: { StudioMenuLabel(title: source ?? "All sources", isActive: source != nil) }
+                    .accessibilityLabel("Source")
+                    .accessibilityValue(source ?? "All sources")
+                }
+                if model.ranked.byTier.count > 1 {
+                    Chip(title: "All", isSelected: tier == nil) { withAnimation(.studioBase) { tier = nil } }
+                    ForEach(model.ranked.byTier, id: \.tier) { group in
+                        Chip(title: "\(group.tier.label)  \(group.streams.count)", isSelected: tier == group.tier) {
+                            withAnimation(.studioBase) { tier = group.tier }
+                        }
+                    }
+                }
+            }
+        }
+        .scrollClipDisabled()
+    }
+
+    private var studioSkeleton: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Skeleton(radius: 4).frame(width: 44, height: 16)
+            VStack(alignment: .leading, spacing: 9) {
+                Skeleton(radius: 4).frame(width: 170, height: 13)
+                Skeleton(radius: 4).frame(width: 120, height: 11)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 16)
     }
 
     /// Saves a direct stream for offline viewing (long-press → Download).
@@ -211,13 +353,13 @@ struct StreamPickerView: View {
             if showRejected {
                 ForEach(model.ranked.rejected) { r in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(r.reason).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.danger)
+                        Text(r.reason).font(.system(size: 12, weight: Studio.on ? .medium : .semibold)).foregroundStyle(Color.danger)
                         Text(r.parsed.stream.fullText)
                             .font(.system(size: 12)).foregroundStyle(Color.inkSubtle).lineLimit(3)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .harborCard(radius: Radius.md)
+                    .modifier(RejectedCard())
                 }
             }
         }
@@ -259,6 +401,13 @@ struct StreamPickerView: View {
     }
 }
 
+/// The card of one hidden result.
+private struct RejectedCard: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if Studio.on { content.studioGroup(radius: 10) } else { content.harborCard(radius: Radius.md) }
+    }
+}
+
 struct StreamRow: View {
     let stream: ScoredStream
     var isBest: Bool
@@ -278,57 +427,114 @@ struct StreamRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(spacing: 2) {
-                    Text(stream.parsed.resolution.label)
-                        .font(.system(size: 15, weight: .heavy)).foregroundStyle(tierTint)
-                    if let hdr = stream.parsed.hdr {
-                        Text(hdr.label).font(.system(size: 9.5, weight: .bold)).foregroundStyle(Color.inkMuted)
-                    }
-                }
-                .frame(width: 58, height: 52)
-                .background(Color.elevated, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 5) {
-                    if isBest {
-                        Label("Best match", systemImage: "sparkles")
-                            .font(.system(size: 11.5, weight: .bold)).foregroundStyle(Color.accent)
-                    }
-                    FlowBadges(badges: stream.badges)
-                    Text(stream.detailLine)
-                        .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.inkMuted).lineLimit(2)
-                    if let name = (stream.stream.behaviorHints?.filename ?? stream.stream.title ?? stream.stream.description)?
-                        .split(separator: "\n").first.map(String.init), !name.isEmpty {
-                        Text(name).font(.system(size: 11.5)).foregroundStyle(Color.inkSubtle).lineLimit(2)
-                    }
-                    if !playable {
-                        Label("Needs a streaming server", systemImage: "externaldrive.badge.exclamationmark")
-                            .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.inkSubtle)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Group {
-                    if isResolving {
-                        ProgressView().tint(.ink)
-                    } else {
-                        Image(systemName: stream.isCached ? "bolt.fill" : (playable ? "play.fill" : "lock.fill"))
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(stream.isCached ? Color.accent : Color.inkMuted)
-                    }
-                }
-                .frame(width: 28, height: 52)
-            }
-            .padding(12)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
-                .strokeBorder(isBest ? Color.accent.opacity(0.6) : Color.edgeSoft, lineWidth: isBest ? 1.5 : 1))
-            .opacity(playable ? 1 : 0.6)
+            if Studio.on { studio } else { classic }
         }
         .buttonStyle(.pressScale)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(isBest ? "Best match. " : "")\(stream.headline). \(stream.detailLine)\(stream.isCached ? ". Instant" : "")")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var classic: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 2) {
+                Text(stream.parsed.resolution.label)
+                    .font(.system(size: 15, weight: .heavy)).foregroundStyle(tierTint)
+                if let hdr = stream.parsed.hdr {
+                    Text(hdr.label).font(.system(size: 9.5, weight: .bold)).foregroundStyle(Color.inkMuted)
+                }
+            }
+            .frame(width: 58, height: 52)
+            .background(Color.elevated, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 5) {
+                if isBest {
+                    Label("Best match", systemImage: "sparkles")
+                        .font(.system(size: 11.5, weight: .bold)).foregroundStyle(Color.accent)
+                }
+                FlowBadges(badges: stream.badges)
+                Text(stream.detailLine)
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.inkMuted).lineLimit(2)
+                if let name = (stream.stream.behaviorHints?.filename ?? stream.stream.title ?? stream.stream.description)?
+                    .split(separator: "\n").first.map(String.init), !name.isEmpty {
+                    Text(name).font(.system(size: 11.5)).foregroundStyle(Color.inkSubtle).lineLimit(2)
+                }
+                if !playable {
+                    Label("Needs a streaming server", systemImage: "externaldrive.badge.exclamationmark")
+                        .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.inkSubtle)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Group {
+                if isResolving {
+                    ProgressView().tint(.ink)
+                } else {
+                    Image(systemName: stream.isCached ? "bolt.fill" : (playable ? "play.fill" : "lock.fill"))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(stream.isCached ? Color.accent : Color.inkMuted)
+                }
+            }
+            .frame(width: 28, height: 52)
+        }
+        .padding(12)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
+            .strokeBorder(isBest ? Color.accent.opacity(0.6) : Color.edgeSoft, lineWidth: isBest ? 1.5 : 1))
+        .opacity(playable ? 1 : 0.6)
+    }
+
+    // MARK: Studio
+
+    /// Quality as plain text on the left, what the file is in the middle, how it plays on the right.
+    private var studio: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(stream.parsed.resolution.label).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(Color.ink)
+                if let hdr = stream.parsed.hdr { Text(hdr.label).font(.studio(Studio.microSize)).foregroundStyle(Color.inkSubtle) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .frame(width: 50, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 4) {
+                let kind = studioKind, detail = studioDetail
+                if !kind.isEmpty { Text(kind).font(.studio(Studio.labelSize, .medium)).foregroundStyle(Color.ink).lineLimit(1) }
+                if !detail.isEmpty { Text(detail).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(2) }
+                if let name = (stream.stream.behaviorHints?.filename ?? stream.stream.title ?? stream.stream.description)?
+                    .split(separator: "\n").first.map(String.init), !name.isEmpty {
+                    Text(name).font(.studio(12)).foregroundStyle(Color.inkSubtle).lineLimit(2)
+                }
+                if !playable { Text("Needs a streaming server").font(.studio(12, .medium)).foregroundStyle(Color.inkMuted) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Group {
+                if isResolving {
+                    ProgressView().controlSize(.small).tint(.ink)
+                } else {
+                    Image(systemName: stream.isCached ? "bolt.fill" : (playable ? "play" : "lock")).font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(stream.isCached ? Color.ink : Color.inkSubtle)
+                }
+            }
+            .frame(width: 24, height: 20)
+        }
+        .padding(.vertical, 13)
+        .opacity(playable ? 1 : 0.55)
+        .contentShape(Rectangle())
+    }
+
+    /// Everything the badges say after the resolution and HDR, as "HEVC, Atmos, 7.1, REMUX".
+    private var studioKind: String {
+        stream.badges.dropFirst(stream.parsed.hdr == nil ? 1 : 2).joined(separator: ", ")
+    }
+
+    /// The detail line without the addon, which is the title over the rows.
+    private var studioDetail: String {
+        let addon = stream.stream.addonName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var parts = stream.detailLine.components(separatedBy: " · ")
+        if !addon.isEmpty, parts.first == addon { parts.removeFirst() }
+        return parts.joined(separator: ", ")
     }
 }
 

@@ -28,9 +28,9 @@ struct ParentalSettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Locks")
+                    SettingsHeader("Locks")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
 
                 Section {
                     SettingToggle(title: "Lock adult content",
@@ -43,9 +43,9 @@ struct ParentalSettingsView: View {
                                   detail: "Removes the Manga tab, and anime rows and categories, from browsing.",
                                   isOn: $store.hideAnimeEnabled)
                 } header: {
-                    Text("Content")
+                    SettingsHeader("Content")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
 
                 Section {
                     Button { showSetup = true } label: { SettingLabel(title: "Change PIN") }
@@ -60,26 +60,28 @@ struct ParentalSettingsView: View {
                         Text("Remove PIN").foregroundStyle(Color.danger)
                     }
                 } header: {
-                    Text("PIN")
+                    SettingsHeader("PIN")
                 } footer: {
                     Text("The PIN is kept on this device only, as a scrambled check value in the Keychain. If you forget it, deleting and reinstalling Harbor is the only way to reset it.")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             } else {
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
-                        Image(systemName: "lock.shield")
-                            .font(.system(size: 30)).foregroundStyle(Color.accent).accessibilityHidden(true)
-                        Text("Set a PIN to lock Harbor").font(.headline).foregroundStyle(Color.ink)
+                        if !Studio.on {
+                            Image(systemName: "lock.shield")
+                                .font(.system(size: 30)).foregroundStyle(Color.accent).accessibilityHidden(true)
+                        }
+                        Text("Set a PIN to lock Harbor").font(Studio.on ? .studio(Studio.sectionSize, .semibold) : .headline).foregroundStyle(Color.ink)
                         Text("With a PIN you can lock the whole app, keep Settings closed, keep adult content hidden, and remove Live TV, anime or manga from browsing.")
-                            .font(.subheadline).foregroundStyle(Color.inkMuted)
+                            .font(Studio.on ? .studio(Studio.labelSize) : .subheadline).foregroundStyle(Color.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Set a PIN") { showSetup = true }
                             .buttonStyle(AccentButtonStyle())
                     }
                     .padding(.vertical, 8)
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
         }
         .formStyle(.grouped)
@@ -133,7 +135,7 @@ struct PinSetupSheet: View {
         NavigationStack {
             VStack(spacing: 18) {
                 Text(confirming ? "Type it once more" : (isChange ? "Choose a new PIN" : "Choose a PIN"))
-                    .font(.display(24)).foregroundStyle(Color.ink)
+                    .font(Studio.on ? .studio(24, .semibold) : .display(24)).foregroundStyle(Color.ink)
                 Text(error ?? (confirming ? "Enter the same PIN to confirm." : "4 to 8 digits. Pick something a child won't guess."))
                     .font(.subheadline).foregroundStyle(error == nil ? Color.inkMuted : Color.danger)
                     .multilineTextAlignment(.center)

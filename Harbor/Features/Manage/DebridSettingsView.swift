@@ -12,28 +12,35 @@ struct SettingsDebridSection: View {
                 DebridSettingsView()
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: store.hasLinked ? "bolt.circle.fill" : "bolt.circle")
-                        .font(.system(size: 30))
-                        .foregroundStyle(store.hasLinked ? Color.accent : Color.inkSubtle)
-                        .frame(width: 40)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Debrid services").foregroundStyle(Color.ink)
-                        Text(summary).font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(1)
-                    }
+                    SettingsIcon(symbol: "bolt.fill", tint: store.hasLinked ? Color.accent : Color.ink)
+                    SettingsRowText(title: "Debrid services", detail: summary)
                 }
                 .padding(.vertical, 2)
             }
         } header: {
-            Text("Debrid")
+            SettingsHeader("Debrid")
         } footer: {
             Text("Link Real-Debrid, TorBox, AllDebrid, Premiumize or Debrid-Link so torrent streams play instantly from their cache.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private var summary: String {
         store.hasLinked ? store.linked.map(\.name).joined(separator: ", ") : "None linked"
+    }
+}
+
+/// The same row in Studio, where the Settings page groups it with the other services.
+struct SettingsDebridLink: View {
+    private var store: DebridStore { DebridStore.shared }
+
+    var body: some View {
+        NavigationLink { DebridSettingsView() } label: {
+            SettingsLinkLabel(title: "Debrid services",
+                              detail: store.hasLinked ? store.linked.map(\.name).joined(separator: ", ")
+                                  : "Real-Debrid, TorBox, AllDebrid, Premiumize or Debrid-Link, so torrent streams play instantly",
+                              symbol: "bolt", value: store.hasLinked ? "\(store.linked.count)" : "None")
+        }
     }
 }
 
@@ -76,9 +83,9 @@ private struct DebridServiceSection: View {
                 unlinkedRows
             }
         } header: {
-            Text(service.name)
+            SettingsPlainHeader(service.name)
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     // MARK: Linked
@@ -86,12 +93,13 @@ private struct DebridServiceSection: View {
     @ViewBuilder private var linkedRows: some View {
         let account = store.accounts[service]
         HStack(spacing: 12) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.title2)
-                .foregroundStyle(account?.premium == false ? Color.inkSubtle : Color.success)
+            Image(systemName: Studio.on ? "checkmark" : "checkmark.seal.fill")
+                .font(Studio.on ? .system(size: 16, weight: .medium) : .title2)
+                .foregroundStyle(account?.premium == false ? Color.inkSubtle : Studio.on ? Color.ink : Color.success)
+                .frame(width: Studio.on ? 26 : nil)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(account?.displayName ?? "Linked").foregroundStyle(Color.ink).lineLimit(1)
+                Text(account?.displayName ?? "Linked").font(Studio.on ? .studio(16, .medium) : nil).foregroundStyle(Color.ink).lineLimit(1)
                 Text(planLine(account)).font(.footnote).foregroundStyle(Color.inkMuted)
             }
             Spacer(minLength: 0)

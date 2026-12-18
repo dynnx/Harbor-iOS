@@ -22,7 +22,7 @@ struct TogetherSettingsSection: View {
 
         Section {
             TextField("wss://your-relay.workers.dev", text: $relayDraft, axis: .vertical)
-                .font(.system(size: 15, design: .monospaced))
+                .font(.system(size: 15, design: Studio.on ? .default : .monospaced))
                 .lineLimit(1...3)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -44,7 +44,7 @@ struct TogetherSettingsSection: View {
             if let health {
                 Label(health.message, systemImage: health.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .font(.footnote)
-                    .foregroundStyle(health.ok ? Color.success : Color.danger)
+                    .foregroundStyle(health.ok ? (Studio.on ? Color.inkMuted : Color.success) : Color.danger)
             }
 
             if !TogetherRelayURL.isPublic(store.relayURL) || !store.hasRelay {
@@ -75,19 +75,19 @@ struct TogetherSettingsSection: View {
                 }
             }
         } header: {
-            Text("Relay")
+            SettingsHeader("Relay")
         } footer: {
             Text("Rooms run on a small relay in your own Cloudflare account. Deploy it once from Harbor on your computer (Settings, Relay), then paste its address or an invite link here.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
         .onAppear { relayDraft = store.relayURL }
 
         Section {
             TogetherProfileEditor()
         } header: {
-            Text("How you appear")
+            SettingsHeader("How you appear")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
 
         Section {
             SettingToggle(title: "Show chat over the video",
@@ -97,9 +97,9 @@ struct TogetherSettingsSection: View {
             } label: {
                 LabeledContent {
                     Text(store.room ?? "")
-                        .font(.system(.body, design: .monospaced))
+                        .font(.system(.body, design: Studio.on ? .default : .monospaced))
                 } label: {
-                    Label(store.isInRoom ? "Open room" : "Start or join a room", systemImage: "person.2.fill")
+                    Label(store.isInRoom ? "Open room" : "Start or join a room", systemImage: Studio.on ? "person.2" : "person.2.fill")
                 }
             }
             if store.isInRoom {
@@ -110,9 +110,9 @@ struct TogetherSettingsSection: View {
                 }
             }
         } header: {
-            Text("Room")
+            SettingsHeader("Room")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private func save() {

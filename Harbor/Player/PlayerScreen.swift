@@ -38,7 +38,7 @@ struct PlayerScreen: View {
             }
 
             if vm.phase == .loading {
-                PlayerLoadingView(vm: vm)
+                PlayerLoadingView(vm: vm, close: close)
                     .transition(.opacity)
             }
 

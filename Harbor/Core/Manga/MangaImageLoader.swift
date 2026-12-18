@@ -21,6 +21,8 @@ final class MangaImageLoader: @unchecked Sendable {
     private var headersByURL: [String: [String: String]] = [:]
     private var headersByHost: [String: [String: String]] =
         UserDefaults.standard.dictionary(forKey: "manga.imageHeaders") as? [String: [String: String]] ?? [:]
+    /// What has to be done to some pages once they are here, by address.
+    private var finishByURL: [String: @Sendable (Data) async throws -> Data] = [:]
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 600 << 20, diskPath: "harbor-manga")
@@ -48,6 +50,17 @@ final class MangaImageLoader: @unchecked Sendable {
         }
     }
 
+    func setFinish(for url: String, _ finish: @escaping @Sendable (Data) async throws -> Data) {
+        lock.withLock {
+            if finishByURL.count > 4000 { finishByURL = [:] }
+            finishByURL[url] = finish
+        }
+    }
+    private func finished(_ data: Data, _ url: URL) async -> Data? {
+        guard let finish = lock.withLock({ finishByURL[url.absoluteString] }) else { return data }
+        return try? await finish(data)
+    }
+
     /// Call with the lock held.
     private func requestUnlocked(_ url: URL) -> URLRequest {
         var req = URLRequest(url: url)
@@ -72,11 +85,20 @@ final class MangaImageLoader: @unchecked Sendable {
             if let t = inflight[k] { return t }
             let req = requestUnlocked(url)
             let t = Task<UIImage?, Never>.detached(priority: .userInitiated) { [session, cache] in
+                // A picture from the person's own Komga, Kavita or OPDS server: the server's client signs in for it.
+                if url.scheme == OwnServerImage.scheme {
+                    guard let data = await OwnServerFileHub.shared.data(url), let whole = Self.decode(data, widthPx: widthPx) else { return nil }
+                    let img = crop ? Self.cropped(whole) : whole
+                    cache.setObject(img, forKey: k as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
+                    return img
+                }
                 let began = Date()
                 let answer = try? await session.data(for: req)
                 let http = answer?.1 as? HTTPURLResponse
                 let ok = answer != nil && (http.map { (200..<300).contains($0.statusCode) } ?? true)
-                let whole = ok ? answer.flatMap { Self.decode($0.0, widthPx: widthPx) } : nil
+                var data: Data?
+                if ok, let answer { data = await self.finished(answer.0, url) }
+                let whole = data.flatMap { Self.decode($0, widthPx: widthPx) }
                 let img = crop ? whole.map(Self.cropped) : whole
                 MangaDexClient.reportImage(url, ok: img != nil, bytes: answer?.0.count ?? 0, ms: Int(Date().timeIntervalSince(began) * 1000),
                                            cached: http?.value(forHTTPHeaderField: "X-Cache")?.hasPrefix("HIT") ?? false)
@@ -117,9 +139,12 @@ final class MangaImageLoader: @unchecked Sendable {
 
     /// The raw file of a page, for offline copies. Shares the session's disk cache with the reader.
     func file(_ url: URL) async -> Data? {
+        if url.scheme == OwnServerImage.scheme {
+            return await OwnServerFileHub.shared.data(url).flatMap { d in CGImageSourceCreateWithData(d as CFData, nil).map({ CGImageSourceGetCount($0) > 0 }) == true ? d : nil }
+        }
         let req = lock.withLock { requestUnlocked(url) }
-        guard let (data, resp) = try? await session.data(for: req),
-              (resp as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+        guard let (raw, resp) = try? await session.data(for: req),
+              (resp as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true, let data = await finished(raw, url),
               CGImageSourceCreateWithData(data as CFData, nil).map({ CGImageSourceGetCount($0) > 0 }) == true else { return nil }
         return data
     }
@@ -189,7 +214,7 @@ struct MangaCover: View {
 
     var body: some View {
         // An overlay never changes the size of what is under it, so covers of any shape keep the card's own.
-        LinearGradient(colors: [.elevated, .surface], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: Studio.on ? [.surface, .surface] : [.elevated, .surface], startPoint: .top, endPoint: .bottom)
         .overlay {
             if let image {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).transition(.opacity)
@@ -203,7 +228,7 @@ struct MangaCover: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Studio.on ? Color.clear : Color.hairline, lineWidth: 1))
         .task(id: url) {
             guard let u = url.flatMap(URL.init(string:)) else { image = nil; return }
             let px = Int(220 * min(scale, 3))

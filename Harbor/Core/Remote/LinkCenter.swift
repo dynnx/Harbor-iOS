@@ -156,12 +156,12 @@ final class LinkCenter {
     /// Something in one of the stores may have changed. It is noted at once, so the moment is right even when no screen is
     /// on, and sent a little later, together with whatever follows.
     fileprivate func changed() {
-        guard looking == nil, !screens.isEmpty else { return }
+        guard looking == nil, isWanted else { return }
         looking = Task {
             // A title on screen moves all the time.
             try? await Task.sleep(for: .seconds(PlayerPresenter.shared.current == nil ? 1 : 20))
             looking = nil
-            guard !Task.isCancelled, !screens.isEmpty else { return }
+            guard !Task.isCancelled, isWanted else { return }
             let before = (open().choices.items, open().sealed.items)
             look()
             if open().choices.items != before.0 || open().sealed.items != before.1 { plan(after: 3) }
@@ -169,13 +169,43 @@ final class LinkCenter {
     }
 
     private func look() {
-        let books = open()
+        let books = open(), before = books.choices.items
         LinkSync.look(books.choices, choices, now: LinkSync.now)
-        if sharesKeys { LinkSync.look(books.sealed, sealed, now: LinkSync.now) }
+        if books.choices.items != before { CloudSync.shared.changed() }
+        if watchesKeys {
+            let held = books.sealed.items
+            LinkSync.look(books.sealed, sealed, now: LinkSync.now)
+            if books.sealed.items != held, CloudSync.shared.isSealReady { CloudSync.shared.changed() }
+        }
         save()
         watch()
     }
+    /// There is a screen, or an account on GitHub, to keep them the same with.
+    private var isWanted: Bool { ProfileStore.shared.kid == nil && (CloudSync.shared.isSignedIn || !screens.isEmpty) }
+
+    // MARK: The Harbor account
+
+    /// The open profile's choices as they are right now, for GitHub. Never the sealed ones.
+    func openForCloud() -> (book: LinkBook, table: LinkTable, allowed: (String) -> Bool) {
+        look()
+        let locked = ParentalStore.shared.locksAdult
+        return (open().choices, choices, { !locked || LinkSync.starts($0, Self.lockedOnly) })
+    }
+    /// Keys, sign-ins, PINs and addons, for the sealed file on GitHub.
+    func openSealedForCloud() -> (book: LinkBook, table: LinkTable) {
+        let books = open()
+        LinkSync.look(books.sealed, sealed, now: LinkSync.now)
+        return (books.sealed, sealed)
+    }
+    func closeForCloud(news: Bool) {
+        save()
+        watch()
+        if news { plan(after: 1) }
+    }
+
     private var sharesKeys: Bool { isGrownUp && screens.contains { $0.share == true && $0.key != nil } }
+    /// Keys go to a paired screen, or sealed to GitHub.
+    private var watchesKeys: Bool { sharesKeys || (ProfileStore.shared.kid == nil && CloudSync.shared.isSealReady) }
 
     /// `@Observable` stores say once that something that was read has changed, so this asks again after every look.
     private func watch() {
@@ -183,7 +213,7 @@ final class LinkCenter {
         watched = true
         withObservationTracking {
             for line in choices.lines { _ = line.read() }
-            if sharesKeys { for line in sealed.lines { _ = line.read() } }
+            if watchesKeys { for line in sealed.lines { _ = line.read() } }
         } onChange: {
             Task { @MainActor in
                 LinkCenter.shared.watched = false
@@ -223,6 +253,7 @@ final class LinkCenter {
         asking = nil
         isSyncing = false
         plan(after: 3)
+        CloudSync.shared.profileChanged()
     }
 
     private func saveStandings() {
@@ -246,6 +277,7 @@ final class LinkCenter {
                 look()
                 let before = open().choices.items
                 for screen in screens where screen.keepsInSync && !Task.isCancelled { await exchange(screen) }
+                if open().choices.items != before { CloudSync.shared.changed() }
                 // News from a later screen for the ones before it.
                 if !Task.isCancelled, screens.count > 1, pass == 1, open().choices.items != before { again = true }
             } while again && pass < 4 && !Task.isCancelled

@@ -26,7 +26,7 @@ struct SportsFieldLineupBlock: View {
                     ForEach(Array(order.enumerated()), id: \.offset) { i, p in
                         NavigationLink(value: SportsRoute.player(id: p.id, name: p.name, leagueKey: game.leagueDef?.key ?? "")) {
                             HStack(spacing: 12) {
-                                Text("\(i + 1)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(Color.inkSubtle).frame(width: 18)
+                                Text("\(i + 1)").font(.system(size: 13, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.inkSubtle).frame(width: 18)
                                 SportsLogo(url: URL(string: p.image), name: p.name, size: 28, portrait: true)
                                 Text(p.name).font(.system(size: 14.5, weight: .medium)).foregroundStyle(Color.ink).lineLimit(1)
                                 Spacer()
@@ -46,7 +46,7 @@ private struct SportsSidePicker: View {
     let game: SportsGame
     @Binding var side: SportsTeamSide
     var body: some View {
-        Picker("Team", selection: $side) { Text(game.home.shortName).tag(SportsTeamSide.home); Text(game.away.shortName).tag(SportsTeamSide.away) }.pickerStyle(.segmented)
+        HarborSegments("Team", selection: $side, options: [(.home, game.home.shortName), (.away, game.away.shortName)])
     }
 }
 
@@ -63,7 +63,7 @@ struct SportsDepthBlock: View {
     var body: some View {
         SportsBlock(title: defense ? "Defence" : "Offence", note: "From the team's current depth chart. The line-up on the day can differ.") {
             SportsSidePicker(game: game, side: $side)
-            Picker("Unit", selection: $defense) { Text("Offence").tag(false); Text("Defence").tag(true) }.pickerStyle(.segmented)
+            HarborSegments("Unit", selection: $defense, options: [(false, "Offence"), (true, "Defence")])
             let chart = charts[side], spots = defense ? chart?.defense : chart?.offense
             if let spots, !spots.isEmpty {
                 SportsSpotDrawing(group: "football", spots: spots, tint: SportsTint(game)[side], leagueKey: game.leagueDef?.key ?? "")
@@ -108,7 +108,7 @@ struct SportsSpotDrawing: View {
     private func marker(_ spot: SportsLineupSpot, width: CGFloat) -> some View {
         let name = spot.player.map { $0.name.split(separator: " ").last.map(String.init) ?? $0.name } ?? ""
         let cell = VStack(spacing: 2) {
-            Text(spot.label).font(.system(size: 10, weight: .bold)).foregroundStyle(tint.ink).lineLimit(1).minimumScaleFactor(0.7)
+            Text(spot.label).font(.system(size: 10, weight: .sportsBold)).foregroundStyle(tint.ink).lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: 27, height: 27).background(tint.color, in: Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(0.55)))
             Text(name).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75).shadow(color: .black.opacity(0.8), radius: 2)

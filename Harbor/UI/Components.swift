@@ -15,7 +15,9 @@ struct PosterCard: View {
         VStack(alignment: .leading, spacing: 7) {
             PosterImage(meta: meta)
                 .frame(width: imageWidth, height: imageWidth / aspect)
-            if showTitle {
+            if showTitle, Studio.on {
+                StudioCardText(title: meta.name, detail: meta.studioLine).frame(width: imageWidth)
+            } else if showTitle {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(meta.name)
                         .font(.system(size: 13, weight: .medium))
@@ -37,9 +39,11 @@ struct PosterCard: View {
 /// The artwork itself, flexible size (fills the frame it is given).
 struct PosterImage: View {
     let meta: MetaItem
-    var radius: CGFloat = Radius.lg
+    var radius: CGFloat = Radius.art
     /// Hide the watchlist bookmark where every poster would carry it (the Watchlist itself).
     var showBookmark: Bool = true
+    /// Studio's Home leaves the score off unless someone asks for scores.
+    var showRating: Bool = true
 
     var body: some View {
         let settings = AppSettings.shared
@@ -48,7 +52,7 @@ struct PosterImage: View {
         let ratingPoster = RPDB.posterURL(for: meta)
         RemoteImage(url: ratingPoster ?? meta.posterURL, maxPoints: 260, fallback: ratingPoster == nil ? nil : meta.posterURL) {
             ZStack {
-                LinearGradient(colors: [.elevated, .surface], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: Studio.on ? [.elevated, .elevated] : [.elevated, .surface], startPoint: .top, endPoint: .bottom)
                 Text(meta.name)
                     .font(.display(14, weight: .medium))
                     .foregroundStyle(Color.inkMuted)
@@ -57,10 +61,10 @@ struct PosterImage: View {
                     .padding(10)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .filling()
         .clipped()
         .overlay(alignment: .topTrailing) {
-            if settings.showRatingsOnPosters, ratingPoster == nil, let r = meta.ratingValue {
+            if showRating, settings.showRatingsOnPosters, ratingPoster == nil, let r = meta.ratingValue {
                 RatingChip(rating: r).padding(6)
             }
         }
@@ -68,9 +72,9 @@ struct PosterImage: View {
             if showBookmark, entry?.inWatchlist == true {
                 Image(systemName: "bookmark.fill")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.onAccent)
-                    .padding(5)
-                    .background(Color.accent, in: Circle())
+                    .foregroundStyle(Studio.on ? .white : Color.onAccent)
+                    .padding(Studio.on ? 6 : 5)
+                    .background(Studio.on ? Studio.onArt : Color.accent, in: Circle())
                     .padding(6)
             }
         }
@@ -80,7 +84,7 @@ struct PosterImage: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Studio.on ? .clear : Color.hairline, lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
@@ -115,6 +119,12 @@ struct ProgressBar: View {
     }
 }
 
+extension MetaItem {
+    /// "2026, Show": the grey line under a Studio poster.
+    var studioKind: String { MediaTypes.singular(type) }
+    var studioLine: String { [year, MediaTypes.singular(type)].compactMap { $0 }.joined(separator: ", ") }
+}
+
 // MARK: - Rails
 
 struct SectionHeader<Destination: Hashable>: View {
@@ -123,6 +133,16 @@ struct SectionHeader<Destination: Hashable>: View {
     var destination: Destination?
 
     var body: some View {
+        if Studio.on {
+            StudioSectionTitle(title: title, caption: subtitle) {
+                if let destination {
+                    NavigationLink(value: destination) { StudioSeeAll() }.buttonStyle(StudioDimStyle()).accessibilityLabel("See all \(title)")
+                }
+            }
+        } else { classic }
+    }
+
+    private var classic: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -167,12 +187,12 @@ struct PosterRail<Destination: Hashable>: View {
     var cardWidth: CGFloat = 118
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
             SectionHeader(title: title, destination: destination)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Spacing.rail) {
                     ForEach(metas) { meta in
-                        NavigationLink(value: meta) { PosterCard(meta: meta, width: cardWidth) }
+                        NavigationLink(value: meta) { PosterCard(meta: meta, width: cardWidth, showTitle: Studio.on) }
                             .buttonStyle(.pressScale)
                             .metaContextMenu(meta)
                     }
@@ -198,7 +218,7 @@ struct RankRail: View {
     let metas: [MetaItem]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
             SectionHeader(title: title)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .bottom, spacing: 4) {
@@ -208,7 +228,7 @@ struct RankRail: View {
                                 Text("\(index + 1)")
                                     .font(.rank(92))
                                     .foregroundStyle(
-                                        LinearGradient(colors: [Color.ink.opacity(0.9), Color.ink.opacity(0.25)],
+                                        LinearGradient(colors: Studio.on ? [Color.ink.opacity(0.26), Color.ink.opacity(0.26)] : [Color.ink.opacity(0.9), Color.ink.opacity(0.25)],
                                                        startPoint: .top, endPoint: .bottom))
                                     .frame(minWidth: index == 9 ? 84 : 54, alignment: .trailing)
                                     .offset(y: 14)
@@ -277,13 +297,13 @@ struct Chip: View {
         } label: {
             HStack(spacing: 6) {
                 if let systemImage { Image(systemName: systemImage).font(.system(size: 13, weight: .semibold)) }
-                Text(title).font(.system(size: 14.5, weight: .semibold))
+                Text(title).font(.system(size: Studio.on ? 14 : 14.5, weight: Studio.on ? .medium : .semibold))
             }
             .foregroundStyle(isSelected ? Color.canvasBase : Color.ink)
-            .padding(.horizontal, 15)
-            .frame(height: 36)
+            .padding(.horizontal, Studio.on ? 14 : 15)
+            .frame(height: Studio.on ? 34 : 36)
             .background(isSelected ? AnyShapeStyle(Color.ink) : AnyShapeStyle(Color.elevated), in: Capsule())
-            .overlay(Capsule().strokeBorder(isSelected ? Color.clear : Color.edgeSoft, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(isSelected || Studio.on ? Color.clear : Color.edgeSoft, lineWidth: 1))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -299,8 +319,8 @@ struct Badge: View {
     var filled: Bool = false
     var body: some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .bold))
-            .tracking(0.3)
+            .font(.system(size: Studio.on ? 11 : 10.5, weight: Studio.on ? .medium : .bold))
+            .tracking(Studio.on ? 0 : 0.3)
             .foregroundStyle(filled ? Color.onAccent : tint)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(filled ? AnyShapeStyle(tint) : AnyShapeStyle(tint.opacity(0.14)),
@@ -317,6 +337,12 @@ struct EmptyStateView: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
+        if Studio.on {
+            StudioEmpty(symbol: symbol, title: title, message: message, actionTitle: actionTitle, action: action)
+        } else { classic }
+    }
+
+    private var classic: some View {
         VStack(spacing: 14) {
             Image(systemName: symbol)
                 .font(.system(size: 34, weight: .regular))
@@ -347,7 +373,7 @@ struct EmptyStateView: View {
 
 /// Shimmering placeholder block.
 struct Skeleton: View {
-    var radius: CGFloat = Radius.lg
+    var radius: CGFloat = Radius.art
     @State private var phase: CGFloat = -1
     @ReducedMotion private var reduceMotion
 
@@ -374,11 +400,19 @@ struct Skeleton: View {
 
 struct RailSkeleton: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
             Skeleton(radius: 6).frame(width: 150, height: 20).padding(.horizontal, Spacing.page)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Spacing.rail) {
-                    ForEach(0..<5, id: \.self) { _ in Skeleton().frame(width: 118, height: 177) }
+                    ForEach(0..<5, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Skeleton().frame(width: 118, height: 177)
+                            if Studio.on {
+                                Skeleton(radius: 4).frame(width: 84, height: 11)
+                                Skeleton(radius: 4).frame(width: 52, height: 10)
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, Spacing.page)
             }
@@ -412,7 +446,7 @@ struct MetaGrid: View {
     var body: some View {
         Group {
             if items.isEmpty && isLoading {
-                LazyVGrid(columns: columns, spacing: 16) {
+                LazyVGrid(columns: columns, spacing: Studio.on ? 22 : 16) {
                     ForEach(0..<12, id: \.self) { _ in Skeleton().aspectRatio(2.0 / 3.0, contentMode: .fit) }
                 }
                 .padding(.horizontal, Spacing.page)
@@ -424,15 +458,19 @@ struct MetaGrid: View {
                 EmptyStateView(symbol: "square.stack", title: "Nothing here", message: "This catalog didn't return any titles for the current filters.")
                     .frame(minHeight: 360)
             } else {
-                LazyVGrid(columns: columns, spacing: 16) {
+                LazyVGrid(columns: columns, spacing: Studio.on ? 22 : 16) {
                     ForEach(items) { meta in
                         NavigationLink(value: meta) {
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: Studio.on ? 8 : 6) {
                                 PosterImage(meta: meta).aspectRatio(2.0 / 3.0, contentMode: .fit)
-                                Text(meta.name)
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(Color.inkMuted)
-                                    .lineLimit(1)
+                                if Studio.on {
+                                    StudioCardText(title: meta.name, detail: meta.studioLine)
+                                } else {
+                                    Text(meta.name)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(Color.inkMuted)
+                                        .lineLimit(1)
+                                }
                             }
                         }
                         .buttonStyle(.pressScale)

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 enum HomeFilter: String, CaseIterable, Identifiable {
-    case all, movies, series, anime
+    case all, anime, movies, series
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -15,7 +15,8 @@ enum HomeFilter: String, CaseIterable, Identifiable {
 }
 
 struct HomeRow: Identifiable {
-    enum Style { case posters, rank }
+    /// The last three are Studio's: a big picture before the posters, wide pictures of episodes, and posters beside their day.
+    enum Style { case posters, rank, led, episodes, days }
     var id: String
     var title: String
     var style: Style = .posters
@@ -60,8 +61,8 @@ final class HomeModel {
 
     /// Changes whenever the inputs that shape the board change.
     func signature(for filter: HomeFilter) -> String {
-        let addons = AddonStore.shared.addons.map(\.id).joined(separator: ",")
-        return "\(filter.rawValue)|\(AppSettings.shared.tmdbKey.isEmpty ? "cm" : "tmdb")|\(addons)|\(HomeRailsStore.shared.signature)|\(TraktStore.shared.isConnected)|\(LetterboxdStore.shared.homeShelves.sorted().joined())|\(MetadataStore.shared.listLanguage ?? "")"
+        let addons = AddonStore.shared.active.map(\.id).joined(separator: ",")
+        return "\(filter.rawValue)|\(AppSettings.shared.tmdbKey.isEmpty ? "cm" : "tmdb")|\(addons)|\(HomeRailsStore.shared.signature)|\(TraktStore.shared.isConnected)|\(LetterboxdStore.shared.homeShelves.sorted().joined())|\(Studio.on ? "studio" : "")\(ParentalStore.shared.hidesAnime)|\(MetadataStore.shared.listLanguage ?? "")"
     }
 
     func load(filter: HomeFilter, force: Bool = false) async {
@@ -86,7 +87,7 @@ final class HomeModel {
             for await (i, metas) in group {
                 guard gen == generation, i < rows.count else { continue }
                 fill(i, spec: specs[i], metas)
-                if i == 0, hero.isEmpty {
+                if i == specs.firstIndex(where: { !$0.lazy }), hero.isEmpty {
                     hero = Self.dedupe(metas).filter { $0.heroBackgroundURL != nil }.prefix(8).map { $0 }
                 }
             }
@@ -95,7 +96,7 @@ final class HomeModel {
         if filter == .anime, hero.isEmpty { await loadAnimeHero(generation: gen) }
         guard gen == generation else { return }
         isLoading = false
-        failed = rows.allSatisfy { $0.isLoaded && $0.metas.isEmpty }
+        failed = nothingCame(filter)
         if hero.isEmpty {
             // First rail that can actually fill a hero (some addon catalogs carry no backdrops).
             let candidates = rows.map { $0.metas.filter { $0.heroBackgroundURL != nil } }
@@ -115,6 +116,12 @@ final class HomeModel {
         rows[i].isLoaded = true
     }
 
+    /// Home's rows that wait to be scrolled to don't count until they were asked for.
+    private func nothingCame(_ filter: HomeFilter?) -> Bool {
+        let waits = filter != nil && filter != .anime
+        return rows.indices.allSatisfy { i in (waits && specs[i].lazy && !rows[i].isLoaded) || (rows[i].isLoaded && rows[i].metas.isEmpty) }
+    }
+
     /// Loads a lazy row the first time its placeholder appears.
     func request(_ id: String) {
         guard let i = specs.firstIndex(where: { $0.id == id }), specs[i].lazy, requested.insert(id).inserted else { return }
@@ -123,7 +130,7 @@ final class HomeModel {
             let metas = await spec.load()
             guard gen == generation, i < rows.count else { return }
             fill(i, spec: spec, metas)
-            if !isLoading { failed = rows.allSatisfy { $0.isLoaded && $0.metas.isEmpty } }
+            if !isLoading { failed = nothingCame(nil) }
         }
     }
 
@@ -193,7 +200,9 @@ final class HomeModel {
             let sources = kinds.map { TMDBSource.provider(service, kind: $0, region: store.region) }
             let title = "Popular on \(service.name)"
             return RowSpec(id: "svc-\(service.id)-\(kinds.joined())", title: title,
-                           tmdbRoute: TMDBGridRoute(title: title, sources: sources), limit: 24) {
+                           tmdbRoute: TMDBGridRoute(title: title, sources: sources), limit: 24,
+                           // Studio shows one service at a time.
+                           lazy: Studio.on) {
                 await HomeTMDB.merged(sources)
             }
         }
@@ -255,7 +264,32 @@ final class HomeModel {
             }
     }
 
-    private func specs(for filter: HomeFilter) -> [RowSpec] {
+    /// Studio's Home in its own order and shapes. The classic look keeps the list as it is.
+    private func mixed(_ specs: [RowSpec]) -> [RowSpec] {
+        guard Studio.on else { return specs }
+        var specs = specs
+        for i in specs.indices where Self.led.contains(specs[i].id) { specs[i].style = .led }
+        return specs
+    }
+    private static let led: Set<String> = ["tmdb-popular-movies", "tmdb-popular-tv", "cm-popular-movies", "cm-popular-series", "m-popular", "s-popular"]
+
+    private func animeHomeRows() -> [RowSpec] {
+        guard !ParentalStore.shared.hidesAnime else { return [] }
+        let kinds: [(String, String, HomeRow.Style)] = [("anime-new", "New anime episodes", .episodes), ("anime-popular", "Popular anime", .posters),
+                                                        ("anime-upcoming", "Upcoming anime", .days)]
+        return kinds.map { id, title, style in RowSpec(id: id, title: title, style: style, lazy: true) { await HomeAnime.shared.metas(id) } }
+    }
+
+    /// Streaming, anime, the Top 10 and what is popular first; then the rest as it was.
+    private func studioHome(_ specs: [RowSpec]) -> [RowSpec] {
+        let first = ["tmdb-trending", "cm-top-movies", "tmdb-popular-movies", "tmdb-popular-tv", "cm-popular-movies", "cm-popular-series"]
+        return specs.filter { $0.id.hasPrefix("svc-") } + animeHomeRows() + first.compactMap { id in specs.first { $0.id == id } }
+            + specs.filter { !$0.id.hasPrefix("svc-") && !first.contains($0.id) }
+    }
+
+    private func specs(for filter: HomeFilter) -> [RowSpec] { mixed(rowSpecs(for: filter)) }
+
+    private func rowSpecs(for filter: HomeFilter) -> [RowSpec] {
         let hasTMDB = AppSettings.shared.hasTMDB
         switch filter {
         case .all:
@@ -297,7 +331,7 @@ final class HomeModel {
                         cinemeta("series", "cm-s-comedy", "Comedy Series", genre: "Comedy"),
                         cinemeta("movie", "cm-documentary", "Documentaries", genre: "Documentary")]
             }
-            return out
+            return Studio.on ? studioHome(out) : out
         case .movies:
             var out: [RowSpec] = []
             if hasTMDB {

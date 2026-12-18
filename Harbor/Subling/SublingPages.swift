@@ -134,7 +134,7 @@ struct SublingSettingsView: View {
             } footer: {
                 Text("Subling draws the subtitles itself: the line in the language you're learning with a translation under it, words coloured by how well you know them, and a tap on a word looks it up and can make a card. Pick a subtitle in the player's Audio & Subtitles panel as usual; subtitles from addons in your languages are read automatically. It doesn't run on live TV or in picture in picture. You can also switch it from the player's More panel while watching.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
 
             Section {
                 if settings.sublingEnabled {
@@ -148,9 +148,9 @@ struct SublingSettingsView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: page.symbol)
-                                    .font(.system(size: 18))
-                                    .foregroundStyle(Color.accent)
-                                    .frame(width: 32)
+                                    .font(.system(size: Studio.on ? 16 : 18))
+                                    .foregroundStyle(Studio.on ? Color.inkMuted : Color.accent)
+                                    .frame(width: Studio.on ? 24 : 32)
                                     .accessibilityHidden(true)
                                 SettingLabel(title: page.title, detail: page.detail)
                             }
@@ -162,11 +162,11 @@ struct SublingSettingsView: View {
                         .foregroundStyle(Color.inkMuted)
                 }
             } header: {
-                Text("Your words and settings")
+                SettingsHeader("Your words and settings")
             } footer: {
                 Text("The language you learn and your own language are under Subling settings, and so is Sync, which shares your words with Subling in your browser and on your other devices. Subling keeps its data apart from Harbor's.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
         .formStyle(.grouped)
         .harborList()

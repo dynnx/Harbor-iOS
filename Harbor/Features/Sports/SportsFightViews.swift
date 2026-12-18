@@ -5,7 +5,38 @@ struct SportsFightNightRow: View {
     let bouts: [SportsGame]
     var showsLeague = false
 
+    private var main: SportsGame { SportsFightCards.main(bouts) }
+    /// The fight whose status speaks for the night.
+    private var current: SportsGame {
+        bouts.first(where: \.isLive) ?? (bouts.allSatisfy { $0.state == .post } ? main : bouts.first { $0.state == .pre } ?? main)
+    }
+
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Text([showsLeague ? main.leagueDef?.name : nil, "\(bouts.count) fights"].compactMap { $0 }.joined(separator: ", "))
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).lineLimit(1)
+                Spacer(minLength: 4)
+                SportsStatusText(game: current)
+            }
+            Text(main.context?.name ?? main.title).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
+            HStack(spacing: 9) {
+                HStack(spacing: -8) { ForEach([main.home, main.away], id: \.id) { SportsLogo(url: $0.logoURL, name: $0.name, size: 26, portrait: true) } }
+                Text("\(main.home.name) vs \(main.away.name)").font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted).lineLimit(1)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         let main = SportsFightCards.main(bouts)
         let live = bouts.first(where: \.isLive)
         HStack(spacing: 12) {
@@ -34,7 +65,7 @@ struct SportsFightCardLink: View {
     var body: some View {
         NavigationLink(value: SportsRoute.fightCard(game)) {
             HStack {
-                Image(systemName: "list.bullet").foregroundStyle(Color.accent)
+                Image(systemName: "list.bullet").foregroundStyle(Studio.on ? Color.inkMuted : Color.accent)
                 Text("Full card").fontWeight(.semibold)
                 Text(game.context?.name ?? "").foregroundStyle(Color.inkMuted).lineLimit(1)
                 Spacer()
@@ -42,7 +73,7 @@ struct SportsFightCardLink: View {
             }
             .font(.system(size: 14)).foregroundStyle(Color.ink)
             .padding(.horizontal, 14).frame(minHeight: 48).contentShape(Rectangle())
-            .harborCard().padding(.horizontal, Spacing.page)
+            .sportsCard().padding(.horizontal, Spacing.page)
         }
         .buttonStyle(.pressScale)
         .accessibilityElement(children: .combine)
@@ -62,9 +93,9 @@ struct SportsFightCardView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 16) {
+            LazyVStack(spacing: Studio.on ? 26 : 16) {
                 VStack(spacing: 6) {
-                    Text(game.context?.name ?? game.title).font(.display(26)).foregroundStyle(Color.ink).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    Text(game.context?.name ?? game.title).font(Studio.on ? .studio(Studio.titleSize, .semibold) : .display(26)).foregroundStyle(Color.ink).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                     if let start = first.start { Text(start.formatted(date: .complete, time: .shortened)).font(.system(size: 14)).foregroundStyle(Color.inkMuted) }
                     Text([game.context?.venue ?? "", SportsFormat.broadcasts(game) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Color.inkSubtle).multilineTextAlignment(.center)
                     if first.state == .pre, first.start != nil { SportsReminderButton(game: first).padding(.top, 4) }
@@ -85,7 +116,7 @@ struct SportsFightCardView: View {
                 } else if loaded {
                     EmptyStateView(symbol: failed ? "wifi.exclamationmark" : "figure.boxing", title: failed ? "Couldn't load this card" : "No fights listed yet",
                                    message: failed ? "Check your connection and try again." : "The fights appear here once they are announced.", actionTitle: "Try again") { Task { await load() } }.frame(minHeight: 260)
-                } else { ForEach(0..<3, id: \.self) { _ in Skeleton().frame(height: 150).padding(.horizontal, Spacing.page) } }
+                } else { ForEach(0..<3, id: \.self) { _ in Skeleton(radius: Studio.on ? 12 : Radius.art).frame(height: 150).padding(.horizontal, Spacing.page) } }
             }
             .padding(.bottom, 40)
         }
@@ -135,8 +166,8 @@ private struct SportsBoutRow: View {
         HStack(spacing: 9) {
             if edge == .leading { face(side, won) }
             VStack(alignment: edge, spacing: 1) {
-                Text(side.name).font(.system(size: 14, weight: won ? .bold : .medium)).foregroundStyle(lost ? Color.inkMuted : Color.ink).lineLimit(2).multilineTextAlignment(edge == .leading ? .leading : .trailing)
-                if won { Text("Won").font(.system(size: 11.5, weight: .bold)).foregroundStyle(Color.success) }
+                Text(side.name).font(.system(size: 14, weight: won ? .sportsBold : .medium)).foregroundStyle(lost ? Color.inkMuted : Color.ink).lineLimit(2).multilineTextAlignment(edge == .leading ? .leading : .trailing)
+                if won { Text("Won").font(.system(size: 11.5, weight: .sportsBold)).foregroundStyle(Color.success) }
                 else if let record = side.record { Text(record).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(Color.inkSubtle) }
             }
             if edge == .trailing { face(side, won) }
@@ -145,7 +176,7 @@ private struct SportsBoutRow: View {
     }
 
     private func face(_ side: SportsSide, _ won: Bool) -> some View {
-        SportsLogo(url: side.logoURL, name: side.name, size: 46, portrait: true).overlay(Circle().strokeBorder(won ? Color.success : Color.edgeSoft, lineWidth: won ? 2 : 1))
+        SportsLogo(url: side.logoURL, name: side.name, size: 46, portrait: true).overlay(Circle().strokeBorder(won ? Color.success : Studio.on ? .clear : Color.edgeSoft, lineWidth: won ? 2 : 1))
     }
 }
 
@@ -168,17 +199,17 @@ struct SportsBigEventsRow: View {
     var body: some View {
         let events = SportsBigEvents.leading()
         if !events.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                NavigationLink(value: SportsRoute.events) {
+            VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
+                if Studio.on { SportsSectionTitle(title: "Big events", route: .events) } else { NavigationLink(value: SportsRoute.events) {
                     HStack(spacing: 6) {
-                        Text("Big events").font(.display(21, weight: .medium)).foregroundStyle(Color.ink)
+                        Text("Big events").font(.sportsHeading(21, weight: .medium)).foregroundStyle(Color.ink)
                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
                     }
                     .padding(.horizontal, Spacing.page).frame(minHeight: 32).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(.isHeader)
+                .buttonStyle(.plain).accessibilityAddTraits(.isHeader) }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: Spacing.rail) {
+                    LazyHStack(spacing: Studio.on ? Studio.cardGap : Spacing.rail) {
                         ForEach(events) { event in
                             NavigationLink(value: SportsFightCards.isBout(event.game) ? SportsRoute.fightCard(event.game) : .game(event.game)) { SportsBigEventCard(event: event) }.buttonStyle(.pressScale)
                         }
@@ -195,9 +226,36 @@ private struct SportsBigEventCard: View {
     let event: SportsHotEvent
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let game = event.game
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(event.reason).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(1)
+                Spacer(minLength: 4)
+                if game.isLive { SportsLivePill() }
+            }
+            Spacer(minLength: 0)
+            if !game.isFieldEvent, !game.away.name.isEmpty {
+                HStack(spacing: 10) { ForEach([game.home, game.away], id: \.name) { SportsLogo(url: $0.logoURL, name: $0.name, size: 32, portrait: $0.isAthlete) } }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(SportsFightCards.isBout(game) ? game.context?.name ?? game.title : game.title).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
+                Text([game.leagueDef?.name, SportsFormat.status(game)].compactMap { $0 }.joined(separator: ", ")).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).lineLimit(1)
+            }
+        }
+        .padding(14).frame(width: 270, height: 156, alignment: .leading)
+        .studioGroup()
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         let game = event.game, tint = SportsTint(game)
         VStack(alignment: .leading, spacing: 8) {
-            Text(event.reason).font(.system(size: 11.5, weight: .bold)).foregroundStyle(.white.opacity(0.85))
+            Text(event.reason).font(.system(size: 11.5, weight: .sportsBold)).foregroundStyle(.white.opacity(0.85))
             Spacer(minLength: 0)
             if !game.isFieldEvent, !game.away.name.isEmpty {
                 HStack(spacing: 8) { ForEach([game.home, game.away], id: \.name) { SportsLogo(url: $0.logoURL, name: $0.name, size: 34, portrait: $0.isAthlete) } }
@@ -231,7 +289,7 @@ struct SportsEventsView: View {
                 if events.isEmpty, nights.isEmpty {
                     if loaded, board.hasLoaded {
                         EmptyStateView(symbol: "star", title: "Nothing big coming up", message: "Finals, championships and fight nights in your leagues show up here.").frame(minHeight: 320)
-                    } else { ForEach(0..<4, id: \.self) { _ in Skeleton().frame(height: 92).padding(.horizontal, Spacing.page) } }
+                    } else { ForEach(0..<4, id: \.self) { _ in Skeleton(radius: Studio.on ? 12 : Radius.art).frame(height: 92).padding(.horizontal, Spacing.page) } }
                 }
                 if !nights.isEmpty {
                     heading("Fight nights")
@@ -242,7 +300,7 @@ struct SportsEventsView: View {
                             if night.first?.uid != nights.last?.first?.uid { Divider().overlay(Color.edgeSoft).padding(.leading, 14) }
                         }
                     }
-                    .harborCard().padding(.horizontal, Spacing.page)
+                    .sportsCard().padding(.horizontal, Spacing.page)
                 }
                 if !events.isEmpty {
                     heading("Worth watching")
@@ -250,7 +308,7 @@ struct SportsEventsView: View {
                         ForEach(events) { event in
                             NavigationLink(value: SportsRoute.game(event.game)) {
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(event.reason).font(.system(size: 11.5, weight: .bold)).foregroundStyle(event.game.isLive ? Color.danger : Color.accent).padding(.leading, 14).padding(.top, 10)
+                                    Text(event.reason).font(.system(size: 11.5, weight: .sportsBold)).foregroundStyle(event.game.isLive ? Color.danger : Studio.on ? Color.inkMuted : Color.accent).padding(.leading, 14).padding(.top, Studio.on ? 14 : 10).padding(.bottom, Studio.on ? -6 : 0)
                                     SportsGameRow(game: event.game, showsLeague: true)
                                 }
                             }
@@ -258,7 +316,7 @@ struct SportsEventsView: View {
                             if event.id != events.last?.id { Divider().overlay(Color.edgeSoft).padding(.leading, 14) }
                         }
                     }
-                    .harborCard().padding(.horizontal, Spacing.page)
+                    .sportsCard().padding(.horizontal, Spacing.page)
                     Text("Picked from the schedule of your leagues: stage, kind of event, your teams and how soon.").font(.system(size: 12)).foregroundStyle(Color.inkSubtle).padding(.horizontal, Spacing.page)
                 }
             }
@@ -277,6 +335,6 @@ struct SportsEventsView: View {
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.display(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page).padding(.top, 4).accessibilityAddTraits(.isHeader)
+        Text(text).font(.sportsHeading(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page).padding(.top, 4).accessibilityAddTraits(.isHeader)
     }
 }

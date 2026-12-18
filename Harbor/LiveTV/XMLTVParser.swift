@@ -22,6 +22,7 @@ struct XMLTVChannelFilter: Sendable {
     var nameKeys: Set<String>
     /// Seconds of past programmes to keep, for channels that can replay them. By guide id or name key.
     var archive: [String: Int] = [:]
+    let channelCount: Int
 
     /// Past programmes kept at most, however deep the provider's archive is.
     static let maxArchive = 7 * 86_400
@@ -42,6 +43,7 @@ struct XMLTVChannelFilter: Sendable {
             let loose = LiveTVText.looseKey(ch.name)
             if loose.count >= 3 { keys.insert(loose); note(loose) }
         }
+        channelCount = channels.count
         self.ids = ids
         self.nameKeys = keys
         self.archive = kept
@@ -50,9 +52,12 @@ struct XMLTVChannelFilter: Sendable {
 
 /// Streaming XMLTV reader on `XMLParser` (SAX). Keeps only programmes inside the time window.
 final class XMLTVParser: NSObject, XMLParserDelegate {
-    /// Guide window relative to now: two hours back (more for channels with catch-up), a day and a half ahead.
+    /// Guide window relative to now: two hours back (more for channels with catch-up), at least a day and a half ahead.
     static let lookBehind = 2 * 3600
     static let lookAhead = 36 * 3600
+    /// A short channel list gets up to a week, a long one less, so a guide stays near 60,000 programmes in memory and on disk
+    /// (about 40 a day for each channel).
+    static func lookAhead(channels: Int) -> Int { min(max(60_000 / (max(channels, 1) * 40) * 86_400, lookAhead), 7 * 86_400) }
     private static let maxDescriptionLength = 600
 
     private let now: Int
@@ -78,7 +83,7 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
     init(now: Date = Date(), filter: XMLTVChannelFilter? = nil) {
         let t = Int(now.timeIntervalSince1970)
         self.now = t
-        windowEnd = t + Self.lookAhead
+        windowEnd = t + (filter.map { Self.lookAhead(channels: $0.channelCount) } ?? Self.lookAhead)
         self.filter = filter
     }
 

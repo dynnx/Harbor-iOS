@@ -21,7 +21,11 @@ struct ProfileAvatar: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [color, color.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+            if Studio.on {
+                Circle().fill(color)
+            } else {
+                Circle().fill(LinearGradient(colors: [color, color.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+            }
             if isSymbol {
                 Image(systemName: avatar).font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(.black.opacity(0.78))
             } else {
@@ -83,8 +87,8 @@ struct ProfilePickerView: View {
             VStack(spacing: 34) {
                 VStack(spacing: 10) {
                     Image("HarborMark").renderingMode(.template).resizable().scaledToFit().frame(width: 40, height: 40)
-                        .foregroundStyle(Color.accent).accessibilityHidden(true)
-                    Text(isManaging ? "Edit profiles" : "Who's watching?").font(.display(30)).foregroundStyle(Color.ink)
+                        .foregroundStyle(Studio.on ? Color.ink : Color.accent).accessibilityHidden(true)
+                    Text(isManaging ? "Edit profiles" : "Who's watching?").font(Studio.on ? .studio(30, .semibold) : .display(30)).foregroundStyle(Color.ink)
                         .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: min(tile, 150) + 16, maximum: 180), spacing: 12, alignment: .top)], spacing: 26) {
@@ -95,16 +99,19 @@ struct ProfilePickerView: View {
                         VStack(spacing: 10) {
                             Image(systemName: "plus").font(.system(size: 32, weight: .medium)).foregroundStyle(Color.inkMuted)
                                 .frame(width: 92, height: 92).background(Color.elevated, in: Circle())
-                                .overlay(Circle().strokeBorder(Color.edgeSoft, lineWidth: 1))
-                            Text("Add someone").font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkMuted)
+                                .overlay(Circle().strokeBorder(Studio.on ? Color.clear : Color.edgeSoft, lineWidth: 1))
+                            Text("Add someone").font(Studio.on ? .studio(Studio.bodySize, .medium) : .subheadline.weight(.semibold)).foregroundStyle(Color.inkMuted)
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.pressScale)
                 }
                 .frame(maxWidth: 620)
-                Button(isManaging ? "Done" : "Edit profiles") { withAnimation(.harbor()) { isManaging.toggle() } }
-                    .buttonStyle(GlassPillStyle())
+                if Studio.on {
+                    manageButton.buttonStyle(.studio(isManaging ? .primary : .secondary))
+                } else {
+                    manageButton.buttonStyle(GlassPillStyle())
+                }
             }
             .padding(.horizontal, Spacing.page).padding(.vertical, 40)
             .frame(maxWidth: .infinity, minHeight: geo.size.height)
@@ -128,6 +135,10 @@ struct ProfilePickerView: View {
         }
     }
 
+    private var manageButton: some View {
+        Button(isManaging ? "Done" : "Edit profiles") { withAnimation(.harbor()) { isManaging.toggle() } }
+    }
+
     private func label(_ profile: Profile) -> some View {
         VStack(spacing: 10) {
             ProfileAvatar(profile, size: 92)
@@ -136,11 +147,11 @@ struct ProfilePickerView: View {
                         Circle().fill(.black.opacity(0.45))
                         Image(systemName: "pencil").font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
                     } else if profile.id == store.activeID {
-                        Circle().strokeBorder(Color.ink, lineWidth: 3).padding(-5)
+                        Circle().strokeBorder(Color.ink, lineWidth: Studio.on ? 2 : 3).padding(-5)
                     }
                 }
             VStack(spacing: 2) {
-                Text(profile.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                Text(profile.name).font(Studio.on ? .studio(Studio.bodySize, .medium) : .subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
                 if let kid = profile.kid { Text("Kids, \(kid.age)+").font(.caption).foregroundStyle(Color.inkSubtle) }
             }
         }
@@ -195,7 +206,7 @@ struct ProfilePinSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
-                Text(title).font(.display(26)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                Text(title).font(Studio.on ? .studio(24, .semibold) : .display(26)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
                 TimelineView(.periodic(from: .now, by: 1)) { time in
                     let left = Int((waitUntil - time.date.timeIntervalSince1970).rounded(.up))
                     Text(left > 0 ? "Too many tries. Wait \(left) seconds." : error ?? message)
@@ -275,13 +286,13 @@ struct ProfileEditorView: View {
                     ProfileAvatar(avatar: draft.avatar, color: draft.color, size: 96)
                     TextField("Name", text: $draft.name)
                         .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-                        .textContentType(.name).submitLabel(.done).harborField()
+                        .textContentType(.name).submitLabel(.done).settingsField()
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
 
-            Section("Picture") {
+            Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 8)], spacing: 8) {
                     ForEach(Self.avatars, id: \.self) { symbol in
                         Button { Haptics.select(); draft.avatar = symbol } label: {
@@ -309,8 +320,10 @@ struct ProfileEditorView: View {
                     }
                 }
                 .padding(.vertical, 4)
+            } header: {
+                SettingsHeader("Picture")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
 
             if canBeKid {
                 Section {
@@ -327,13 +340,13 @@ struct ProfileEditorView: View {
                         } label: { SettingLabel(title: "Time a day", detail: "After that Harbor asks for a grown-up's PIN.") }
                     }
                 } header: {
-                    Text("Kids")
+                    SettingsHeader("Kids")
                 } footer: {
                     if isKid, !store.hasGrownUpPin {
                         Text("Set a PIN on your own profile or in Parental controls, so leaving the kids page needs a grown-up.")
                     }
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
 
             Section {
@@ -343,14 +356,16 @@ struct ProfileEditorView: View {
                 if hasPin {
                     Button("Remove the PIN", role: .destructive) { newPin = "" }.foregroundStyle(Color.danger)
                 }
-            } header: { Text("PIN") }
-            .listRowBackground(Color.surface)
+            } header: {
+                SettingsHeader("PIN")
+            }
+            .harborRows()
 
             if let profile, store.canDelete(profile.id) {
                 Section {
                     Button("Delete this profile", role: .destructive) { confirmDelete = true }.foregroundStyle(Color.danger)
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
         }
         .formStyle(.grouped).harborList().scrollDismissesKeyboard(.interactively)
@@ -366,7 +381,7 @@ struct ProfileEditorView: View {
             Button("Delete", role: .destructive) { if let profile { store.delete(profile.id) }; dismiss() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Their watchlist, history, settings and sign-ins on this phone are removed. Accounts on Stremio, Trakt and other services are not touched.")
+            Text("Their watchlist, history, settings and sign-ins on this phone are removed." + (CloudSync.shared.isSignedIn ? " The profile goes on your other devices too." : "") + " Accounts on Stremio, Trakt and other services are not touched.")
         }
     }
 
@@ -421,7 +436,7 @@ struct ProfilesSettingsView: View {
             } footer: {
                 Text("Each person has their own watchlist, history, lists, manga, accounts, theme and settings. What you had before profiles belongs to the first one. Debrid services, media servers, Live TV, downloads and metadata keys are shared by everyone on this phone.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
             Section {
                 Button("Switch profile") {
                     router.sheet = nil
@@ -429,7 +444,7 @@ struct ProfilesSettingsView: View {
                 }
                 SettingToggle(title: "Ask who's watching", detail: "Shows the profiles each time Harbor opens, when there is more than one.", isOn: $store.asksAtLaunch)
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
         .formStyle(.grouped).harborList()
         .navigationTitle("Profiles").navigationBarTitleDisplayMode(.inline)
@@ -450,11 +465,10 @@ struct ProfilesSettingsView: View {
 
 /// The person watching, as a toolbar button. Only there once there is more than one.
 struct ProfileButton: View {
+    var size: CGFloat = 28
     private var store: ProfileStore { .shared }
     var body: some View {
-        if store.hasSeveral {
-            Button { withAnimation(.harbor()) { store.isPicking = true } } label: { ProfileAvatar(avatar: store.active.avatar, color: store.active.color, size: 28) }
-                .accessibilityLabel("Switch profile. \(store.active.name) is watching")
-        }
+        Button { withAnimation(.harbor()) { store.isPicking = true } } label: { ProfileAvatar(avatar: store.active.avatar, color: store.active.color, size: size) }
+            .accessibilityLabel("Profiles. \(store.active.name) is watching")
     }
 }

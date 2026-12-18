@@ -563,8 +563,8 @@ struct PlayerPictureSettingsSection: View {
             SeekPreviewSettingRow()
             AutoPiPSettingRow()
         } header: {
-            Text("Previews & picture in picture")
+            SettingsHeader("Previews & picture in picture")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }

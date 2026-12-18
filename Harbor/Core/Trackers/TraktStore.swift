@@ -93,6 +93,27 @@ final class TraktStore {
         TrackerVault.save(s, space.vault(Self.vaultKey))
     }
 
+    /// The sign-in as `key|trakt` in the sealed sync file. Tokens from the person's own Trakt app only work where that app is set up too.
+    var sharedSession: LinkValue? {
+        guard let s = session, !s.accessToken.isEmpty else { return nil }
+        var out: [String: LinkValue] = ["accessToken": .string(s.accessToken), "refreshToken": .string(s.refreshToken),
+                                        "createdAt": .number(s.createdAt), "expiresIn": .number(s.expiresIn)]
+        if let name = s.username { out["username"] = .string(name) }
+        if s.ownApp { out["own"] = .bool(true); out["clientId"] = .string(s.clientId) }
+        return .object(out)
+    }
+    /// A newer pair from another device. A sign-out there is never one here.
+    func adoptShared(_ value: LinkValue) {
+        guard let access = value["accessToken"]?.token, let refresh = value["refreshToken"]?.token,
+              let created = value["createdAt"]?.number, let lasts = value["expiresIn"]?.number, created > 0, lasts > 0 else { return }
+        let own = value["own"]?.bool == true
+        let clientId = own ? (value["clientId"]?.token ?? "") : Self.harborClientId
+        guard !own || (hasOwnCredentials && clientId == ownClientId) else { return }
+        if let held = session, held.accessToken == access || held.createdAt > created { return }
+        setSession(Session(accessToken: access, refreshToken: refresh, createdAt: created, expiresIn: lasts,
+                           username: value["username"]?.text(100), clientId: clientId, ownApp: own))
+    }
+
     // MARK: Sign in
 
     /// Starts the device-code flow: shows a code to type at trakt.tv/activate and polls for the grant.
@@ -522,6 +543,11 @@ final class TraktStore {
                 guard self === Self.shared else { return }     // someone else is watching now
                 LibraryStore.shared.merge(remote: items)
             }
+            if importLibrary {
+                let next = await upNext(within: 120)
+                guard self === Self.shared else { return }
+                LibraryStore.shared.queueUpNext(next.map { ($0.meta, $0.progress) })
+            }
             await refreshRecommendations()
             lastSync = Date()
             defaults.set(lastSync, forKey: "trakt.lastSync")
@@ -574,7 +600,109 @@ struct TraktDated: Hashable {
     var isPremiere = false
 }
 
+/// A list on Trakt: the person's own, or somebody's they liked.
+struct TraktList: Identifiable, Hashable {
+    var id: Int
+    var name: String
+    var about: String?
+    var count: Int
+    /// Who made it; nil for the person's own.
+    var owner: String?
+}
+
+/// The episode Trakt says comes next in a show.
+struct TraktUpNext: Identifiable, Hashable {
+    var meta: MetaItem
+    var season: Int
+    var episode: Int
+    var title: String?
+    var lastWatched: Date
+    /// Episodes out and not yet seen.
+    var left: Int
+    var id: String { meta.id }
+    var progress: WatchProgress {
+        WatchProgress(videoId: "\(meta.id):\(season):\(episode)", position: 0, duration: 0, season: season, episode: episode,
+                      episodeTitle: title, updatedAt: lastWatched, upNext: true)
+    }
+}
+
 extension TraktStore {
+    // MARK: Lists
+
+    private static func list(_ node: [String: Any], mine: Bool) -> TraktList? {
+        guard let id = (node["ids"] as? [String: Any])?["trakt"] as? Int, let name = (node["name"] as? String)?.nilIfEmpty else { return nil }
+        let user = node["user"] as? [String: Any]
+        return TraktList(id: id, name: name, about: (node["description"] as? String)?.nilIfEmpty, count: node["item_count"] as? Int ?? 0,
+                         owner: mine ? nil : (user?["name"] as? String)?.nilIfEmpty ?? (user?["username"] as? String) ?? "Trakt")
+    }
+
+    /// The person's own lists, then the ones they liked.
+    func lists() async throws -> [TraktList] {
+        let mine = try await request("/users/me/lists").list.compactMap { Self.list($0, mine: true) }
+        let liked = ((try? await pages("/users/likes/lists", limit: 100, maxPages: 3)) ?? []).compactMap { row in
+            (row["list"] as? [String: Any]).flatMap { Self.list($0, mine: false) }
+        }
+        let own = Set(mine.map(\.id))
+        return mine + liked.filter { !own.contains($0.id) }
+    }
+
+    /// The films and shows on a list, in its own order. Trakt's people, seasons and single episodes are left out.
+    func items(of list: TraktList) async throws -> [MetaItem] {
+        let base = list.owner == nil ? "/users/me/lists/\(list.id)" : "/lists/\(list.id)"
+        var seen = Set<String>()
+        return try await pages("\(base)/items/movies,shows", limit: 250, maxPages: 8).compactMap { row in
+            let isMovie = (row["type"] as? String) == "movie"
+            guard let meta = (row[isMovie ? "movie" : "show"] as? [String: Any]).flatMap({ Self.meta($0, type: isMovie ? "movie" : "series") }),
+                  seen.insert(meta.id).inserted else { return nil }
+            return meta
+        }
+    }
+
+    // MARK: Up next
+
+    /// The next episode of the shows watched most recently, by Trakt's own progress. Shows hidden there, or finished, are left out.
+    func upNext(within days: Double? = nil, limit: Int = 24) async -> [TraktUpNext] {
+        guard isConnected, let rows = (try? await request("/sync/watched/shows?extended=noseasons"))?.list else { return [] }
+        let hidden = Set(((try? await pages("/users/hidden/progress_watched?type=show", limit: 100, maxPages: 5)) ?? []).compactMap {
+            (($0["show"] as? [String: Any])?["ids"] as? [String: Any])?["trakt"] as? Int
+        })
+        let oldest = days.map { Date().addingTimeInterval(-$0 * 86_400) } ?? .distantPast
+        let shows = rows.compactMap { row -> (trakt: Int, meta: MetaItem, when: Date)? in
+            guard let node = row["show"] as? [String: Any], let trakt = (node["ids"] as? [String: Any])?["trakt"] as? Int, !hidden.contains(trakt),
+                  let meta = Self.meta(node, type: "series"), TrackerTarget.isImdb(meta.id),
+                  let when = TrackerHTTP.date(row["last_watched_at"]), when > oldest else { return nil }
+            return (trakt, meta, when)
+        }
+        .sorted { $0.when > $1.when }.prefix(limit)
+
+        var out: [TraktUpNext] = []
+        // A few at a time: Trakt counts requests.
+        for start in stride(from: 0, to: shows.count, by: 4) {
+            let batch = Array(shows[start..<min(start + 4, shows.count)])
+            let found = await withTaskGroup(of: TraktUpNext?.self) { group in
+                for show in batch {
+                    group.addTask { @MainActor in
+                        guard let res = try? await self.request("/shows/\(show.trakt)/progress/watched?hidden=false&specials=false&count_specials=false") else { return nil }
+                        return Self.next(res.dict, show.meta, show.when)
+                    }
+                }
+                return await group.reduce(into: [TraktUpNext]()) { if let n = $1 { $0.append(n) } }
+            }
+            out += found
+            if Task.isCancelled { break }
+        }
+        return out.sorted { $0.lastWatched > $1.lastWatched }
+    }
+
+    private static func next(_ progress: [String: Any], _ meta: MetaItem, _ when: Date) -> TraktUpNext? {
+        guard let e = progress["next_episode"] as? [String: Any], let season = e["season"] as? Int, season > 0,
+              let number = e["number"] as? Int, number > 0 else { return nil }
+        let aired = progress["aired"] as? Int ?? 0, done = progress["completed"] as? Int ?? 0
+        guard aired == 0 || done < aired else { return nil }
+        return TraktUpNext(meta: meta, season: season, episode: number, title: (e["title"] as? String)?.nilIfEmpty,
+                           lastWatched: TrackerHTTP.date(progress["last_watched_at"]) ?? when, left: max(1, aired - done))
+    }
+
     /// The watchlist as it is on Trakt, newest first. Nothing is written to the library.
     func watchlistItems() async throws -> [MetaItem] {
         try await pages("/sync/watchlist/movies,shows?sort_by=added&sort_how=desc").compactMap { row in

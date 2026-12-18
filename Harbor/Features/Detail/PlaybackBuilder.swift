@@ -77,7 +77,7 @@ enum PlaybackBuilder {
     static func loadRanked(meta: MetaItem, video: Video?) async -> RankedStreams {
         let target = streamTarget(meta: meta, video: video)
         var all: [AddonStream] = embeddedStreams(meta: meta, video: video)
-        for await batch in AddonStore.shared.streams(type: target.type, id: target.id) { all += batch.streams }
+        for await batch in AddonStore.shared.streams(type: target.type, id: target.id, meta: meta, video: video) { all += batch.streams }
         return await rank(all, meta: meta, video: video)
     }
 

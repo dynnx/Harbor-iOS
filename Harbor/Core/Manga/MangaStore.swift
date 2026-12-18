@@ -15,7 +15,7 @@ final class MangaStore {
     static let continueLimit = 24
 
     /// Every source: MangaDex unless it was switched off, the installed extensions, then the user's own servers.
-    var servers: [MangaServer] { (usesMangaDex ? [MangaDexClient.server] : []) + MangaExtensionStore.shared.servers + ownServers }
+    var servers: [MangaServer] { (usesMangaDex ? [MangaDexClient.server] : []) + MangaExtensionStore.shared.servers + ForeignAddons.shared.mangaServers + ownServers + OwnServerStore.shared.mangaServers }
     /// Suwayomi servers the user added.
     private(set) var ownServers: [MangaServer] = []
     var usesMangaDex: Bool {
@@ -87,8 +87,10 @@ final class MangaStore {
     func client(for serverId: String) -> (any MangaSourceClient)? {
         if serverId == MangaDexClient.serverId { return MangaDexClient.shared }
         if serverId.hasPrefix(MangaExtensionStore.prefix) { return MangaExtensionStore.shared.client(for: serverId) }
+        if serverId.hasPrefix(ForeignAddons.mangaPrefix) { return ForeignAddons.shared.mangaClient(serverId) }
         if let c = clients[serverId] { return c }
-        guard let s = server(serverId) else { return nil }
+        if let own = OwnServerStore.shared.mangaClient(serverId) { return own }
+        guard let s = ownServers.first(where: { $0.id == serverId }) else { return nil }
         let c = SuwayomiClient(serverId: s.id, base: s.baseUrl, user: s.username, password: MangaKeychain.get(s.id))
         clients[serverId] = c
         return c
@@ -96,7 +98,7 @@ final class MangaStore {
 
     /// The client that owns a title: its recorded server, else the active one.
     func client(owning manga: MangaSummary) -> (any MangaSourceClient)? {
-        if manga.serverId.hasPrefix(MangaExtensionStore.prefix) { return client(for: manga.serverId) }   // its ids mean nothing elsewhere
+        if manga.serverId.hasPrefix(MangaExtensionStore.prefix) || manga.serverId.hasPrefix(ForeignAddons.mangaPrefix) { return client(for: manga.serverId) }   // its ids mean nothing elsewhere
         if TVMangaLink.needsSource(manga.id) { return nil }
         return client(for: manga.serverId) ?? activeServer.flatMap { client(for: $0.id) }
     }
@@ -125,6 +127,9 @@ final class MangaStore {
 
     func removeServer(_ id: String) {
         guard id != MangaDexClient.serverId else { usesMangaDex = false; return }
+        if id.hasPrefix(MangaExtensionStore.prefix) { MangaExtensionStore.shared.remove(String(id.dropFirst(MangaExtensionStore.prefix.count))); return }
+        if id.hasPrefix(ForeignAddons.mangaPrefix) { ForeignAddons.shared.remove(String(id.dropFirst(ForeignAddons.mangaPrefix.count))); return }
+        if OwnServerStore.shared.server(id) != nil { OwnServerStore.shared.remove(id); return }
         ownServers.removeAll { $0.id == id }
         clients[id] = nil
         MangaKeychain.remove(id)
@@ -146,7 +151,7 @@ final class MangaStore {
     /// Covers and pages are served by the Suwayomi server itself, so its basic-auth header goes with them.
     private func syncImageAuth() {
         var map: [String: String] = [:]
-        for s in servers {
+        for s in ownServers {
             guard let user = s.username, !user.isEmpty else { continue }
             let pass = MangaKeychain.get(s.id) ?? ""
             map[s.baseUrl] = "Basic " + Data("\(user):\(pass)".utf8).base64EncodedString()

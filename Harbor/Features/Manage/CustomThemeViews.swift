@@ -16,7 +16,7 @@ struct CustomThemesSection: View {
         Section {
             if store.customThemes.isEmpty {
                 Text("None yet. Make one here, or add a theme file that Harbor on a Mac or PC exported.")
-                    .font(.subheadline).foregroundStyle(Color.inkMuted)
+                    .font(Studio.on ? .studio(Studio.labelSize) : .subheadline).foregroundStyle(Color.inkMuted)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], alignment: .leading, spacing: 10) {
                     ForEach(store.customThemes) { theme in
@@ -59,11 +59,11 @@ struct CustomThemesSection: View {
             SettingToggle(title: "Use the same theme on all devices",
                           detail: "Follows the theme you pick on your linked devices. Turn it on there too.", isOn: $store.followsOthers)
         } header: {
-            Text("Your themes")
+            SettingsHeader("Your themes")
         } footer: {
             Text("Colors and background. The layout stays this app's own. Hold a theme to edit or delete it.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private func read(_ url: URL) {
@@ -173,17 +173,19 @@ struct ThemeEditorView: View {
             Section {
                 TextField("Name", text: $draft.name).submitLabel(.done)
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
             Section {
                 ColorPicker("Background", selection: $draft.canvas, supportsOpacity: false)
                 ColorPicker("Cards", selection: $draft.surface, supportsOpacity: false)
                 ColorPicker("Text", selection: $draft.ink, supportsOpacity: false)
                 ColorPicker("Accent", selection: $draft.accent, supportsOpacity: false)
                 Toggle("Serif headings", isOn: $draft.serif)
-            } header: { Text("Colors") } footer: {
+            } header: {
+                SettingsHeader("Colors")
+            } footer: {
                 Text("Harbor works out the colors in between, and makes text lighter or darker where it would be hard to read.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
             Section {
                 PhotosPicker(selection: $picked, matching: .images) { Label(draft.art == nil ? "Choose a picture" : "Change the picture", systemImage: "photo") }
                 if draft.art != nil {
@@ -194,8 +196,10 @@ struct ThemeEditorView: View {
                     Button("Remove the picture", role: .destructive) { draft.art = nil; picked = nil }.foregroundStyle(Color.danger)
                 }
                 if failed { StatusLine(kind: .failure, text: "That picture couldn't be used. Try another one.") }
-            } header: { Text("Background picture") }
-            .listRowBackground(Color.surface)
+            } header: {
+                SettingsHeader("Background picture")
+            }
+            .harborRows()
         }
         .formStyle(.grouped).harborList().scrollDismissesKeyboard(.interactively)
         .navigationTitle(draft.original == nil || draft.name.isEmpty ? "Make your own" : "Edit theme")
@@ -243,7 +247,7 @@ private struct ThemePreview: View {
             }
             .padding(10)
             .background(p.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(p.edgeSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Studio.on ? Color.clear : p.edgeSoft, lineWidth: 1))
             HStack(spacing: 8) {
                 Text("Play").font(.footnote.weight(.semibold)).foregroundStyle(theme.onAccent)
                     .padding(.horizontal, 16).padding(.vertical, 9).background(p.accent, in: Capsule())
@@ -262,7 +266,7 @@ private struct ThemePreview: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Color.edge, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Studio.on ? Color.clear : Color.edge, lineWidth: 1))
         .environment(\.colorScheme, theme.isLight ? .light : .dark)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview of the theme")

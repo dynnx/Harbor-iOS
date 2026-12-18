@@ -42,12 +42,14 @@ struct SportsMatchView: View {
     var body: some View {
         let g = shown
         ScrollView {
-            LazyVStack(spacing: 16) {
+            LazyVStack(spacing: Studio.on ? 26 : 16) {
                 SportsMatchHeader(game: g, detail: detail)
                 actions(g)
                 if SportsFightCards.isBout(g) { SportsFightCardLink(game: g) }
                 if settings.shows(g) {
-                    if tabs.count > 1 {
+                    if tabs.count > 1, Studio.on {
+                        StudioTabs(options: tabs.map { ($0, $0.rawValue) }, selection: $tab)
+                    } else if tabs.count > 1 {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(tabs) { t in Chip(title: t.rawValue, isSelected: tab == t) { tab = t } }
@@ -129,6 +131,55 @@ struct SportsMatchView: View {
     private func actions(_ g: SportsGame) -> some View {
         let remind = g.state == .pre && g.start != nil && g.timeSet
         let lockScreen = SportsLiveActivities.shared.offers(g)
+        if Studio.on { studioActions(g, remind: remind, lockScreen: lockScreen) } else { classicActions(g, remind: remind, lockScreen: lockScreen) }
+    }
+
+    /// One white Watch pill that starts the best source, the other sources behind its arrow, the rest as dark pills.
+    @ViewBuilder
+    private func studioActions(_ g: SportsGame, remind: Bool, lockScreen: Bool) -> some View {
+        if remind || lockScreen || sources?.isEmpty == false {
+            VStack(spacing: 10) {
+                if let sources, let first = sources.first {
+                    let title = starting == nil ? "Watch" : "Starting…"
+                    if sources.count == 1 {
+                        StudioSplitButton(title: title, fill: true) { play(first) }
+                    } else {
+                        StudioSplitButton(title: title, fill: true, action: { play(first) }) {
+                            ForEach(sources.prefix(12)) { s in
+                                Button { play(s) } label: { Text(s.title); Text(s.detail) }
+                            }
+                        }
+                    }
+                    Text([first.title, first.detail].filter { !$0.isEmpty }.joined(separator: ", "))
+                        .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).lineLimit(1)
+                }
+                if remind || lockScreen {
+                    HStack(spacing: 10) {
+                        if remind { SportsReminderButton(game: g) }
+                        if lockScreen { lockScreenButton(g).buttonStyle(.studio(.secondary)) }
+                    }
+                }
+                if let failure = SportsLiveActivities.shared.failure {
+                    Text(failure).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).multilineTextAlignment(.center)
+                }
+                if SportsReminders.shared.denied {
+                    Text("Notifications are off for Harbor. You can allow them in the Settings app.").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, Spacing.page)
+        }
+    }
+
+    private func lockScreenButton(_ g: SportsGame) -> some View {
+        let on = SportsLiveActivities.shared.isOn(g)
+        return Button { Task { await SportsLiveActivities.shared.toggle(g) } } label: {
+            Label(on ? "On Lock Screen" : "Lock Screen", systemImage: on ? "lock.iphone" : "iphone.badge.play")
+        }
+        .accessibilityHint(on ? "Takes the score off the Lock Screen" : "Shows the score on the Lock Screen and in the Dynamic Island")
+    }
+
+    @ViewBuilder
+    private func classicActions(_ g: SportsGame, remind: Bool, lockScreen: Bool) -> some View {
         if remind || lockScreen || sources?.isEmpty == false {
             HStack(spacing: 10) {
                 if let sources, let first = sources.first {
@@ -171,17 +222,20 @@ struct SportsMatchView: View {
         if let d = detail {
             switch tabs.contains(tab) ? tab : .overview {
             case .overview: SportsMatchOverview(game: g, detail: d, form: form, sources: sources)
-            case .plays: SportsPlaysSection(game: g, detail: d)
+            case .plays:
+                SportsLeagueFeedSection(game: g)
+                SportsPlaysSection(game: g, detail: d)
             case .stats: SportsStatsTab(game: g, detail: d)
             case .lineups: SportsLineupsTab(game: g, detail: d)
             case .players: SportsPlayersTab(game: g, detail: d)
             case .injuries: SportsInjuriesBlock(game: g, extras: d.extras)
             case .meetings: SportsMeetingsTab(game: g)
             case .table: if let standings { SportsTableView(table: standings, marked: [g.home.id, g.away.id], onlyMarked: true) }
-            case .news: SportsBlock(title: "News") { SportsNewsList(articles: d.extras.news) }
+            case .news:
+                if Studio.on { SportsNewsList(articles: d.extras.news).padding(.horizontal, Spacing.page) } else { SportsBlock(title: "News") { SportsNewsList(articles: d.extras.news) } }
             }
         } else if !loaded {
-            ForEach(0..<3, id: \.self) { _ in Skeleton().frame(height: 150).padding(.horizontal, Spacing.page) }
+            ForEach(0..<3, id: \.self) { _ in Skeleton(radius: Studio.on ? 12 : Radius.art).frame(height: 150).padding(.horizontal, Spacing.page) }
         } else {
             if tab == .table, let standings {
                 SportsTableView(table: standings, marked: [g.home.id, g.away.id], onlyMarked: true)
@@ -210,7 +264,51 @@ struct SportsMatchHeader: View {
     private var open: Bool { SportsSettings.shared.shows(game) }
 
     var body: some View {
-        let tint = SportsTint(game)
+        if Studio.on { studio } else { classic(SportsTint(game)) }
+    }
+
+    // MARK: Studio
+
+    private var studio: some View {
+        VStack(spacing: 16) {
+            if let stage = SportsFormat.stage(game) { Text(stage).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).multilineTextAlignment(.center) }
+            if game.isFieldEvent || game.away.name.isEmpty {
+                Text(game.title).font(.studio(Studio.titleSize, .semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                SportsStatusText(game: game, size: 14)
+            } else {
+                HStack(alignment: .top, spacing: 6) {
+                    side(game.home)
+                    studioScore.frame(minWidth: 120).padding(.top, 8)
+                    side(game.away)
+                }
+                if open { scorers; SportsScoreBreakdown(game: game) }
+                if open, game.isLive, let moment = game.moment { Text(moment).font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted).multilineTextAlignment(.center) }
+            }
+        }
+        .padding(.horizontal, Spacing.page).padding(.top, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var studioScore: some View {
+        VStack(spacing: 8) {
+            if game.state == .pre {
+                Text(!game.timeSet ? "TBD" : game.start.map { $0.formatted(date: .omitted, time: .shortened) } ?? "vs").font(.studio(22, .semibold)).monospacedDigit().foregroundStyle(Color.ink)
+                if let start = game.start { Text(SportsFormat.day(start)).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted) }
+            } else {
+                Text(open ? "\(SportsCricket.short(game.home.score))–\(SportsCricket.short(game.away.score))" : "•–•")
+                    .font(.studio(40, .semibold)).monospacedDigit().foregroundStyle(Color.ink)
+                    .lineLimit(1).minimumScaleFactor(0.45)
+                    .contentTransition(.numericText())
+                    .animation(.studioBase, value: game.home.score + game.away.score)
+                SportsStatusText(game: game, size: 13)
+            }
+        }
+    }
+
+    // MARK: Classic
+
+    private func classic(_ tint: SportsTint) -> some View {
         VStack(spacing: 14) {
             if let stage = SportsFormat.stage(game) { Text(stage).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.inkMuted) }
             if game.isFieldEvent || game.away.name.isEmpty {
@@ -221,11 +319,11 @@ struct SportsMatchHeader: View {
                     side(game.home)
                     VStack(spacing: 6) {
                         if game.state == .pre {
-                            Text(!game.timeSet ? "TBD" : game.start.map { $0.formatted(date: .omitted, time: .shortened) } ?? "vs").font(.system(size: 24, weight: .bold)).foregroundStyle(Color.ink)
+                            Text(!game.timeSet ? "TBD" : game.start.map { $0.formatted(date: .omitted, time: .shortened) } ?? "vs").font(.system(size: 24, weight: .sportsBold)).foregroundStyle(Color.ink)
                             if let start = game.start { Text(SportsFormat.day(start)).font(.system(size: 13)).foregroundStyle(Color.inkMuted) }
                         } else {
                             Text(open ? "\(SportsCricket.short(game.home.score))–\(SportsCricket.short(game.away.score))" : "•–•")
-                                .font(.system(size: 44, weight: .heavy)).monospacedDigit().foregroundStyle(Color.ink)
+                                .font(.system(size: 44, weight: .sportsHeavy)).monospacedDigit().foregroundStyle(Color.ink)
                                 .lineLimit(1).minimumScaleFactor(0.45)
                                 .contentTransition(.numericText())
                                 .animation(.default, value: game.home.score + game.away.score)
@@ -252,7 +350,7 @@ struct SportsMatchHeader: View {
     @ViewBuilder
     private func side(_ side: SportsSide) -> some View {
         let label = VStack(spacing: 7) {
-            SportsLogo(url: side.logoURL, name: side.name, size: 66, portrait: side.isAthlete)
+            SportsLogo(url: side.logoURL, name: side.name, size: Studio.on ? 60 : 66, portrait: side.isAthlete)
             Text(side.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.center).lineLimit(2)
             let line = [side.rank.map { "#\($0)" }, side.record].compactMap { $0 }.joined(separator: " · ")
             if !line.isEmpty { Text(line).font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.inkMuted) }
@@ -490,7 +588,7 @@ struct SportsWinBlock: View {
                     Text(play.time).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
                     Text(play.text).font(.system(size: 13)).foregroundStyle(Color.ink).lineLimit(3)
                     Spacer(minLength: 0)
-                    if let h = play.homeScore, let a = play.awayScore { Text("\(h)–\(a)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(Color.ink) }
+                    if let h = play.homeScore, let a = play.awayScore { Text("\(h)–\(a)").font(.system(size: 13, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.ink) }
                 }
                 .frame(minHeight: 50, alignment: .top)
             }
@@ -502,7 +600,7 @@ struct SportsWinBlock: View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(side.shortName).foregroundStyle(Color.inkMuted)
-            Text("\(value)%").fontWeight(.bold).monospacedDigit().foregroundStyle(Color.ink)
+            Text("\(value)%").fontWeight(.sportsBold).monospacedDigit().foregroundStyle(Color.ink)
         }
         .font(.system(size: 14))
     }
@@ -525,20 +623,17 @@ struct SportsShotsBlock: View {
         let list = shown
         SportsBlock(title: kind == .ballpark ? "Balls in play" : "Shot map", note: legend) {
             HStack(spacing: 8) {
-                Picker("Team", selection: $side) {
-                    Text("Both").tag(SportsTeamSide?.none)
-                    Text(game.home.shortName).tag(SportsTeamSide?.some(.home))
-                    Text(game.away.shortName).tag(SportsTeamSide?.some(.away))
-                }
-                .pickerStyle(.segmented)
+                HarborSegments("Team", selection: $side, options: [(nil, "Both"), (.home, game.home.shortName), (.away, game.away.shortName)])
                 let people = Set(shots.filter { side == nil || $0.side == side }.compactMap(\.person)).sorted()
                 if people.count > 1 {
                     Menu {
                         Button("Everyone") { person = nil }
                         ForEach(people, id: \.self) { name in Button(name) { person = name; picked = nil } }
                     } label: {
-                        Label("Player", systemImage: person == nil ? "person" : "person.fill").labelStyle(.iconOnly)
-                            .frame(width: 40, height: 32).background(Color.elevated, in: Capsule())
+                        if Studio.on { StudioIcon(symbol: person == nil ? "person" : "person.fill", size: 34, isOn: person != nil).accessibilityLabel("Player") } else {
+                            Label("Player", systemImage: person == nil ? "person" : "person.fill").labelStyle(.iconOnly)
+                                .frame(width: 40, height: 32).background(Color.elevated, in: Capsule())
+                        }
                     }
                     .foregroundStyle(person == nil ? Color.ink : Color.accent)
                 }
@@ -567,11 +662,16 @@ struct SportsShotsBlock: View {
         }
     }
 
+    @ViewBuilder
+    private func stepIcon(_ symbol: String) -> some View {
+        if Studio.on { Image(systemName: symbol).frame(width: 44, height: 44).contentShape(Rectangle()) } else { Image(systemName: symbol).frame(width: 34, height: 34) }
+    }
+
     private func stepper(_ list: [SportsPlay]) -> some View {
         let i = list.firstIndex { $0.id == picked } ?? 0
-        return HStack(spacing: 4) {
-            Button { picked = list[max(0, i - 1)].id } label: { Image(systemName: "chevron.left").frame(width: 34, height: 34) }.disabled(i == 0).accessibilityLabel("Earlier")
-            Button { picked = list[min(list.count - 1, i + 1)].id } label: { Image(systemName: "chevron.right").frame(width: 34, height: 34) }.disabled(i == list.count - 1).accessibilityLabel("Later")
+        return HStack(spacing: Studio.on ? 0 : 4) {
+            Button { picked = list[max(0, i - 1)].id } label: { stepIcon("chevron.left") }.disabled(i == 0).accessibilityLabel("Earlier")
+            Button { picked = list[min(list.count - 1, i + 1)].id } label: { stepIcon("chevron.right") }.disabled(i == list.count - 1).accessibilityLabel("Later")
         }
         .foregroundStyle(Color.ink)
     }
@@ -622,7 +722,7 @@ struct SportsLeadersBlock: View {
                 HStack(spacing: 8) {
                     if edge == .leading { photo(leader) }
                     VStack(alignment: edge, spacing: 1) {
-                        Text(leader.value).font(.system(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(leader.value).font(.system(size: 17, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.6)
                         Text(leader.name).font(.system(size: 12.5)).foregroundStyle(Color.inkMuted).lineLimit(1)
                     }
                     if edge == .trailing { photo(leader) }
@@ -674,7 +774,7 @@ struct SportsInjuryRows: View {
                         if !row.detail.isEmpty { Text(row.detail).font(.system(size: 12.5)).foregroundStyle(Color.inkMuted).lineLimit(3) }
                     }
                     Spacer(minLength: 4)
-                    Text(row.status).font(.system(size: 11.5, weight: .bold)).foregroundStyle(row.status.lowercased().contains("out") || row.status.lowercased().contains("reserve") ? Color.danger : Color.accent)
+                    Text(row.status).font(.system(size: 11.5, weight: .sportsBold)).foregroundStyle(row.status.lowercased().contains("out") || row.status.lowercased().contains("reserve") ? Color.danger : Color.accent)
                 }
             }
         }
@@ -753,7 +853,7 @@ struct SportsFieldBoard: View {
             VStack(spacing: 0) {
                 ForEach(Array(game.field.prefix(all ? 400 : 20).enumerated()), id: \.offset) { i, side in
                     HStack(spacing: 10) {
-                        Text("\(i + 1)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(i < 3 ? Color.accent : Color.inkSubtle).frame(width: 28)
+                        Text("\(i + 1)").font(.system(size: 13, weight: .sportsBold)).monospacedDigit().foregroundStyle(i < 3 ? Color.accent : Color.inkSubtle).frame(width: 28)
                         SportsLogo(url: side.logoURL, name: side.name, size: 22)
                         Text(side.name).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ink).lineLimit(1)
                         Spacer()

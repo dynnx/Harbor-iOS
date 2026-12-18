@@ -47,13 +47,13 @@ struct SportsTeamView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 16) {
-                header
+            LazyVStack(spacing: Studio.on ? 24 : 16) {
+                if Studio.on { studioHeader } else { header }
                 if loaded {
                     if tabs.count > 1 {
-                        ScrollView(.horizontal, showsIndicators: false) {
+                        if Studio.on { StudioTabs(options: tabs.map { ($0, $0.rawValue) }, selection: $tab) } else { ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) { ForEach(tabs) { t in Chip(title: t.rawValue, isSelected: tab == t) { tab = t } } }.padding(.horizontal, Spacing.page)
-                        }
+                        } }
                     }
                     switch tab {
                     case .overview: overview
@@ -66,7 +66,7 @@ struct SportsTeamView: View {
                     case .news: if let news = profile?.news { SportsBlock(title: "News") { SportsNewsList(articles: news) } }
                     }
                 } else {
-                    ForEach(0..<3, id: \.self) { _ in Skeleton().frame(height: 120).padding(.horizontal, Spacing.page) }
+                    ForEach(0..<3, id: \.self) { _ in Skeleton(radius: Studio.on ? 12 : Radius.art).frame(height: 120).padding(.horizontal, Spacing.page) }
                 }
             }
             .padding(.bottom, 40)
@@ -88,6 +88,36 @@ struct SportsTeamView: View {
         loaded = true
     }
 
+    private var studioHeader: some View {
+        let following = favorites.follows(teamID: team.id, leagueKey: team.leagueKey)
+        let line = [hidesResults ? nil : profile?.standing, league?.name].compactMap { $0?.isEmpty == false ? $0 : nil }.first ?? ""
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 16) {
+                SportsLogo(url: team.logoURL, name: team.name, size: 72)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(team.name).font(.studio(Studio.titleSize, .semibold)).foregroundStyle(Color.ink).lineLimit(2).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
+                    if !line.isEmpty { Text(line).font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted) }
+                }
+                Spacer(minLength: 0)
+            }
+            if let records = profile?.records.filter({ $0.value != "0-0" && $0.value != "0-0-0" }), !records.isEmpty, !hidesResults {
+                HStack(alignment: .top, spacing: 24) {
+                    ForEach(records) { r in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.value).font(.studio(17, .semibold)).monospacedDigit().foregroundStyle(Color.ink)
+                            Text(r.label).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            Button { favorites.toggle(team: team); Haptics.success() } label: { Label(following ? "Following" : "Follow", systemImage: following ? "star.fill" : "star") }
+                .buttonStyle(.studio(following ? .secondary : .primary))
+        }
+        .padding(.top, 12).padding(.horizontal, Spacing.page)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var header: some View {
         let color = [profile?.color, profile?.altColor].compactMap { $0.flatMap(SportsRGB.init(hex:)) }.first { $0.luminance > 0.02 }?.readable.color ?? Color.accent
         let following = favorites.follows(teamID: team.id, leagueKey: team.leagueKey)
@@ -99,7 +129,7 @@ struct SportsTeamView: View {
                 HStack(spacing: 22) {
                     ForEach(records) { r in
                         VStack(spacing: 2) {
-                            Text(r.value).font(.system(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(Color.ink)
+                            Text(r.value).font(.system(size: 17, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.ink)
                             Text(r.label).font(.system(size: 11.5)).foregroundStyle(Color.inkSubtle)
                         }
                     }
@@ -143,8 +173,9 @@ struct SportsTeamView: View {
         }
     }
 
+    @ViewBuilder
     private func heading(_ text: String) -> some View {
-        Text(text).font(.display(19)).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Spacing.page).padding(.bottom, -6)
+        if Studio.on { SportsSectionTitle(title: text).padding(.bottom, -12) } else { Text(text).font(.display(19)).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Spacing.page).padding(.bottom, -6) }
     }
 
     @ViewBuilder
@@ -160,7 +191,7 @@ struct SportsTeamView: View {
             TextField("Find a player", text: $squadSearch).autocorrectionDisabled().foregroundStyle(Color.ink)
             if !squadSearch.isEmpty { Button { squadSearch = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.inkSubtle).frame(width: 44, height: 44) }.accessibilityLabel("Clear") }
         }
-        .font(.system(size: 15)).padding(.leading, 14).frame(minHeight: 44).harborCard().padding(.horizontal, Spacing.page)
+        .font(.system(size: 15)).padding(.leading, 14).frame(minHeight: 44).sportsCard().padding(.horizontal, Spacing.page)
         let found = (profile?.squad ?? []).compactMap { group -> SportsSquadGroup? in
             guard !squadSearch.isEmpty else { return group }
             let players = group.players.filter { $0.name.localizedStandardContains(squadSearch) || $0.jersey == squadSearch || $0.positionName.localizedStandardContains(squadSearch) }
@@ -176,14 +207,14 @@ struct SportsTeamView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
                                     Text(p.name).font(.system(size: 14.5, weight: .medium)).foregroundStyle(Color.ink).lineLimit(1)
-                                    if !p.injury.isEmpty { Text(p.injury).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.danger) }
+                                    if !p.injury.isEmpty { Text(p.injury).font(.system(size: 11, weight: .sportsBold)).foregroundStyle(Color.danger) }
                                 }
                                 let line = p.stats.isEmpty ? [p.position, p.age.map { "Age \($0)" } ?? "", p.height].filter { !$0.isEmpty }.joined(separator: " · ")
                                     : p.stats.map { "\($0.label) \($0.value)" }.joined(separator: " · ")
                                 Text(line).font(.system(size: 12.5)).foregroundStyle(Color.inkSubtle)
                             }
                             Spacer()
-                            Text(p.jersey).font(.system(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(Color.inkMuted)
+                            Text(p.jersey).font(.system(size: 17, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.inkMuted)
                         }
                         .contentShape(Rectangle())
                     }
@@ -205,11 +236,11 @@ struct SportsPlayerView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 16) {
+            LazyVStack(spacing: Studio.on ? 24 : 16) {
                 if let p = player { page(p) }
                 else if loaded {
                     EmptyStateView(symbol: "person.crop.circle.badge.questionmark", title: name, message: "There is no page for this player yet.", actionTitle: "Try again") { Task { await load() } }.frame(minHeight: 380)
-                } else { ForEach(0..<3, id: \.self) { _ in Skeleton().frame(height: 140).padding(.horizontal, Spacing.page) } }
+                } else { ForEach(0..<3, id: \.self) { _ in Skeleton(radius: Studio.on ? 12 : Radius.art).frame(height: 140).padding(.horizontal, Spacing.page) } }
             }
             .padding(.top, 12).padding(.bottom, 40)
         }
@@ -227,14 +258,14 @@ struct SportsPlayerView: View {
     private func page(_ p: SportsPlayerProfile) -> some View {
         VStack(spacing: 8) {
             SportsLogo(url: URL(string: p.image.isEmpty ? p.flag : p.image), name: p.name, size: 120, portrait: true)
-                .background((SportsRGB(hex: p.color)?.readable.color ?? Color.raised).opacity(0.5), in: Circle())
+                .background(Studio.on ? Color.surface : (SportsRGB(hex: p.color)?.readable.color ?? Color.raised).opacity(0.5), in: Circle())
             Text(p.name).font(.display(27)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
             let line = [p.jersey.isEmpty ? "" : "#\(p.jersey)", p.position].filter { !$0.isEmpty }.joined(separator: " · ")
             Text(line).font(.system(size: 14)).foregroundStyle(Color.inkMuted)
             if !p.teamName.isEmpty, let league {
                 NavigationLink(value: SportsRoute.team(SportsTeam(id: p.teamID, leagueKey: leagueKey, group: league.group, name: p.teamName, abbr: "", logo: p.teamLogo))) {
-                    HStack(spacing: 8) { SportsLogo(url: URL(string: p.teamLogo), name: p.teamName, size: 22); Text(p.teamName).font(.system(size: 14, weight: .semibold)); Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)) }
-                        .foregroundStyle(Color.ink).padding(.horizontal, 14).frame(minHeight: 40).background(Color.surface, in: Capsule())
+                    HStack(spacing: 8) { SportsLogo(url: URL(string: p.teamLogo), name: p.teamName, size: 22); Text(p.teamName).font(.system(size: 14, weight: .semibold)); Image(systemName: "chevron.right").font(.system(size: 10, weight: .sportsBold)) }
+                        .foregroundStyle(Color.ink).padding(.horizontal, 14).frame(minHeight: Studio.on ? 44 : 40).background(Studio.on ? Color.elevated : Color.surface, in: Capsule())
                 }
                 .buttonStyle(.pressScale)
             }
@@ -245,9 +276,9 @@ struct SportsPlayerView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), alignment: .top)], spacing: 14) {
                     ForEach(p.headline) { s in
                         VStack(spacing: 2) {
-                            Text(s.value).font(.system(size: 22, weight: .bold)).monospacedDigit().foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.6)
+                            Text(s.value).font(.system(size: 22, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.6)
                             Text(s.label).font(.system(size: 12)).foregroundStyle(Color.inkMuted).multilineTextAlignment(.center)
-                            if !s.rank.isEmpty { Text("\(s.rank) in league").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.accent) }
+                            if !s.rank.isEmpty { Text("\(s.rank) in league").font(.system(size: Studio.on ? Studio.microSize : 11, weight: Studio.on ? .regular : .semibold)).foregroundStyle(Studio.on ? Color.inkSubtle : Color.accent) }
                         }
                     }
                 }
@@ -289,31 +320,37 @@ struct SportsLeagueView: View {
     @State private var favorites = SportsFavoritesStore.shared
 
     private var league: SportsLeague? { SportsLeagueCatalog.league(key: leagueKey) }
+    private var tabs: [Tab] {
+        Tab.allCases.filter { $0 == .games || ($0 == .season && season?.races.isEmpty == false) || ($0 == .table && table != nil) || ($0 == .teams && !teams.isEmpty) || ($0 == .news && !news.isEmpty) }
+    }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                ScrollView(.horizontal, showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 22 : 16) {
+                if Studio.on {
+                    StudioPageHeader(title: league?.name ?? "League")
+                    StudioTabs(options: tabs.map { ($0, $0.rawValue) }, selection: $tab)
+                } else { ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(Tab.allCases.filter { $0 == .games || ($0 == .season && season?.races.isEmpty == false) || ($0 == .table && table != nil) || ($0 == .teams && !teams.isEmpty) || ($0 == .news && !news.isEmpty) }) { t in
+                        ForEach(tabs) { t in
                             Chip(title: t.rawValue, isSelected: tab == t) { tab = t }
                         }
                     }
                     .padding(.horizontal, Spacing.page)
-                }
+                } }
                 switch tab {
                 case .games: gameList
                 case .season: if let season { SportsRacingSeasonView(leagueTag: league?.tag ?? "", season: season) }
                 case .table: if let table { SportsTableView(table: table, marked: Set(favorites.teams.filter { $0.leagueKey == leagueKey }.map(\.id))) }
                 case .teams:
-                    VStack(spacing: 0) { ForEach(teams) { SportsTeamRow(team: $0) } }.harborCard().padding(.horizontal, Spacing.page)
+                    VStack(spacing: 0) { ForEach(teams) { SportsTeamRow(team: $0) } }.sportsPlainList()
                 case .news: SportsBlock(title: nil) { SportsNewsList(articles: news) }
                 }
             }
             .padding(.top, 8).padding(.bottom, 40)
         }
         .harborBackground()
-        .navigationTitle(league?.name ?? "League")
+        .sportsBarTitle(league?.name ?? "League")
         .toolbar {
             let on = favorites.follows(league: leagueKey)
             Button { favorites.toggle(league: leagueKey); Haptics.success() } label: { Label(on ? "Unfollow league" : "Follow league", systemImage: on ? "star.fill" : "star") }
@@ -350,10 +387,10 @@ struct SportsLeagueView: View {
             if games.isEmpty { EmptyStateView(symbol: "sportscourt", title: "No games listed", message: "Nothing is scheduled right now.").frame(minHeight: 260) }
             byDay(Array(coming.prefix(60)))
             if !before.isEmpty {
-                Text("Results").font(.display(21)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
+                if Studio.on { SportsSectionTitle(title: "Results").padding(.top, 8) } else { Text("Results").font(.display(21)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page) }
                 byDay(Array(before.prefix(40)))
             }
-        } else { ForEach(0..<4, id: \.self) { _ in Skeleton().frame(height: 90).padding(.horizontal, Spacing.page) } }
+        } else { ForEach(0..<4, id: \.self) { _ in Skeleton(radius: Studio.on ? 12 : Radius.art).frame(height: 90).padding(.horizontal, Spacing.page) } }
     }
 
     private func byDay(_ games: [SportsGame]) -> some View {
@@ -364,7 +401,7 @@ struct SportsLeagueView: View {
             map[d, default: []].append(g)
         }
         return ForEach(order, id: \.self) { d in
-            Text(SportsFormat.day(d)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.inkMuted).padding(.horizontal, Spacing.page).padding(.bottom, -8)
+            Text(SportsFormat.day(d)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.inkMuted).padding(.horizontal, Spacing.page).padding(.bottom, Studio.on ? -12 : -8)
             SportsGameList(games: map[d]!)
         }
     }

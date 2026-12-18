@@ -48,12 +48,12 @@ struct TogetherChatOverlay: View {
     private var statusPill: some View {
         if let text = store.activity ?? store.syncNotice?.text {
             Text(text)
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.system(size: 13.5, weight: Studio.on ? .medium : .semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
                 .background(.black.opacity(0.6), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(Studio.on ? 0 : 0.12), lineWidth: 1))
                 .transition(.opacity)
                 .accessibilityAddTraits(.updatesFrequently)
         }
@@ -72,7 +72,7 @@ struct TogetherChatOverlay: View {
                 Button {
                     expanded = true
                 } label: {
-                    Text("\(Text(message.name).font(.system(size: 13.5, weight: .bold)).foregroundStyle(store.color(ofSender: message.from, name: message.name)))  \(Text(message.text).font(.system(size: 14.5)).foregroundStyle(.white))")
+                    Text("\(Text(message.name).font(.system(size: 13.5, weight: Studio.on ? .semibold : .bold)).foregroundStyle(store.color(ofSender: message.from, name: message.name)))  \(Text(message.text).font(.system(size: 14.5)).foregroundStyle(.white))")
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
                         .padding(.horizontal, 12)
@@ -90,16 +90,11 @@ struct TogetherChatOverlay: View {
                     expanded = true
                     Haptics.tap()
                 } label: {
-                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 48, height: 48)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    chatSymbol
                         .overlay(alignment: .topTrailing) {
                             if store.unreadCount > 0 {
                                 Text(store.unreadCount > 9 ? "9+" : "\(store.unreadCount)")
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.system(size: 11, weight: Studio.on ? .semibold : .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 5)
                                     .frame(minWidth: 18, minHeight: 18)
@@ -115,12 +110,30 @@ struct TogetherChatOverlay: View {
         }
     }
 
+    /// Classic is a glass disc; Studio is flat, which is also cheaper over the video.
+    @ViewBuilder private var chatSymbol: some View {
+        if Studio.on {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Studio.onArt, in: Circle())
+        } else {
+            Image(systemName: "bubble.left.and.bubble.right.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 48)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        }
+    }
+
     private var panel: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Room \(store.room ?? "")")
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .font(.system(size: Studio.on ? 16 : 15, weight: .semibold, design: Studio.on ? .default : .monospaced))
                         .foregroundStyle(.white)
                     Text(subtitle)
                         .font(.system(size: 12.5))
@@ -133,9 +146,10 @@ struct TogetherChatOverlay: View {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: Studio.on ? 12 : 14, weight: Studio.on ? .semibold : .bold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
+                        .background(Studio.on ? Color.elevated : Color.clear, in: Circle().inset(by: 6))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -164,9 +178,7 @@ struct TogetherChatOverlay: View {
         .padding(.trailing, 10)
         .padding(.vertical, 10)
         .frame(maxWidth: sidePanel ? 320 : .infinity, maxHeight: sidePanel ? .infinity : 380)
-        .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .modifier(TogetherPanelBack())
         .padding(10)
         .environment(\.colorScheme, .dark)
     }
@@ -179,6 +191,20 @@ struct TogetherChatOverlay: View {
             return store.isHost ? "\(people) · you host" : (store.hostName.map { "\(people) · \($0) hosts" } ?? people)
         case .connecting: return "Reconnecting…"
         case .error, .disconnected: return "Offline"
+        }
+    }
+}
+
+/// Behind the chat panel: flat in Studio, glass in the classic look.
+private struct TogetherPanelBack: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if Studio.on {
+            content.background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        } else {
+            content
+                .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
         }
     }
 }

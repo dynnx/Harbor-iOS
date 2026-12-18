@@ -43,8 +43,8 @@ struct SportsPlaysSection: View {
     var body: some View {
         let style = SportsDrawStyle.app(game)
         if game.group != "basketball" {
-            Picker("Show", selection: $everything) { Text("Key moments").tag(false); Text("Every play").tag(true) }
-                .pickerStyle(.segmented).padding(.horizontal, Spacing.page)
+            HarborSegments("Show", selection: $everything, options: [(false, "Key moments"), (true, "Every play")])
+                .padding(.horizontal, Spacing.page)
         }
         let rows = plays
         if rows.isEmpty {
@@ -69,7 +69,7 @@ struct SportsPlaysSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
-            if p.isScoring, let h = p.homeScore, let a = p.awayScore { Text("\(h)–\(a)").font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(Color.ink) }
+            if p.isScoring, let h = p.homeScore, let a = p.awayScore { Text("\(h)–\(a)").font(.system(size: 14, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.ink) }
         }
         .padding(.vertical, 9)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.edgeSoft).frame(height: 1) }
@@ -107,7 +107,7 @@ struct SportsStatsTab: View {
     }
 
     private func key(_ side: SportsSide, _ color: Color) -> some View {
-        HStack(spacing: 6) { Circle().fill(color).frame(width: 9, height: 9); Text(side.shortName).font(.system(size: 13, weight: .bold)).foregroundStyle(Color.ink) }
+        HStack(spacing: 6) { Circle().fill(color).frame(width: 9, height: 9); Text(side.shortName).font(.system(size: 13, weight: .sportsBold)).foregroundStyle(Color.ink) }
     }
 }
 
@@ -147,7 +147,7 @@ struct SportsLineupsTab: View {
             SportsLogo(url: side.logoURL, name: side.name, size: 20)
             Text(side.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.ink)
             Spacer()
-            Text(formation ?? "").font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(Color.inkMuted)
+            Text(formation ?? "").font(.system(size: 14, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.inkMuted)
         }
     }
 
@@ -157,13 +157,13 @@ struct SportsLineupsTab: View {
         ForEach(players) { p in
             NavigationLink(value: SportsRoute.player(id: p.id, name: p.name, leagueKey: game.leagueDef?.key ?? "")) {
                 HStack(spacing: 10) {
-                    Text(p.jersey).font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(Color.inkSubtle).frame(width: 26, alignment: .trailing)
+                    Text(p.jersey).font(.system(size: 13, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.inkSubtle).frame(width: 26, alignment: .trailing)
                     Text(p.name).font(.system(size: 14.5)).foregroundStyle(Color.ink)
                     if p.goals > 0 { ForEach(0..<min(5, p.goals), id: \.self) { _ in Image(systemName: "soccerball").font(.system(size: 10)).foregroundStyle(Color.ink) } }
                     if p.yellowCards > 0 { card(.yellow) }
                     if p.redCards > 0 { card(.red) }
-                    if p.substitutedIn { Image(systemName: "arrow.up").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.success) }
-                    if p.substitutedOut { Image(systemName: "arrow.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.danger) }
+                    if p.substitutedIn { Image(systemName: "arrow.up").font(.system(size: 10, weight: .sportsBold)).foregroundStyle(Color.success) }
+                    if p.substitutedOut { Image(systemName: "arrow.down").font(.system(size: 10, weight: .sportsBold)).foregroundStyle(Color.danger) }
                     Spacer()
                     Text(p.position).font(.system(size: 12.5)).foregroundStyle(Color.inkSubtle)
                 }
@@ -181,8 +181,8 @@ struct SportsPlayersTab: View {
     @State private var side = SportsTeamSide.home
 
     var body: some View {
-        Picker("Team", selection: $side) { Text(game.home.shortName).tag(SportsTeamSide.home); Text(game.away.shortName).tag(SportsTeamSide.away) }
-            .pickerStyle(.segmented).padding(.horizontal, Spacing.page)
+        HarborSegments("Team", selection: $side, options: [(.home, game.home.shortName), (.away, game.away.shortName)])
+            .padding(.horizontal, Spacing.page)
         let id = side == .home ? game.home.id : game.away.id
         ForEach(detail.playerStats.filter { $0.teamID == id && !$0.rows.isEmpty }) { table in
             SportsBlock(title: table.name.isEmpty ? "Players" : table.name, note: table.note.nilIfEmpty, padded: false) {

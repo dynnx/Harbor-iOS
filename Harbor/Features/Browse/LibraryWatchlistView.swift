@@ -32,10 +32,21 @@ struct LibraryWatchlistView: View {
             case .year: "Year"
             }
         }
+        /// The short word on Studio's sort pill.
+        var short: String {
+            switch self {
+            case .added: "Added"
+            case .watched: "Watched"
+            case .title: "Title"
+            case .year: "Year"
+            }
+        }
     }
 
     @SceneStorage("library.watchlist.filter") private var filter: Filter = .all
     @AppStorage("library.watchlist.sort") private var sort: Sort = .added
+    @AppStorage(LibraryPictures.key) private var asPictures = false
+    @Environment(\.horizontalSizeClass) private var width
     /// Release years, looked up lazily because library entries don't store one.
     @State private var years: [String: Int] = [:]
 
@@ -61,21 +72,103 @@ struct LibraryWatchlistView: View {
     }
 
     var body: some View {
+        Group { if Studio.library { studio } else { classic } }
+            .task(id: sort == .year ? all.map(\.id).joined(separator: ",") : "") {
+                if sort == .year { await loadYears() }
+            }
+    }
+
+    // MARK: Studio
+
+    private var studio: some View {
         let entries = visible
-        ScrollView {
+        // Letters only help a long list that is in their order.
+        let letters = sort == .title && entries.count > 24 ? firstByLetter(entries) : [:]
+        return ScrollViewReader { reader in
+            ScrollView {
+                if all.isEmpty { emptyState } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        studioControls
+                        if entries.isEmpty { noMatches } else {
+                            LibraryTitles(metas: entries.map(\.meta), trailing: letters.isEmpty ? Spacing.page : LibraryLetters.width + 4) { meta in
+                                if let entry = LibraryStore.shared.entry(meta.id) { studioCell(entry, meta) }
+                            }
+                            .animation(.studioBase, value: entries.map(\.id))
+                        }
+                    }
+                    .padding(.top, 6)
+                    .padding(.bottom, 28)
+                }
+            }
+            .libraryScroll()
+            .overlay(alignment: .trailing) {
+                if !letters.isEmpty { LibraryLetters(first: letters) { reader.scrollTo(scrollId($0, in: entries), anchor: .top) } }
+            }
+        }
+    }
+
+    private var studioControls: some View {
+        LibraryFilterBar {
+            ForEach(Filter.allCases) { option in
+                Chip(title: option.title, isSelected: filter == option) { withAnimation(.studioBase) { filter = option } }
+            }
+            Menu {
+                Picker("Sort by", selection: $sort) {
+                    ForEach(Sort.allCases) { Text($0.title).tag($0) }
+                }
+            } label: {
+                StudioMenuLabel(title: sort.short, symbol: "arrow.up.arrow.down")
+            }
+            .accessibilityLabel("Sort by \(sort.title)")
+        }
+    }
+
+    private func studioCell(_ entry: LibraryEntry, _ meta: MetaItem) -> some View {
+        let year = years[entry.id].map(String.init)
+        return NavigationLink(value: meta) {
+            LibraryTitleLabel(meta: meta, detail: year.map { "\($0), \(MediaTypes.singular(entry.type))" }, showBookmark: false)
+        }
+        .contextMenu { cellMenu(entry, meta) }
+        .accessibilityLabel(entry.name)
+        .accessibilityHint("Opens details. Long press for options.")
+    }
+
+    private func firstByLetter(_ entries: [LibraryEntry]) -> [String: String] {
+        Dictionary(entries.map { (LibraryLetters.letter(of: Self.sortKey($0.name)), $0.id) }) { a, _ in a }
+    }
+
+    /// What to scroll to for a title: itself, or the row of pictures it is in.
+    private func scrollId(_ id: String, in entries: [LibraryEntry]) -> String {
+        guard asPictures, let index = entries.firstIndex(where: { $0.id == id }) else { return id }
+        return LibraryPictures.rows(entries.count, isWide: width == .regular).first { $0.range.contains(index) }?.id ?? id
+    }
+
+    private var emptyState: some View {
+        EmptyStateView(symbol: "bookmark", title: "Your watchlist is empty",
+                       message: "Tap the bookmark button on any movie or series to save it here for later.")
+            .frame(minHeight: 460)
+    }
+
+    private var noMatches: some View {
+        EmptyStateView(symbol: "line.3.horizontal.decrease",
+                       title: "No \(filter.title.lowercased()) saved",
+                       message: "Nothing in your watchlist matches this filter.",
+                       actionTitle: "Show all") { filter = .all }
+            .frame(minHeight: 340)
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
+        let entries = visible
+        return ScrollView {
             if all.isEmpty {
-                EmptyStateView(symbol: "bookmark", title: "Your watchlist is empty",
-                               message: "Tap the bookmark button on any movie or series to save it here for later.")
-                    .frame(minHeight: 460)
+                emptyState
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     controls
                     if entries.isEmpty {
-                        EmptyStateView(symbol: "line.3.horizontal.decrease",
-                                       title: "No \(filter.title.lowercased()) saved",
-                                       message: "Nothing in your watchlist matches this filter.",
-                                       actionTitle: "Show all") { filter = .all }
-                            .frame(minHeight: 340)
+                        noMatches
                     } else {
                         LazyVGrid(columns: columns, spacing: 16) {
                             ForEach(entries) { entry in
@@ -88,9 +181,6 @@ struct LibraryWatchlistView: View {
                 }
                 .padding(.bottom, 28)
             }
-        }
-        .task(id: sort == .year ? all.map(\.id).joined(separator: ",") : "") {
-            if sort == .year { await loadYears() }
         }
     }
 
@@ -138,37 +228,39 @@ struct LibraryWatchlistView: View {
             }
         }
         .buttonStyle(.pressScale)
-        .contextMenu {
-            Button(role: .destructive) {
-                Haptics.tap()
-                withAnimation(.harbor()) { _ = LibraryStore.shared.toggleWatchlist(meta) }
-            } label: {
-                Label("Remove from Watchlist", systemImage: "bookmark.slash")
-            }
-            if !ListsStore.shared.lists.isEmpty {
-                Menu {
-                    ForEach(ListsStore.shared.lists) { list in
-                        Button {
-                            ListsStore.shared.toggle(meta, in: list.id)
-                        } label: {
-                            Label(list.name, systemImage: list.contains(entry.id) ? "checkmark" : "plus")
-                        }
-                    }
-                } label: {
-                    Label("Add to List", systemImage: "text.badge.plus")
-                }
-            }
-            if entry.type == "movie" {
-                let watched = LibraryStore.shared.isWatched(metaId: entry.id, videoId: entry.id)
-                Button {
-                    LibraryStore.shared.setWatched(!watched, meta: meta, videoIds: [entry.id])
-                } label: {
-                    Label(watched ? "Mark as Unwatched" : "Mark as Watched", systemImage: watched ? "eye.slash" : "eye")
-                }
-            }
-        }
+        .contextMenu { cellMenu(entry, meta) }
         .accessibilityLabel(entry.name)
         .accessibilityHint("Opens details. Long press for options.")
+    }
+
+    @ViewBuilder private func cellMenu(_ entry: LibraryEntry, _ meta: MetaItem) -> some View {
+        Button(role: .destructive) {
+            Haptics.tap()
+            withAnimation(.harbor()) { _ = LibraryStore.shared.toggleWatchlist(meta) }
+        } label: {
+            Label("Remove from Watchlist", systemImage: "bookmark.slash")
+        }
+        if !ListsStore.shared.lists.isEmpty {
+            Menu {
+                ForEach(ListsStore.shared.lists) { list in
+                    Button {
+                        ListsStore.shared.toggle(meta, in: list.id)
+                    } label: {
+                        Label(list.name, systemImage: list.contains(entry.id) ? "checkmark" : "plus")
+                    }
+                }
+            } label: {
+                Label("Add to List", systemImage: "text.badge.plus")
+            }
+        }
+        if entry.type == "movie" {
+            let watched = LibraryStore.shared.isWatched(metaId: entry.id, videoId: entry.id)
+            Button {
+                LibraryStore.shared.setWatched(!watched, meta: meta, videoIds: [entry.id])
+            } label: {
+                Label(watched ? "Mark as Unwatched" : "Mark as Watched", systemImage: watched ? "eye.slash" : "eye")
+            }
+        }
     }
 
     /// Ignores a leading article so "The Bear" sorts under B.

@@ -170,7 +170,7 @@ final class ChromecastSession {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(12))
             guard let self, self.readyContinuation != nil else { return }
-            self.fail(CastError("Couldn't reach the device. Check it's on the same Wi-Fi as this iPhone."))
+            self.fail(CastError("Couldn't reach the device. Check it's on the same Wi-Fi as this \(CastHere.name)."))
         }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             readyContinuation = continuation

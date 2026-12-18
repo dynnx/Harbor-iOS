@@ -38,6 +38,10 @@ struct AddonsView: View {
     @State private var configureTarget: ConfigureTarget?
     @State private var preview: InstallLink?
     @State private var alertMessage: String?
+    @State private var installedCategory: AddonCategory = .all
+    @State private var orderNext = false
+    @State private var showCommunity = false
+    @State private var showExtensions = false
 
     private var store: AddonStore { AddonStore.shared }
     private var settings: AppSettings { AppSettings.shared }
@@ -47,17 +51,44 @@ struct AddonsView: View {
     }
 
     var body: some View {
+        page
+            .environment(\.editMode, $editMode)
+            .scrollDismissesKeyboard(.immediately)
+            .refreshable {
+                if segment == .installed { await store.refreshManifests() } else { await directory.load(force: true) }
+            }
+            .task(id: segment) {
+                if segment == .discover { await directory.load() }
+            }
+            .onChange(of: segment) { _, _ in
+                withAnimation(.harbor()) { editMode = orderNext ? .active : .inactive }
+                orderNext = false
+            }
+            .sheet(isPresented: $showAddURL) { AddonURLSheet() }
+            .sheet(item: $configureTarget) { AddonConfigureView(configureURL: $0.url, name: $0.name) }
+            .sheet(item: $preview) { AddonInstallSheet(url: $0.url) }
+            .alert("Couldn't install addon", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(alertMessage ?? "")
+            }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var classic: some View {
         List {
             Section {
-                Picker("Section", selection: $segment) {
-                    ForEach(Segment.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                HarborSegments("Section", selection: $segment, options: Segment.allCases.map { ($0, $0.rawValue) })
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
 
                 addByURLRow
                 communityRow
+                extensionsRow
             }
             .listSectionSpacing(14)
 
@@ -68,27 +99,164 @@ struct AddonsView: View {
         }
         .listStyle(.insetGrouped)
         .harborList()
-        .environment(\.editMode, $editMode)
-        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Addons")
         .toolbar { toolbar }
-        .refreshable {
-            if segment == .installed { await store.refreshManifests() } else { await directory.load(force: true) }
+    }
+
+    // MARK: Studio
+
+    private var studio: some View {
+        List {
+            Section {
+                studioHeader
+                StudioTabs(options: [(Segment.installed, "Installed"), (Segment.discover, "Browse")], selection: $segment, inset: 0)
+                    .padding(.bottom, 24) // clear of the group's rounded corners, which would cut the line
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            .listSectionSpacing(0)
+
+            switch segment {
+            case .installed: studioInstalled
+            case .discover: studioBrowse
+            }
         }
-        .task(id: segment) {
-            if segment == .discover { await directory.load() }
+        .listStyle(.insetGrouped)
+        .harborList()
+        .contentMargins(.top, 4, for: .scrollContent)
+        .studioBarTitle("Addons")
+        .toolbar {
+            // The header can be out of sight while the list is being ordered.
+            if editMode.isEditing {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { setOrdering(false) } label: { Image(systemName: "checkmark") }
+                        .accessibilityLabel("Finish changing the order")
+                }
+            }
         }
-        .onChange(of: segment) { _, _ in
-            withAnimation(.harbor()) { editMode = .inactive }
+        .navigationDestination(isPresented: $showCommunity) { CommunityAddonsView() }
+        .navigationDestination(isPresented: $showExtensions) { MangaExtensionsView() }
+    }
+
+    private var studioHeader: some View {
+        StudioPageHeader(title: "Addons", count: store.addons.count) {
+            if editMode.isEditing {
+                Button("Done") { setOrdering(false) }.buttonStyle(.studio(.primary, size: .small))
+            } else {
+                Menu { studioMenu } label: { StudioIcon(symbol: "ellipsis") }
+                    .accessibilityLabel("More")
+                Button { showAddURL = true } label: { HStack(spacing: 6) { Image(systemName: "plus"); Text("Add") } }
+                    .buttonStyle(.studio(.primary, size: .small))
+                    .accessibilityLabel("Add addon by URL")
+            }
         }
-        .sheet(isPresented: $showAddURL) { AddonURLSheet() }
-        .sheet(item: $configureTarget) { AddonConfigureView(configureURL: $0.url, name: $0.name) }
-        .sheet(item: $preview) { AddonInstallSheet(url: $0.url) }
-        .alert("Couldn't install addon", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(alertMessage ?? "")
+        .studioHeaderRow()
+        .moveDisabled(true)
+    }
+
+    @ViewBuilder
+    private var studioMenu: some View {
+        Button { showAddURL = true } label: { Label("Add by URL", systemImage: "link") }
+        if store.addons.count > 1 {
+            Button { setOrdering(true) } label: { Label("Change the order", systemImage: "arrow.up.arrow.down") }
         }
+        Button { Task { await store.refreshManifests() } } label: { Label("Check for updates", systemImage: "arrow.clockwise") }
+            .disabled(store.isRefreshing)
+        Divider()
+        Button { showCommunity = true } label: { Label("Community addons", systemImage: "square.grid.2x2") }
+        Button { showExtensions = true } label: { Label("Extensions from other apps", systemImage: "puzzlepiece.extension") }
+    }
+
+    private func setOrdering(_ on: Bool) {
+        Haptics.select()
+        installedCategory = .all
+        if on, segment != .installed {
+            orderNext = true   // switching the tab ends ordering, so it starts from there
+            withAnimation(.studioBase) { segment = .installed }
+        } else {
+            withAnimation(.harbor()) { editMode = on ? .active : .inactive }
+        }
+    }
+
+    /// Only the kinds that something installed belongs to.
+    private var installedCategories: [AddonCategory] {
+        AddonCategory.allCases.filter { c in c == .all || store.addons.contains { c.matches($0.manifest) } }
+    }
+
+    /// The chosen kind. Without its chip on screen everything shows, so no addon gets stuck behind a filter.
+    private var shownCategory: AddonCategory {
+        store.addons.count > 3 && installedCategories.contains(installedCategory) ? installedCategory : .all
+    }
+
+    @ViewBuilder
+    private var studioInstalled: some View {
+        if store.addons.count > 3, !editMode.isEditing {
+            Section {
+                AddonChipRow(categories: installedCategories, selection: Binding(get: { shownCategory }, set: { installedCategory = $0 }))
+            }
+            .listSectionSpacing(14)
+        }
+        Section {
+            ForEach(store.addons.filter { shownCategory.matches($0.manifest) }) { addon in
+                NavigationLink {
+                    AddonDetailView(addon: addon)
+                } label: {
+                    InstalledAddonRow(addon: addon)
+                }
+                .harborRows()
+                .moveDisabled(shownCategory != .all)
+                .swipeActions(edge: .leading) { offButton(addon) }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    if !addon.isProtected {
+                        Button(role: .destructive) { remove(addon) } label: { Label("Remove", systemImage: "trash") }
+                    }
+                }
+            }
+            .onMove { if shownCategory == .all { store.move(from: $0, to: $1) } }
+        } footer: {
+            Text("Order is priority. Addons higher in the list are asked first, and their results lead when Respect addon order is on in Settings. Choose Change the order in the menu to drag them into place.")
+        }
+        studioPlaces
+    }
+
+    @ViewBuilder
+    private func offButton(_ addon: Addon) -> some View {
+        if !addon.isProtected {
+            let isOff = store.isOff(addon)
+            Button {
+                Haptics.select()
+                withAnimation(.harbor()) { store.setOff(!isOff, addon) }
+            } label: { Label(isOff ? "Turn on" : "Turn off", systemImage: isOff ? "power.circle.fill" : "power") }
+            .tint(Color.gray)
+        }
+    }
+
+    private func remove(_ addon: Addon) {
+        Haptics.warn()
+        withAnimation(.harbor()) { store.remove(addon) }
+    }
+
+    @ViewBuilder
+    private var studioBrowse: some View {
+        studioPlaces
+        discoverSections
+    }
+
+    /// The other places addons come from.
+    private var studioPlaces: some View {
+        Section {
+            NavigationLink { CommunityAddonsView() } label: {
+                SettingsLinkLabel(title: "Community addons", detail: "Top, trending and new from stremio-addons.net", symbol: "square.grid.2x2")
+            }
+            .moveDisabled(true)
+            NavigationLink { MangaExtensionsView() } label: {
+                SettingsLinkLabel(title: "Extensions from other apps", detail: "Streams, manga, novels and video sites, added by link",
+                                  symbol: "puzzlepiece.extension")
+            }
+            .moveDisabled(true)
+        }
+        .harborRows()
     }
 
     @ToolbarContentBuilder
@@ -130,7 +298,7 @@ struct AddonsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.pressScale)
-        .listRowBackground(Color.surface)
+        .harborRows()
         .moveDisabled(true)
     }
 
@@ -154,7 +322,30 @@ struct AddonsView: View {
             }
             .padding(.vertical, 4)
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
+        .moveDisabled(true)
+    }
+
+    private var extensionsRow: some View {
+        NavigationLink {
+            MangaExtensionsView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "puzzlepiece.extension.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.accent)
+                    .frame(width: 40, height: 40)
+                    .background(Color.accentSoft, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Extensions from other apps").font(.headline).foregroundStyle(Color.ink)
+                    Text("Streams, manga, novels and video sites, added by link")
+                        .font(.footnote).foregroundStyle(Color.inkMuted)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .harborRows()
         .moveDisabled(true)
     }
 
@@ -168,7 +359,8 @@ struct AddonsView: View {
                 } label: {
                     InstalledAddonRow(addon: addon)
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
+                .swipeActions(edge: .leading) { offButton(addon) }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if !addon.isProtected {
                         Button(role: .destructive) {
@@ -182,7 +374,7 @@ struct AddonsView: View {
             }
             .onMove { store.move(from: $0, to: $1) }
         } header: {
-            Text("\(store.addons.count) installed")
+            SettingsHeader("\(store.addons.count) installed")
         } footer: {
             Text("Order is priority. Addons higher in the list are asked first, and their results lead when Respect addon order is on in Settings. Tap Edit to drag them into place.")
         }
@@ -222,27 +414,21 @@ struct AddonsView: View {
                 }
             }
             .frame(minHeight: 44)
-            .listRowBackground(Color.surface)
+            .harborRows()
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(AddonCategory.allCases) { c in
-                        Chip(title: c.title, isSelected: category == c) {
-                            withAnimation(.harbor()) { category = c }
-                        }
-                    }
-                }
-                .padding(.horizontal, Spacing.page)
-            }
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            if !Studio.on { AddonChipRow(categories: AddonCategory.allCases, selection: $category) }
+        }
+        .listSectionSpacing(Studio.on ? 14 : 18)
+
+        if Studio.on {
+            Section { AddonChipRow(categories: AddonCategory.allCases, selection: $category) }
+                .listSectionSpacing(14)
         }
 
         switch directory.phase {
         case .idle, .loading:
             Section {
-                ForEach(0..<8, id: \.self) { _ in DirectoryRowSkeleton().listRowBackground(Color.surface) }
+                ForEach(0..<8, id: \.self) { _ in DirectoryRowSkeleton().harborRows() }
             }
             .accessibilityLabel("Loading the addon directory")
         case .failed:
@@ -274,10 +460,15 @@ struct AddonsView: View {
                                      onOpen: { preview = InstallLink(url: entry.transportUrl) },
                                      onInstall: { install(entry) },
                                      onConfigure: { configureTarget = ConfigureTarget(transportUrl: entry.transportUrl, name: entry.manifest.name) })
-                            .listRowBackground(Color.surface)
+                            .harborRows()
                     }
                 } header: {
-                    Text("\(entries.count) \(entries.count == 1 ? "addon" : "addons")")
+                    if Studio.on {
+                        Text("\(entries.count) \(entries.count == 1 ? "addon" : "addons")").textCase(nil)
+                            .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+                    } else {
+                        Text("\(entries.count) \(entries.count == 1 ? "addon" : "addons")")
+                    }
                 } footer: {
                     Text("This is the public Stremio community directory. Harbor doesn't vet, host or endorse these addons or what they provide.")
                 }
@@ -301,18 +492,200 @@ struct AddonsView: View {
     }
 }
 
+/// The kinds of addon as chips, on the page itself.
+private struct AddonChipRow: View {
+    let categories: [AddonCategory]
+    @Binding var selection: AddonCategory
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(categories) { c in
+                    Chip(title: c.title, isSelected: selection == c) {
+                        withAnimation(.harbor()) { selection = c }
+                    }
+                }
+            }
+            .padding(.horizontal, Studio.on ? 0 : Spacing.page)
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+}
+
+// MARK: - Studio parts
+
+/// An addon's logo without the edge the classic look draws around it.
+struct StudioAddonLogo: View {
+    let manifest: AddonManifest
+    var size: CGFloat = 44
+
+    var body: some View {
+        RemoteImage(manifest.logo, contentMode: .fit, maxPoints: size) {
+            ZStack {
+                Color.elevated
+                Text(String(manifest.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                    .font(.studio(size * 0.4, .semibold)).foregroundStyle(Color.inkMuted)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(Color.elevated)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// What an addon offers, as small quiet tags.
+struct StudioAddonTags: View {
+    let manifest: AddonManifest
+
+    private var words: [String] {
+        manifest.capabilities.map(\.title) + (manifest.usesP2P ? ["P2P"] : []) + (manifest.isAdult ? ["18+"] : [])
+    }
+
+    var body: some View {
+        if !words.isEmpty {
+            FlowLayout(spacing: 5) {
+                ForEach(words, id: \.self) { word in
+                    Text(word).font(.studio(Studio.microSize, .medium)).foregroundStyle(Color.inkMuted)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color.elevated, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Provides " + ListFormatter.localizedString(byJoining: words))
+        }
+    }
+}
+
+/// The reminder that addons come from other people, as plain small text.
+struct StudioAddonNote: View {
+    var body: some View {
+        Text("Addons are made and run by third parties. Harbor doesn't vet, host or control what they provide. Only install addons you trust and sources you're authorised to use.")
+            .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// An addon you can add: logo, name, a grey line, two lines of what it does, and a dark pill.
+struct StudioAddonListing: View {
+    let manifest: AddonManifest
+    let caption: String
+    var captionSymbol: String? = nil
+    var captionLabel: String? = nil
+    let isInstalled: Bool
+    let isInstalling: Bool
+    let onOpen: () -> Void
+    let onInstall: () -> Void
+    let onConfigure: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button(action: onOpen) { info }
+                .buttonStyle(StudioDimStyle())
+                .accessibilityHint("Shows details")
+            action
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var info: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                StudioAddonLogo(manifest: manifest)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(manifest.name).font(.studio(16, .medium)).foregroundStyle(Color.ink).lineLimit(1)
+                    HStack(spacing: 4) {
+                        if let captionSymbol { Image(systemName: captionSymbol).font(.system(size: 10)).accessibilityHidden(true) }
+                        Text(caption).lineLimit(1).truncationMode(.middle)
+                    }
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(captionLabel ?? caption)
+                }
+            }
+            if let d = manifest.description, !d.isEmpty {
+                Text(d).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(2).multilineTextAlignment(.leading)
+            }
+            StudioAddonTags(manifest: manifest)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var action: some View {
+        if isInstalled {
+            Text("Installed").font(.studio(Studio.metaSize, .medium)).foregroundStyle(Color.inkSubtle)
+                .fixedSize().frame(minHeight: 44)
+        } else if isInstalling {
+            ProgressView().frame(width: 76, height: 44).accessibilityLabel("Installing")
+        } else if manifest.needsConfiguration {
+            pill("Configure", action: onConfigure).accessibilityHint("Opens this addon's setup page")
+        } else {
+            pill("Install", action: onInstall)
+        }
+    }
+
+    private func pill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.studio(.secondary, size: .small))
+            .fixedSize()
+            .frame(minHeight: 44)
+            .accessibilityLabel("\(title) \(manifest.name)")
+    }
+}
+
 // MARK: - Rows
 
 struct InstalledAddonRow: View {
     let addon: Addon
+    private var isOff: Bool { AddonStore.shared.isOff(addon) }
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                StudioAddonLogo(manifest: addon.manifest)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(addon.manifest.name).font(.studio(16, .medium)).foregroundStyle(Color.ink).lineLimit(1)
+                        if addon.isProtected {
+                            Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Color.inkSubtle)
+                                .accessibilityLabel("Built in")
+                        }
+                    }
+                    Text("v\(addon.manifest.version) · \(addon.host)")
+                        .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).lineLimit(1).truncationMode(.middle)
+                }
+                if isOff {
+                    Spacer(minLength: 0)
+                    Text("Off").font(.studio(Studio.metaSize, .medium)).foregroundStyle(Color.inkMuted)
+                }
+            }
+            .opacity(isOff ? 0.6 : 1)
+            if let d = addon.manifest.description, !d.isEmpty {
+                Text(d).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(2)
+            }
+            StudioAddonTags(manifest: addon.manifest)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var classic: some View {
         HStack(alignment: .top, spacing: 12) {
             AddonLogo(manifest: addon.manifest, size: 46)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(addon.manifest.name).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
                     Text("v\(addon.manifest.version)").font(.caption).foregroundStyle(Color.inkSubtle).lineLimit(1)
+                    if isOff { Text("Off").font(.caption.weight(.semibold)).foregroundStyle(Color.inkMuted) }
                     if addon.isProtected {
                         Image(systemName: "lock.fill").font(.caption2).foregroundStyle(Color.inkSubtle)
                             .accessibilityLabel("Built in")
@@ -336,6 +709,16 @@ struct DirectoryRow: View {
     let onConfigure: () -> Void
 
     var body: some View {
+        if Studio.on {
+            StudioAddonListing(manifest: entry.manifest, caption: URL(string: entry.transportUrl)?.host ?? "v\(entry.manifest.version)",
+                               isInstalled: isInstalled, isInstalling: isInstalling,
+                               onOpen: onOpen, onInstall: onInstall, onConfigure: onConfigure)
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         HStack(alignment: .center, spacing: 10) {
             Button(action: onOpen) {
                 HStack(alignment: .top, spacing: 12) {

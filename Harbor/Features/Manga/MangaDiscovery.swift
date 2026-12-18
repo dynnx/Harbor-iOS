@@ -65,12 +65,14 @@ struct MangaUpdatesRail: View {
                             NavigationLink(value: u.manga) {
                                 MangaCard(manga: u.manga, width: 118, caption: u.chapters.last?.label)
                                     .overlay(alignment: .topTrailing) {
-                                        Text(u.chapters.count == 1 ? "NEW" : "\(u.chapters.count) NEW")
+                                        if Studio.on {
+                                            StudioArtPill(text: u.chapters.count == 1 ? "New" : "\(u.chapters.count) new").padding(6).accessibilityHidden(true)
+                                        } else { Text(u.chapters.count == 1 ? "NEW" : "\(u.chapters.count) NEW")
                                             .font(.system(size: 10, weight: .bold)).foregroundStyle(Color.onAccent)
                                             .padding(.horizontal, 7).padding(.vertical, 4)
                                             .background(Color.accent, in: Capsule())
                                             .padding(6)
-                                            .accessibilityHidden(true)
+                                            .accessibilityHidden(true) }
                                     }
                             }
                             .buttonStyle(.pressScale)
@@ -107,9 +109,12 @@ struct MangaFilterSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Order") {
+                Section {
                     Picker("Sort by", selection: $filter.sort) { ForEach(MangaFilter.sorts, id: \.value) { Text($0.title).tag($0.value) } }
+                } header: {
+                    SettingsHeader("Order")
                 }
+                .readingRows()
                 Section {
                     FlowLayout(spacing: 8) {
                         ForEach(MangaFilter.genreNames, id: \.self) { g in
@@ -121,7 +126,7 @@ struct MangaFilterSheet: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     .listRowBackground(Color.clear)
                 } header: {
-                    Text("Genres")
+                    SettingsHeader("Genres")
                 } footer: {
                     if filter.genres.count > 1 { Text("Shows titles that have all \(filter.genres.count).") }
                 }
@@ -142,6 +147,7 @@ struct MangaFilterSheet: View {
                         ForEach([60, 70, 75, 80, 85], id: \.self) { Text("\($0)% or better").tag($0) }
                     }
                 }
+                .readingRows()
             }
             .formStyle(.grouped)
             .harborList()
@@ -203,18 +209,20 @@ struct MangaHistoryView: View {
                         .accessibilityLabel("Chapters finished per day, last two weeks")
                     }
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
-            Section(text.isEmpty ? "History" : "Results") {
+            Section {
                 ForEach(rows) { e in
                     Group {
                         if TVMangaLink.needsSource(e.id) { NavigationLink(value: e.summary) { row(e) } }
                         else { Button { reading = MangaReaderRequest(manga: e.summary, chapterId: nil) } label: { row(e) } }
                     }
-                        .listRowBackground(Color.surface)
+                        .harborRows()
                         .swipeActions { Button("Remove", role: .destructive) { store.removeProgress(e.id) } }
                         .contextMenu { NavigationLink(value: e.summary) { Label("Open title", systemImage: "book") } }
                 }
+            } header: {
+                if Studio.on { SettingsHeader(text.isEmpty ? "History" : "Results") } else { Text(text.isEmpty ? "History" : "Results") }
             }
         }
         .harborList()
@@ -239,7 +247,7 @@ struct MangaHistoryView: View {
     }
 
     private func row(_ e: MangaProgressEntry) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Studio.on ? 14 : 12) {
             MangaCover(url: e.cover, title: "", radius: Radius.sm).frame(width: 44, height: 66)
             VStack(alignment: .leading, spacing: 3) {
                 Text(e.title).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink).lineLimit(2)

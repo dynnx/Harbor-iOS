@@ -26,6 +26,7 @@ struct AddToListMenu<MenuLabel: View>: View {
                     Text(list.name)
                     Text(list.items.count == 1 ? "1 title" : "\(list.items.count) titles")
                 }
+                .toggleStyle(.automatic)
             }
             if !store.lists.isEmpty { Divider() }
             Button {
@@ -69,11 +70,85 @@ struct LibraryListsView: View {
     @State private var renaming: UserList?
     @State private var deleting: UserList?
     @State private var name = ""
+    /// Studio: the covers give way to a plain list that can be dragged into order.
+    @State private var arranging = false
+
+    // MARK: Studio
+
+    private var studio: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 8) {
+                    Button { startCreating() } label: { Label("New list", systemImage: "plus") }
+                        .buttonStyle(.studio(.primary))
+                    Spacer(minLength: 0)
+                    StudioIconButton(symbol: "arrow.up.arrow.down", label: "Reorder or delete lists", size: 36) {
+                        withAnimation(.studioBase) { arranging = true }
+                    }
+                }
+                .padding(.leading, Spacing.page).padding(.trailing, Spacing.page - 4)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 14, alignment: .top)], spacing: 24) {
+                    ForEach(Array(ListsStore.shared.lists.enumerated()), id: \.element.id) { index, list in
+                        NavigationLink { UserListDetailView(listId: list.id) } label: {
+                            VStack(alignment: .leading, spacing: 9) {
+                                LibraryMosaic(metas: list.items.prefix(4).map(\.meta))
+                                StudioCardText(title: list.name, detail: list.items.isEmpty ? "Empty" : list.items.count == 1 ? "1 title" : "\(list.items.count) titles")
+                            }
+                        }
+                        .buttonStyle(.pressScale)
+                        .contextMenu { listMenu(list) }
+                        .accessibilityElement(children: .combine)
+                        .studioRise(index)
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+            .padding(.top, 12).padding(.bottom, 28)
+        }
+        .libraryScroll()
+    }
+
+    private var arrangeList: some View {
+        let store = ListsStore.shared
+        return List {
+            HStack {
+                Text("Drag to reorder").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+                Spacer()
+                Button("Done") { withAnimation(.studioBase) { arranging = false } }.buttonStyle(.studio(.primary, size: .small))
+            }
+            .plainRow(insets: EdgeInsets(top: 12, leading: Spacing.page, bottom: 6, trailing: Spacing.page))
+            ForEach(store.lists) { list in
+                StudioRow(title: list.name, detail: list.items.isEmpty ? "Empty" : list.items.count == 1 ? "1 title" : "\(list.items.count) titles") {
+                    LibraryMosaic(metas: list.items.prefix(4).map(\.meta)).frame(width: 48)
+                }
+                .plainRow(insets: EdgeInsets(top: 0, leading: Spacing.page, bottom: 0, trailing: Spacing.page))
+                .contextMenu { listMenu(list) }
+            }
+            .onDelete { offsets in
+                if let i = offsets.first, store.lists.indices.contains(i) { deleting = store.lists[i] }
+            }
+            .onMove { store.moveLists(from: $0, to: $1) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .environment(\.editMode, .constant(.active))
+        .libraryScroll()
+    }
+
+    @ViewBuilder private func listMenu(_ list: UserList) -> some View {
+        Button {
+            name = list.name
+            renaming = list
+        } label: { Label("Rename", systemImage: "pencil") }
+        Button(role: .destructive) { deleting = list } label: { Label("Delete List", systemImage: "trash") }
+    }
 
     var body: some View {
         let store = ListsStore.shared
         Group {
-            if store.lists.isEmpty {
+            if Studio.library, !store.lists.isEmpty {
+                if arranging { arrangeList } else { studio }
+            } else if store.lists.isEmpty {
                 ScrollView {
                     EmptyStateView(symbol: "list.bullet.rectangle", title: "No lists yet",
                                    message: "Group titles any way you like: weekend movies, comfort shows, things to watch together.",
@@ -89,14 +164,8 @@ struct LibraryListsView: View {
                             } label: {
                                 ListRow(list: list)
                             }
-                            .listRowBackground(Color.surface)
-                            .contextMenu {
-                                Button {
-                                    name = list.name
-                                    renaming = list
-                                } label: { Label("Rename", systemImage: "pencil") }
-                                Button(role: .destructive) { deleting = list } label: { Label("Delete List", systemImage: "trash") }
-                            }
+                            .harborRows()
+                            .contextMenu { listMenu(list) }
                         }
                         .onDelete { offsets in
                             // Deleting a list is not undoable, so confirm first.
@@ -121,6 +190,7 @@ struct LibraryListsView: View {
                 .scrollContentBackground(.hidden)
             }
         }
+        .onChange(of: store.lists.isEmpty) { if store.lists.isEmpty { arranging = false } }
         .alert("New List", isPresented: $creating) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
@@ -191,13 +261,67 @@ struct UserListDetailView: View {
     @State private var renaming = false
     @State private var confirmingDelete = false
     @State private var name = ""
+    @State private var arranging = false
     @Environment(\.dismiss) private var dismiss
+
+    // MARK: Studio
+
+    private func studio(_ list: UserList) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                LibraryListHeader(name: list.name, line: list.items.count == 1 ? "1 title" : "\(list.items.count) titles",
+                                  metas: list.items.prefix(4).map(\.meta))
+                    .overlay(alignment: .bottomTrailing) { LibraryRowsButton().padding(.trailing, Spacing.page - 4) }
+                LibraryTitles(metas: list.items.map(\.meta)) { meta in
+                    NavigationLink(value: meta) { LibraryTitleLabel(meta: meta) }
+                        .contextMenu { itemMenu(meta) }
+                        .accessibilityLabel(meta.name)
+                        .accessibilityHint("Opens details. Long press for options.")
+                }
+                .animation(.studioBase, value: list.items.map(\.id))
+            }
+            .padding(.top, 8).padding(.bottom, 28)
+        }
+        .studioBarTitle(list.name, after: 90)
+    }
+
+    /// The titles as plain rows to drag into order or take out.
+    private func arrangeList(_ list: UserList) -> some View {
+        List {
+            ForEach(list.items) { item in
+                StudioRow(title: item.name, detail: item.meta.libraryLine) { LibraryThumb(meta: item.meta, width: 44) }
+                    .plainRow(insets: EdgeInsets(top: 0, leading: Spacing.page, bottom: 0, trailing: Spacing.page))
+                    .contextMenu { itemMenu(item.meta) }
+            }
+            .onDelete { ListsStore.shared.removeItems(at: $0, from: listId) }
+            .onMove { ListsStore.shared.moveItems(in: listId, from: $0, to: $1) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle(list.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private func itemMenu(_ meta: MetaItem) -> some View {
+        Button {
+            LibraryStore.shared.toggleWatchlist(meta)
+        } label: {
+            let inList = LibraryStore.shared.isInWatchlist(meta.id)
+            Label(inList ? "Remove from Watchlist" : "Add to Watchlist", systemImage: inList ? "bookmark.slash" : "bookmark")
+        }
+        Button(role: .destructive) {
+            withAnimation(.harbor()) { ListsStore.shared.remove(meta.id, from: listId) }
+        } label: { Label("Remove from List", systemImage: "minus.circle") }
+    }
 
     var body: some View {
         let store = ListsStore.shared
         let list = store.list(listId)
         Group {
-            if let list, !list.items.isEmpty {
+            if Studio.library, let list, !list.items.isEmpty {
+                if arranging { arrangeList(list) } else { studio(list) }
+            } else if let list, !list.items.isEmpty {
                 List {
                     ForEach(list.items) { item in
                         NavigationLink(value: item.meta) {
@@ -215,18 +339,8 @@ struct UserListDetailView: View {
                             }
                             .padding(.vertical, 2)
                         }
-                        .listRowBackground(Color.surface)
-                        .contextMenu {
-                            Button {
-                                LibraryStore.shared.toggleWatchlist(item.meta)
-                            } label: {
-                                let inList = LibraryStore.shared.isInWatchlist(item.id)
-                                Label(inList ? "Remove from Watchlist" : "Add to Watchlist", systemImage: inList ? "bookmark.slash" : "bookmark")
-                            }
-                            Button(role: .destructive) {
-                                withAnimation(.harbor()) { store.remove(item.id, from: listId) }
-                            } label: { Label("Remove from List", systemImage: "minus.circle") }
-                        }
+                        .harborRows()
+                        .contextMenu { itemMenu(item.meta) }
                     }
                     .onDelete { store.removeItems(at: $0, from: listId) }
                     .onMove { store.moveItems(in: listId, from: $0, to: $1) }
@@ -246,8 +360,13 @@ struct UserListDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if let list, list.items.count > 1 { EditButton() }
+                if Studio.library {
+                    if arranging, list?.items.isEmpty == false { Button("Done") { withAnimation(.studioBase) { arranging = false } } }
+                } else if let list, list.items.count > 1 { EditButton() }
                 Menu {
+                    if Studio.library, !arranging, list?.items.isEmpty == false {
+                        Button { withAnimation(.studioBase) { arranging = true } } label: { Label("Edit titles", systemImage: "arrow.up.arrow.down") }
+                    }
                     Button {
                         name = list?.name ?? ""
                         renaming = true

@@ -55,6 +55,8 @@
 	<string>1</string>
 	<key>HarborSharedKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(HARBOR_BUNDLE_ID).shared</string>
+	<key>HarborVersion</key>
+	<string>$(HARBOR_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

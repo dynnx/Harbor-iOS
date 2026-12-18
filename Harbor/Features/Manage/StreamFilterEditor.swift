@@ -14,7 +14,7 @@ struct StreamFiltersView: View {
             } footer: {
                 Text("Only matching streams are listed. When nothing matches, Harbor shows them all.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
 
             Section {
                 ForEach($settings.streamFilters) { $filter in
@@ -34,7 +34,7 @@ struct StreamFiltersView: View {
                 }
                 .tint(Color.accent)
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
         .scrollContentBackground(.hidden)
         .harborBackground()
@@ -48,13 +48,15 @@ private struct StreamFilterEditor: View {
 
     var body: some View {
         List {
-            Section("Name") { TextField("Filter name", text: $filter.name) }
-                .listRowBackground(Color.surface)
+            Section { TextField("Filter name", text: $filter.name) } header: {
+                SettingsHeader("Name")
+            }
+                .harborRows()
             group("Resolution", StreamCustomFilter.resolutions, $filter.resolution)
             group("Source", StreamCustomFilter.sources, $filter.source)
             group("Video", StreamCustomFilter.codecs, $filter.codec)
             group("Audio", StreamCustomFilter.audios, $filter.audio)
-            Section("More") {
+            Section {
                 Toggle("HDR only", isOn: $filter.requireHDR).tint(Color.accent)
                 Toggle("Cached or direct only", isOn: $filter.cachedOnly).tint(Color.accent)
                 Picker("Largest file", selection: $filter.maxSizeGB) {
@@ -65,8 +67,10 @@ private struct StreamFilterEditor: View {
                     Text("Any").tag(0)
                     ForEach([1, 5, 10, 25, 50, 100], id: \.self) { Text("\($0)+").tag($0) }
                 }
+            } header: {
+                SettingsHeader("More")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
         .scrollContentBackground(.hidden)
         .harborBackground()
@@ -75,7 +79,7 @@ private struct StreamFilterEditor: View {
     }
 
     private func group(_ title: String, _ options: [String], _ chosen: Binding<[String]>) -> some View {
-        Section(title) {
+        Section {
             ForEach(options, id: \.self) { option in
                 let isOn = chosen.wrappedValue.contains(option)
                 Button {
@@ -89,7 +93,9 @@ private struct StreamFilterEditor: View {
                 }
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
+        } header: {
+            SettingsPlainHeader(title)
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }

@@ -424,7 +424,7 @@ struct MangaReaderView: View {
         HStack(spacing: 10) {
             Text("\(store.server(model.manga.serverId)?.name ?? "This source") sends pages out of order.").font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            Button("Switch source") { sheet = .sources }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.accent).frame(minHeight: 44)
+            Button("Switch source") { sheet = .sources }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Studio.on ? .white : Color.accent).frame(minHeight: 44)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
@@ -482,6 +482,11 @@ struct MangaReaderView: View {
     }
 
     // MARK: Controls
+
+    /// A flat dark strip in Studio, the system's blur in the classic look.
+    private var barFill: AnyShapeStyle {
+        Studio.on ? AnyShapeStyle(Color(white: 0.055).opacity(0.95)) : AnyShapeStyle(.ultraThinMaterial.opacity(0.96))
+    }
 
     private var topBar: some View {
         HStack(spacing: 2) {
@@ -548,8 +553,8 @@ struct MangaReaderView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.white)
         .padding(.horizontal, 6)
-        .padding(.bottom, 6)
-        .background(.ultraThinMaterial.opacity(0.96), ignoresSafeAreaEdges: [.top, .horizontal])
+        .padding(.bottom, Studio.on ? 2 : 6)
+        .background(barFill, ignoresSafeAreaEdges: [.top, .horizontal])
         .environment(\.colorScheme, .dark)
     }
 
@@ -588,8 +593,8 @@ struct MangaReaderView: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 6)
-        .padding(.top, 6)
-        .background(.ultraThinMaterial.opacity(0.96), ignoresSafeAreaEdges: [.bottom, .horizontal])
+        .padding(.top, Studio.on ? 2 : 6)
+        .background(barFill, ignoresSafeAreaEdges: [.bottom, .horizontal])
         .environment(\.colorScheme, .dark)
     }
 }

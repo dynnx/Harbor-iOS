@@ -13,25 +13,30 @@ struct SettingsTrackersSection: View {
                 TrackersSettingsView()
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: hub.hasLinked ? "checkmark.arrow.trianglehead.counterclockwise" : "arrow.trianglehead.2.clockwise")
-                        .font(.system(size: 24))
-                        .foregroundStyle(hub.hasLinked ? Color.accent : Color.inkSubtle)
-                        .frame(width: 40)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Trackers").foregroundStyle(Color.ink)
-                        Text(hub.hasLinked ? hub.linkedNames.joined(separator: ", ") : "None connected")
-                            .font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(1)
-                    }
+                    SettingsIcon(symbol: "arrow.trianglehead.2.clockwise", tint: hub.hasLinked ? Color.accent : Color.ink)
+                    SettingsRowText(title: "Trackers", detail: hub.hasLinked ? hub.linkedNames.joined(separator: ", ") : "None connected")
                 }
                 .padding(.vertical, 2)
             }
         } header: {
-            Text("Trackers")
+            SettingsHeader("Trackers")
         } footer: {
             Text("Connect Trakt, Simkl, AniList or MyAnimeList to keep what you watch in sync, or Letterboxd to see your lists.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
+    }
+}
+
+/// The same row in Studio, where the Settings page groups it with the other services.
+struct SettingsTrackersLink: View {
+    private var hub: TrackerHub { TrackerHub.shared }
+
+    var body: some View {
+        NavigationLink { TrackersSettingsView() } label: {
+            SettingsLinkLabel(title: "Trackers",
+                              detail: hub.hasLinked ? hub.linkedNames.joined(separator: ", ") : "Trakt, Simkl, AniList, MyAnimeList or Letterboxd",
+                              symbol: "arrow.trianglehead.2.clockwise", value: hub.hasLinked ? "\(hub.linkedNames.count)" : "None")
+        }
     }
 }
 
@@ -66,12 +71,13 @@ private struct TrackerAccountRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.title2)
-                .foregroundStyle(Color.success)
+            Image(systemName: Studio.on ? "checkmark" : "checkmark.seal.fill")
+                .font(Studio.on ? .system(size: 16, weight: .medium) : .title2)
+                .foregroundStyle(Studio.on ? Color.ink : Color.success)
+                .frame(width: Studio.on ? 26 : nil)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name ?? "Connected").foregroundStyle(Color.ink).lineLimit(1)
+                Text(name ?? "Connected").font(Studio.on ? .studio(16, .medium) : nil).foregroundStyle(Color.ink).lineLimit(1)
                 Text(detail).font(.footnote).foregroundStyle(Color.inkMuted)
             }
             Spacer(minLength: 0)
@@ -207,8 +213,10 @@ private struct WatchedPointSection: View {
             } label: {
                 SettingLabel(title: "Count as watched at", detail: "How far through a title has to be before Harbor and your trackers mark it watched.")
             }
-        } header: { Text("Watched") }
-        .listRowBackground(Color.surface)
+        } header: {
+            SettingsHeader("Watched")
+        }
+        .harborRows()
     }
 }
 
@@ -231,7 +239,7 @@ private struct TraktSettingsSection: View {
                               isOn: $store.scrobbleEnabled)
                 SettingToggle(title: "Sync watchlist", detail: "Watchlist changes go to Trakt, and your Trakt watchlist is added here.",
                               isOn: $store.syncWatchlist)
-                SettingToggle(title: "Import history and progress", detail: "Bring watched films, episodes and paused playback from Trakt into your library.",
+                SettingToggle(title: "Import history and progress", detail: "Bring watched films, episodes, paused playback and your next episodes from Trakt into your library.",
                               isOn: $store.importLibrary)
                 Button {
                     Haptics.tap()
@@ -292,7 +300,7 @@ private struct TraktSettingsSection: View {
                 .disabled(store.signIn.isBusy || (store.useOwnApp && !store.hasOwnCredentials))
             }
         } header: {
-            Text("Trakt")
+            SettingsHeader("Trakt")
         } footer: {
             if !store.isConnected {
                 Text(store.useOwnApp
@@ -300,7 +308,7 @@ private struct TraktSettingsSection: View {
                      : "Track what you watch, bring in your watchlist and get recommendations. You connect with a short code at trakt.tv; the sign-in is completed through Harbor's Trakt service, as in the desktop app.")
             }
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private var syncLine: String {
@@ -319,9 +327,21 @@ private struct SimklSettingsSection: View {
         @Bindable var store = SimklStore.shared
         Section {
             if store.isConnected {
-                TrackerAccountRow(name: store.username, detail: "Connected to Simkl")
+                TrackerAccountRow(name: store.username, detail: syncLine, busy: store.isSyncing)
+                if let error = store.lastError { StatusLine(kind: .failure, text: error) }
                 SettingToggle(title: "Scrobble playback", detail: "Show what you're watching on Simkl and mark it watched when you finish.",
                               isOn: $store.scrobbleEnabled)
+                SettingToggle(title: "Import watchlist", detail: "Adds your Plan to watch list from Simkl to the watchlist here.",
+                              isOn: $store.importWatchlist)
+                SettingToggle(title: "Import history and progress", detail: "Bring watched films, episodes and your next episodes from Simkl into your library.",
+                              isOn: $store.importLibrary)
+                Button {
+                    Haptics.tap()
+                    Task { await store.sync(everything: true) }
+                } label: {
+                    Label("Sync now", systemImage: "arrow.clockwise")
+                }
+                .disabled(store.isSyncing || !(store.importLibrary || store.importWatchlist))
                 TrackerDisconnectButton(service: "Simkl") { store.signOut() }
             } else if case .waiting(let code) = store.signIn {
                 TrackerCodeRows(service: "Simkl", code: code) { store.cancelSignIn() }
@@ -345,11 +365,17 @@ private struct SimklSettingsSection: View {
                 .tint(Color.inkMuted)
             }
         } header: {
-            Text("Simkl")
+            SettingsHeader("Simkl")
         } footer: {
             if !store.isConnected { Text("Films, shows and anime. You connect with a short PIN at simkl.com.") }
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
+    }
+
+    private var syncLine: String {
+        if store.isSyncing { return "Syncing…" }
+        if let last = store.lastSync { return "Synced \(last.formatted(.relative(presentation: .named)))" }
+        return "Connected to Simkl"
     }
 }
 
@@ -414,13 +440,13 @@ private struct AniListSettingsSection: View {
                 .tint(Color.inkMuted)
             }
         } header: {
-            Text("AniList")
+            SettingsHeader("AniList")
         } footer: {
             if !store.isConnected {
                 Text("AniList shows a long token after you approve. Copy all of it and paste it here. Your own client needs the redirect URL https://anilist.co/api/v2/oauth/pin.")
             }
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private func connect() {
@@ -498,13 +524,13 @@ private struct MALSettingsSection: View {
                 }
             }
         } header: {
-            Text("MyAnimeList")
+            SettingsHeader("MyAnimeList")
         } footer: {
             if !store.isConnected {
                 Text("After you approve, copy the code (or the whole address of the page you land on) and paste it here. Your own app must use App Type “other”.")
             }
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private func connect() {
@@ -552,12 +578,12 @@ private struct LetterboxdSettingsSection: View {
                 if let failure = store.failure { StatusLine(kind: .failure, text: failure) }
             }
         } header: {
-            Text("Letterboxd")
+            SettingsHeader("Letterboxd")
         } footer: {
             Text(store.isConnected ? "Your lists are in the Library too. Harbor only reads them."
                  : "Your watchlist and liked films, read from your public profile. No password needed. Lists come through stremboxd.com, which sees the username.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private func connect() { Task { await store.connect(typed) } }

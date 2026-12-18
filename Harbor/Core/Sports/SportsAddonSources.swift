@@ -118,7 +118,7 @@ enum SportsAddonSources {
 
     /// Listings in installed addons that carry `game`, fixtures before broadcaster channels. Bounded to 24 seconds.
     static func listings(for game: SportsGame) async -> [Listing] {
-        let addons = await MainActor.run { AddonStore.shared.addons }
+        let addons = await MainActor.run { AddonStore.shared.active }
         let reqs = requests(addons, game: game)
         guard !reqs.isEmpty else { return [] }
         let evidence = SportsEventEvidence(game: game)

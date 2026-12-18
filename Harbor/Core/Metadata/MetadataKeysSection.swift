@@ -30,11 +30,11 @@ private struct MetadataLanguageSection: View {
                 SettingToggle(title: "Translate names too", detail: "Off keeps English names on posters.", isOn: $store.translatesTitles)
             }
         } header: {
-            Text("Language")
+            SettingsHeader("Language")
         } footer: {
             Text("Translations come from TMDB and need your TMDB key. Addon catalogs stay in their own language.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }
 
@@ -57,11 +57,11 @@ private struct MetadataRegionSection: View {
                 .font(.callout)
             }
         } header: {
-            Text("Watch region")
+            SettingsHeader("Watch region")
         } footer: {
             Text("Streaming availability comes from TMDB (data by JustWatch) and needs your TMDB key.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }
 
@@ -118,7 +118,7 @@ private struct MetadataKeyEditor: View {
         } footer: {
             Text(service.footer)
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     @ViewBuilder private var savedRows: some View {

@@ -22,7 +22,7 @@ struct MangaBookmarksView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
                 .swipeActions { Button("Remove", role: .destructive) { store.removeBookmark(mark) } }
                 .contextMenu { NavigationLink(value: mark.manga) { Label("Open title", systemImage: "book") } }
             }
@@ -45,7 +45,7 @@ struct MangaCollectionsView: View {
             VStack(alignment: .leading, spacing: Spacing.section) {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeader(title: "Lists")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12)], spacing: 12) {
+                    if Studio.on { studioLists } else { LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12)], spacing: 12) {
                         ForEach(MangaCollectionList.all) { list in
                             NavigationLink(value: list) {
                                 HStack(spacing: 12) {
@@ -63,7 +63,7 @@ struct MangaCollectionsView: View {
                             .buttonStyle(.pressScale)
                         }
                     }
-                    .padding(.horizontal, Spacing.page)
+                    .padding(.horizontal, Spacing.page) }
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeader(title: "Worlds")
@@ -79,6 +79,23 @@ struct MangaCollectionsView: View {
         }
         .harborBackground()
         .navigationTitle("Manga collections").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var studioLists: some View {
+        VStack(spacing: 0) {
+            ForEach(MangaCollectionList.all) { list in
+                NavigationLink(value: list) {
+                    StudioRow(title: list.name, detail: list.subtitle) { EmptyView() } trailing: {
+                        Text("\(list.titles.count)").font(.studio(Studio.metaSize)).monospacedDigit().foregroundStyle(Color.inkSubtle)
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle).accessibilityHidden(true)
+                    }
+                }
+                .buttonStyle(StudioDimStyle())
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 4)
+        .studioGroup()
+        .padding(.horizontal, Spacing.page)
     }
 
     private func tile(_ world: MangaUniverse) -> some View {
@@ -118,11 +135,13 @@ private struct MangaEntriesPage: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: Spacing.rail, alignment: .top)], alignment: .leading, spacing: 18) {
                     ForEach(entries) { MangaItemLink(item: .listed($0)) }
                 }
-                .padding(.horizontal, Spacing.page).padding(.vertical, 12)
+                .padding(.horizontal, Spacing.page).padding(.vertical, 12).studioFade()
             } else if let failure {
                 EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load", message: failure, actionTitle: "Try again") { Task { await read() } }.frame(minHeight: 420)
             } else if entries != nil {
                 EmptyStateView(symbol: "books.vertical", title: "Nothing here", message: "AniList has no manga for this right now.").frame(minHeight: 420)
+            } else if Studio.on {
+                ReadingGridSkeleton(count: 12).padding(.horizontal, Spacing.page).padding(.vertical, 12)
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
             }

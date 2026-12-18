@@ -21,6 +21,10 @@ struct CastButton: View {
     var onCastStart: () -> Void = {}
     /// The cast ended (stopped here, stopped on the TV, finished or failed), with the TV's last position in seconds.
     var onCastEnd: ((Double) -> Void)? = nil
+    /// Set when another Harbor can look this title up: it shows the Harbors on the network in the same list.
+    var harborJob: HarborCast.Job? = nil
+    /// Set by the player: AirPlay video goes through the system player.
+    var airPlay: CastAirPlay? = nil
 
     @State private var showing = false
     private var store: CastStore { CastStore.shared }
@@ -38,23 +42,35 @@ struct CastButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(store.isCasting ? "Casting to \(store.activeDevice?.name ?? "a device")" : "Cast to a TV")
+        .accessibilityLabel(store.isCasting ? "Casting to \(store.activeDevice?.name ?? "a device")" : "Cast to another screen")
         .accessibilityAddTraits(store.isCasting ? .isSelected : [])
         .sheet(isPresented: $showing) {
             CastPickerSheet(media: CastMedia(url: url, headers: headers, title: title, poster: poster,
                                              position: position, isLive: isLive),
-                            onCastStart: onCastStart, onCastEnd: onCastEnd)
+                            onCastStart: onCastStart, onCastEnd: onCastEnd, harborJob: harborJob, airPlay: airPlay)
         }
     }
 }
 
 /// Device list. Switches to `CastRemoteView` once a cast is running.
+/// AirPlay from the cast list. Harbor's own player can't hand video to AirPlay, so it opens the system player.
+struct CastAirPlay {
+    /// Why AirPlay video can't take this stream; nil when it can.
+    var problem: String?
+    var open: () -> Void
+}
+
 struct CastPickerSheet: View {
     let media: CastMedia
     var onCastStart: () -> Void = {}
     var onCastEnd: ((Double) -> Void)? = nil
+    var harborJob: HarborCast.Job? = nil
+    var airPlay: CastAirPlay? = nil
 
     @Environment(\.dismiss) private var dismiss
+    @State private var harbors = HarborCast.shared
+    @State private var code = ""
+    @FocusState private var typingCode: Bool
     private var store: CastStore { CastStore.shared }
     private var ability: CastAbility { CastAbility.check(url: media.url, headers: media.headers) }
 
@@ -68,7 +84,7 @@ struct CastPickerSheet: View {
                 }
             }
             .harborBackground()
-            .navigationTitle(store.isCasting ? "Casting" : "Cast to a device")
+            .navigationTitle(store.isCasting ? "Casting" : "Cast to another screen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -93,13 +109,33 @@ struct CastPickerSheet: View {
         .onAppear {
             store.errorMessage = nil
             store.beginDiscovery()
+            if harborJob != nil { harbors.begin() }
         }
-        .onDisappear { store.endDiscovery() }
+        .onDisappear {
+            store.endDiscovery()
+            if harborJob != nil { harbors.end() }
+        }
     }
 
     @ViewBuilder private var picker: some View {
         ScrollView {
+            VStack(alignment: .leading, spacing: Studio.on ? 30 : 22) {
+                if let harborJob {
+                    switch harbors.stage {
+                    case .code(let peer), .checking(let peer): harborCode(peer)
+                    default: harborSection(harborJob)
+                    }
+                }
+                if let airPlay, !harbors.stage.wantsCode { airPlaySection(airPlay) }
+                if !harbors.stage.wantsCode { tvSection }
+            }
+            .padding(Spacing.page)
+        }
+    }
+
+    @ViewBuilder private var tvSection: some View {
             VStack(alignment: .leading, spacing: 14) {
+                sectionTitle("TVs and speakers", detail: "Chromecast and Google TV, Roku, and smart TVs from Samsung, LG, Sony and others (DLNA)")
                 if case .notCastable(let reason) = ability {
                     notice(symbol: "tv.slash", title: "This stream can't be cast", text: reason)
                 } else if !store.discoveryEnabled {
@@ -116,23 +152,181 @@ struct CastPickerSheet: View {
                     }
                     if store.devices.isEmpty {
                         notice(symbol: "tv.badge.wifi", title: store.isScanning ? "Looking for devices" : "No devices found",
-                               text: "Chromecast, Roku and DLNA TVs on the same Wi-Fi show up here. Make sure the TV is on, and that Local Network is allowed for Harbor in the Settings app.")
+                               text: "Chromecast, Google TV, Roku and DLNA TVs on the same Wi-Fi show up here. Make sure the TV is on, and that Local Network is allowed for Harbor in the Settings app.")
+                        if Studio.on, !store.isScanning {
+                            Button("Search again") {
+                                Haptics.tap()
+                                store.refresh()
+                            }
+                            .buttonStyle(.studio(.primary, size: .large, fill: true))
+                        }
                     } else {
                         VStack(spacing: 0) {
                             ForEach(Array(store.devices.enumerated()), id: \.element.id) { index, device in
-                                if index > 0 { Divider().overlay(Color.edgeSoft).padding(.leading, 58) }
+                                if index > 0, !Studio.on { Divider().overlay(Color.edgeSoft).padding(.leading, 58) }
                                 row(device)
                             }
                         }
-                        .harborCard()
+                        .castList()
                         Text("The TV fetches the stream by itself, so it plays only what it can decode. Subtitles and the audio track chosen here are not sent.")
                             .font(.footnote)
                             .foregroundStyle(Color.inkSubtle)
                     }
                 }
             }
-            .padding(Spacing.page)
+    }
+
+    // MARK: Other Harbors
+
+    @ViewBuilder private func harborSection(_ job: HarborCast.Job) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Harbor apps", detail: "Goes on in Harbor on an Apple TV, Google TV, computer or iPhone, with its own subtitles and best source")
+            if let problem = harbors.problem { StatusLine(kind: .failure, text: problem) }
+            if harbors.peers.isEmpty {
+                HStack(spacing: 10) {
+                    if harbors.looking { ProgressView().controlSize(.small) }
+                    Text(harbors.looking ? "Looking for other Harbors…" : "No other Harbor is open on this Wi-Fi. Open Harbor on the TV or computer. On a computer, also let other devices find it in Settings, Remotes.")
+                        .font(.footnote).foregroundStyle(Color.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 4)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(harbors.peers.enumerated()), id: \.element.id) { index, peer in
+                        if index > 0, !Studio.on { Divider().overlay(Color.edgeSoft).padding(.leading, 58) }
+                        harborRow(peer, job)
+                    }
+                }
+                .castList()
+            }
         }
+    }
+
+    private func harborRow(_ peer: HarborPeer, _ job: HarborCast.Job) -> some View {
+        let busy = harbors.stage.peer == peer
+        return listRow(symbol: peer.symbol, title: peer.name,
+                       detail: busy ? "Sending…" : (harbors.isPaired(peer) ? "Harbor · \(peer.brand)" : "Harbor · \(peer.brand) · asks for a code the first time"),
+                       busy: busy) {
+            Haptics.select()
+            harbors.pick(peer, finishing(job))
+        }
+        .disabled(harbors.stage.isBusy || store.connectingID != nil)
+    }
+
+    /// The same job, but the sheet goes away once the other Harbor took it.
+    private func finishing(_ job: HarborCast.Job) -> HarborCast.Job {
+        var job = job
+        let sent = job.sent
+        job.sent = { peer in
+            dismiss()
+            sent(peer)
+        }
+        return job
+    }
+
+    @ViewBuilder private func harborCode(_ peer: HarborPeer) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Type the code shown on \(peer.name)", detail: "Only the first time. After that, \(peer.name) knows this \(CastHere.name).")
+            TextField("0000", text: $code)
+                .font(Studio.on ? .studio(32, .semibold) : .system(size: 34, weight: .bold, design: .rounded)).monospacedDigit().multilineTextAlignment(.center)
+                .foregroundStyle(Color.ink)
+                .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                .focused($typingCode)
+                .padding(.vertical, 12)
+                .castCard()
+                .accessibilityLabel("Code")
+                .onChange(of: code) { _, now in
+                    let digits = String(now.filter(\.isASCII).filter(\.isNumber).prefix(4))
+                    if digits != now { code = digits } else if digits.count == 4 { harbors.submit(code: digits) }
+                }
+                .onChange(of: harbors.problem) { if harbors.problem != nil { code = "" } }
+                .onAppear { code = ""; typingCode = true }
+            if harbors.stage.isBusy { ProgressView().frame(maxWidth: .infinity) }
+            if let problem = harbors.problem { StatusLine(kind: .failure, text: problem) }
+            if Studio.on {
+                Button("Back") { harbors.back() }.buttonStyle(.studio(.secondary, size: .large, fill: true))
+            } else {
+                Button("Back") { harbors.back() }
+                    .buttonStyle(PrimaryPillStyle(tint: .surface, foreground: .ink))
+            }
+        }
+    }
+
+    // MARK: AirPlay
+
+    @ViewBuilder private func airPlaySection(_ airPlay: CastAirPlay) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("AirPlay", detail: "Apple TV, AirPlay TVs from Samsung, LG, Sony and others, and Macs")
+            VStack(spacing: 0) {
+                listRow(symbol: "airplay.video", title: "AirPlay video",
+                        detail: airPlay.problem == nil ? "Opens the system player and its AirPlay list" : "Not for this stream",
+                        busy: false) {
+                    Haptics.select()
+                    dismiss()
+                    // The sheet has to be gone before another screen can be shown over the player.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        airPlay.open()
+                    }
+                }
+                .disabled(airPlay.problem != nil || store.connectingID != nil)
+                .opacity(airPlay.problem == nil ? 1 : 0.5)
+                if !Studio.on { Divider().overlay(Color.edgeSoft).padding(.leading, 58) }
+                HStack(spacing: 12) {
+                    Image(systemName: "hifispeaker.2")
+                        .modifier(CastTile())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("AirPlay sound only").font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink)
+                        Text("HomePod, AirPlay speakers; the picture stays here").font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    AirPlayRouteButton().frame(width: 44, height: 44)
+                }
+                .padding(.horizontal, Studio.on ? 0 : 12)
+                .frame(minHeight: 58)
+            }
+            .castList()
+            if let problem = airPlay.problem {
+                Text(problem).font(.footnote).foregroundStyle(Color.inkSubtle).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: Pieces
+
+    private func sectionTitle(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(Studio.on ? .studio(17, .semibold) : .display(19)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+            Text(detail).font(.footnote).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func listRow(symbol: String, title: String, detail: String, busy: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .modifier(CastTile())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink).lineLimit(1)
+                    Text(detail).font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.inkSubtle)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, Studio.on ? 0 : 12)
+            .frame(minHeight: 58)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CastRowStyle())
     }
 
     private func row(_ device: CastDevice) -> some View {
@@ -146,10 +340,7 @@ struct CastPickerSheet: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: device.audioOnly ? "hifispeaker" : device.kind.symbol)
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(Color.accent)
-                    .frame(width: 34, height: 34)
-                    .background(Color.accentSoft, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+                    .modifier(CastTile())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(device.name)
@@ -171,12 +362,12 @@ struct CastPickerSheet: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Studio.on ? 0 : 12)
             .frame(minHeight: 58)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(busy)
+        .buttonStyle(CastRowStyle())
+        .disabled(busy || harbors.stage.isBusy)
         .opacity(busy && !connecting ? 0.5 : 1)
     }
 
@@ -190,33 +381,82 @@ struct CastPickerSheet: View {
 
     private var optIn: some View {
         VStack(alignment: .leading, spacing: 12) {
-            notice(symbol: "tv.badge.wifi", title: "Cast to a TV",
-                   text: "Harbor can look for Chromecast, Roku and DLNA devices on your Wi-Fi and play this stream on one. iOS will ask for permission to find devices on your local network.")
-            Button {
-                Haptics.tap()
-                store.discoveryEnabled = true
-            } label: {
-                Text("Look for devices").frame(maxWidth: .infinity)
+            notice(symbol: "tv.badge.wifi", title: "Find TVs and speakers",
+                   text: "Harbor can look for Chromecast and Google TV, Roku and DLNA smart TVs on your Wi-Fi and play this stream on one. iOS will ask for permission to find devices on your local network.")
+            if Studio.on {
+                Button("Look for devices") {
+                    Haptics.tap()
+                    store.discoveryEnabled = true
+                }
+                .buttonStyle(.studio(.primary, size: .large, fill: true))
+            } else {
+                Button {
+                    Haptics.tap()
+                    store.discoveryEnabled = true
+                } label: {
+                    Text("Look for devices").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryPillStyle(tint: .accent, foreground: .onAccent))
             }
-            .buttonStyle(PrimaryPillStyle(tint: .accent, foreground: .onAccent))
         }
     }
 
     private func notice(symbol: String, title: String, text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: 26, weight: .medium))
+                .font(.system(size: Studio.on ? 20 : 26, weight: Studio.on ? .regular : .medium))
                 .foregroundStyle(Color.inkMuted)
                 .accessibilityHidden(true)
-            Text(title).font(.display(20)).foregroundStyle(Color.ink)
+            Text(title).font(Studio.on ? .studio(Studio.bodySize, .semibold) : .display(20)).foregroundStyle(Color.ink)
             Text(text)
-                .font(.subheadline)
+                .font(Studio.on ? .studio(Studio.metaSize) : .subheadline)
                 .foregroundStyle(Color.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .harborCard()
+        .castCard()
+    }
+}
+
+/// The symbol before a device: a coloured tile in the classic look, a plain grey one in Studio.
+private struct CastTile: ViewModifier {
+    func body(content: Content) -> some View {
+        if Studio.on {
+            content
+                .font(.system(size: 17, weight: .regular)).foregroundStyle(Color.ink)
+                .frame(width: 40, height: 40)
+                .background(Color.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        } else {
+            content
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(Color.accent)
+                .frame(width: 34, height: 34)
+                .background(Color.accentSoft, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        }
+    }
+}
+
+/// Rows dim while pressed in Studio; the classic ones act like the plain style.
+private struct CastRowStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        if Studio.on { Button(configuration).buttonStyle(StudioDimStyle()) } else { Button(configuration).buttonStyle(.plain) }
+    }
+}
+
+private extension View {
+    /// Studio's lists sit on the page itself.
+    @ViewBuilder func castList() -> some View { if Studio.on { self } else { harborCard() } }
+    @ViewBuilder func castCard() -> some View { if Studio.on { studioGroup() } else { harborCard() } }
+}
+
+private extension HarborCast.Stage {
+    /// The code entry takes the whole sheet.
+    var wantsCode: Bool {
+        switch self {
+        case .code, .checking: true
+        default: false
+        }
     }
 }
 
@@ -243,23 +483,38 @@ struct CastRemoteView: View {
                 }
                 if store.canSeek { seekBar }
                 transport
-                Button(role: .destructive) {
-                    Haptics.tap()
-                    Task {
-                        await store.stop()
-                        dismiss()
-                    }
-                } label: {
-                    Label("Stop casting", systemImage: "xmark.circle.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.danger)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Color.danger.opacity(0.14), in: Capsule())
-                }
-                .buttonStyle(.pressScale)
+                if Studio.on { studioStop } else { classicStop }
             }
             .padding(Spacing.page)
         }
+    }
+
+    private var studioStop: some View {
+        Button("Stop casting", role: .destructive) {
+            Haptics.tap()
+            Task {
+                await store.stop()
+                dismiss()
+            }
+        }
+        .buttonStyle(.studio(.danger, size: .large, fill: true))
+    }
+
+    private var classicStop: some View {
+        Button(role: .destructive) {
+            Haptics.tap()
+            Task {
+                await store.stop()
+                dismiss()
+            }
+        } label: {
+            Label("Stop casting", systemImage: "xmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.danger)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(Color.danger.opacity(0.14), in: Capsule())
+        }
+        .buttonStyle(.pressScale)
     }
 
     private var header: some View {
@@ -275,7 +530,7 @@ struct CastRemoteView: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(store.media?.title ?? "")
-                    .font(.display(20))
+                    .font(Studio.on ? .studio(Studio.sectionSize, .semibold) : .display(20))
                     .foregroundStyle(Color.ink)
                     .lineLimit(2)
                 if let device = store.activeDevice {
@@ -286,7 +541,7 @@ struct CastRemoteView: View {
                 }
                 Text(stateText)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Color.accent)
+                    .foregroundStyle(Studio.on ? Color.inkSubtle : Color.accent)
             }
             Spacer(minLength: 0)
         }
@@ -312,7 +567,7 @@ struct CastRemoteView: View {
                     scrub = nil
                 }
             }
-            .tint(Color.accent)
+            .tint(Studio.on ? Color.ink : Color.accent)
             .accessibilityLabel("Position")
             .accessibilityValue("\(CastClock.display(shown)) of \(CastClock.display(length))")
             HStack {
@@ -362,11 +617,15 @@ struct CastRemoteView: View {
             Haptics.tap()
             action()
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: size, weight: .medium))
-                .foregroundStyle(Color.ink)
-                .frame(width: 52, height: 52)
-                .contentShape(Circle())
+            if Studio.on {
+                StudioIcon(symbol: symbol, size: 52)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: size, weight: .medium))
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 52, height: 52)
+                    .contentShape(Circle())
+            }
         }
         .buttonStyle(.pressScale)
         .accessibilityLabel(label)
@@ -391,10 +650,10 @@ struct CastSettingsSection: View {
                 }
             }
         } header: {
-            Text("Casting")
+            SettingsHeader("Casting")
         } footer: {
-            Text("Looks for Chromecast, Roku and DLNA devices on your Wi-Fi when you open the cast menu in the player. iOS asks for local network access the first time. Only direct and debrid streams can be cast; the TV plays them by itself.")
+            Text("Looks for Chromecast and Google TV, Roku and DLNA smart TVs on your Wi-Fi when you open the cast menu in the player. The same menu lists other Harbors and AirPlay. iOS asks for local network access the first time. Only direct and debrid streams can be cast; the TV plays them by itself.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }

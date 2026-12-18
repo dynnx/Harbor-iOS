@@ -17,22 +17,38 @@ struct AddonDetailView: View {
 
     var body: some View {
         List {
-            Section { header }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            Section {
+                if Studio.on { studioHeader } else { header }
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .listRowSeparator(Studio.on ? .hidden : .automatic)
+
+            if !addon.isProtected {
+                Section {
+                    SettingToggle(title: "Use this addon", detail: "Turned off, it stays installed but brings no catalogs, streams or subtitles.",
+                                  isOn: Binding(get: { !AddonStore.shared.isOff(addon) }, set: { on in
+                                      Haptics.select()
+                                      withAnimation(.harbor()) { AddonStore.shared.setOff(!on, addon) }
+                                  }))
+                }
+                .harborRows()
+            }
 
             if let d = manifest.description?.trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty {
-                Section("About") {
-                    Text(d).font(.subheadline).foregroundStyle(Color.inkMuted)
+                Section {
+                    Text(d).font(Studio.on ? .studio(Studio.labelSize) : .subheadline).foregroundStyle(Color.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
+                } header: {
+                    SettingsHeader("About")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
 
             providesSection
             catalogsSection
             addressSection
-            actionsSection
+            if Studio.on { studioActions } else { actionsSection }
         }
         .listStyle(.insetGrouped)
         .harborList()
@@ -49,6 +65,63 @@ struct AddonDetailView: View {
         } message: {
             Text("Its catalogs and sources disappear from Harbor. You can install it again at any time.")
         }
+    }
+
+    // MARK: Studio
+
+    private var studioHeader: some View {
+        VStack(spacing: 6) {
+            StudioAddonLogo(manifest: manifest, size: 72).padding(.bottom, 8)
+            Text(manifest.name)
+                .font(.studio(Studio.titleSize, .semibold)).foregroundStyle(Color.ink)
+                .multilineTextAlignment(.center)
+            Text("Version \(manifest.version) · \(addon.host)")
+                .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
+                .multilineTextAlignment(.center)
+            let words = facts
+            if !words.isEmpty {
+                Text(words.joined(separator: " · ")).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+            }
+            HStack(spacing: 10) {
+                if manifest.isConfigurable, let url = addon.configureURL {
+                    Button { configureTarget = ConfigureTarget(url: url, name: manifest.name) } label: {
+                        Label("Configure", systemImage: "slider.horizontal.3")
+                    }
+                    .buttonStyle(.studio(.primary))
+                }
+                if let url = addon.shareURL {
+                    ShareLink(item: url, subject: Text(manifest.name)) { Label("Share", systemImage: "square.and.arrow.up") }
+                        .buttonStyle(.studio(.secondary))
+                }
+            }
+            .padding(.top, 10)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+
+    private var facts: [String] {
+        (addon.isOfficial ? ["Official"] : []) + (addon.isProtected ? ["Built in"] : [])
+            + (manifest.usesP2P ? ["P2P"] : []) + (manifest.isAdult ? ["18+"] : [])
+    }
+
+    private var studioActions: some View {
+        Section {
+            if addon.isProtected {
+                Text("Harbor relies on this addon for its catalogs and metadata, so it can't be removed.")
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
+            } else {
+                Button(role: .destructive) { confirmRemove = true } label: {
+                    Text("Remove addon").font(.studio(16, .medium)).foregroundStyle(Color.danger)
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+            }
+        } footer: {
+            if !addon.isProtected, manifest.isConfigurable {
+                Text("Configure opens the addon's own setup page. Saving there replaces this install with your new settings.")
+            }
+        }
+        .harborRows()
     }
 
     private var header: some View {
@@ -82,11 +155,11 @@ struct AddonDetailView: View {
             ForEach(manifest.capabilities) { cap in
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(cap.title).foregroundStyle(Color.ink)
-                        Text(cap.detail).font(.footnote).foregroundStyle(Color.inkMuted)
+                        Text(cap.title).font(Studio.on ? .studio(16, .medium) : nil).foregroundStyle(Color.ink)
+                        Text(cap.detail).font(Studio.on ? .studio(Studio.metaSize) : .footnote).foregroundStyle(Color.inkMuted)
                     }
                 } icon: {
-                    Image(systemName: cap.symbol).foregroundStyle(Color.accent)
+                    Image(systemName: cap.symbol).foregroundStyle(Studio.on ? Color.inkMuted : Color.accent)
                 }
             }
             if !manifest.types.isEmpty {
@@ -105,9 +178,9 @@ struct AddonDetailView: View {
                     .font(.footnote).foregroundStyle(Color.inkSubtle)
             }
         } header: {
-            Text("Provides")
+            SettingsHeader("Provides")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     @ViewBuilder
@@ -117,9 +190,15 @@ struct AddonDetailView: View {
             Section {
                 ForEach(Array((expandCatalogs ? catalogs : Array(catalogs.prefix(6))).enumerated()), id: \.offset) { _, c in
                     HStack {
-                        Text(c.displayName).foregroundStyle(Color.ink)
+                        Text(c.displayName).font(Studio.on ? .studio(Studio.bodySize) : nil).foregroundStyle(Color.ink)
                         Spacer(minLength: 8)
-                        if c.isSearchOnly { Badge(text: "SEARCH") }
+                        if c.isSearchOnly {
+                            if Studio.on {
+                                Text("Search only").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+                            } else {
+                                Badge(text: "SEARCH")
+                            }
+                        }
                         Text(MediaTypes.plural(c.type)).font(.footnote).foregroundStyle(Color.inkSubtle)
                     }
                 }
@@ -129,9 +208,9 @@ struct AddonDetailView: View {
                     }
                 }
             } header: {
-                Text("Catalogs")
+                SettingsHeader("Catalogs")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
     }
 
@@ -153,7 +232,7 @@ struct AddonDetailView: View {
                     }
                 } label: {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .foregroundStyle(copied ? Color.success : Color.accent)
+                        .foregroundStyle(copied ? (Studio.on ? Color.ink : Color.success) : (Studio.on ? Color.inkMuted : Color.accent))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -161,11 +240,11 @@ struct AddonDetailView: View {
                 .accessibilityLabel(copied ? "Copied" : "Copy address")
             }
         } header: {
-            Text("Address")
+            SettingsHeader("Address")
         } footer: {
             Text("A configured addon's address can contain your personal settings, such as service keys. Share it only with people you trust.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private var actionsSection: some View {
@@ -194,6 +273,6 @@ struct AddonDetailView: View {
                 Text("Configure opens the addon's own setup page. Saving there replaces this install with your new settings.")
             }
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }

@@ -135,6 +135,8 @@ final class TogetherStore {
     @ObservationIgnored private var activityTask: Task<Void, Never>?
     @ObservationIgnored private var summonTask: Task<Void, Never>?
     @ObservationIgnored private(set) var lastInviteKey: String?
+    /// The room's own id for the invited title, which may differ from the id it plays under here.
+    @ObservationIgnored private(set) var lastInviteMediaId: String?
 
     private init() {
         let d = UserDefaults.standard
@@ -256,6 +258,7 @@ final class TogetherStore {
         incomingInvite = nil
         incomingSummon = nil
         lastInviteKey = nil
+        lastInviteMediaId = nil
         client.setProfile(name: effectiveName, color: colorHex)
         client.join(room)
         sync.roomChanged()
@@ -271,6 +274,7 @@ final class TogetherStore {
         incomingInvite = nil
         incomingSummon = nil
         lastInviteKey = nil
+        lastInviteMediaId = nil
         syncNotice = nil
         activity = nil
         defaults.removeObject(forKey: "together.lastRoom")
@@ -412,6 +416,7 @@ final class TogetherStore {
             show(reaction: TogetherReaction(name: name, emoji: emoji))
         case .invite(let from, let name, let invite, _):
             lastInviteKey = invite.key
+            lastInviteMediaId = invite.mediaId
             incomingSummon = nil
             incomingInvite = TogetherIncomingInvite(from: from, name: name, invite: invite)
             Haptics.success()

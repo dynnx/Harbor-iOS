@@ -192,12 +192,38 @@ final class TogetherPlayerSync {
         commandSeekSeq = [:]
     }
 
+    /// IMDb ids of titles the room named by their TMDB id; empty while one is looked up or when there is none.
+    private var imdbIds: [String: String] = [:]
+
     // MARK: Player access
 
     private func currentPlayer() -> PlayerViewModel? {
         guard let player = store.player ?? PlayerViewModel.current, !player.closed, !player.isLive,
               player.media != nil else { return nil }
         return player
+    }
+
+    /// What plays, under the id the room knows it by: a title the room calls "tmdb:603" is often "tt0133093" here, since
+    /// that is what the source addons understand.
+    private func roomMedia(_ player: PlayerViewModel) -> MediaRef? {
+        guard var media = player.media else { return nil }
+        let imdb = media.imdbId ?? media.metaId
+        for case let id? in [snapshot.syncState?.mediaId, store.lastInviteMediaId] where id != media.metaId {
+            if id == media.imdbId || imdbIds[id] == imdb { media.metaId = id; break }
+            findImdbId(of: id, series: media.isEpisode)
+        }
+        return media
+    }
+
+    private func findImdbId(of id: String, series: Bool) {
+        guard id.hasPrefix("tmdb:"), imdbIds[id] == nil else { return }
+        imdbIds[id] = ""
+        Task { [weak self] in
+            guard let imdb = await TMDB.imdbId(for: MetaItem(id: id, type: series ? "series" : "movie", name: "")), let self else { return }
+            self.imdbIds[id] = imdb
+            // What the room last said was put down to another title.
+            if let state = self.snapshot.syncState, state.mediaId == id { self.received(state) }
+        }
     }
 
     private func episode(of media: MediaRef) -> TogetherEpisode? {
@@ -255,11 +281,11 @@ final class TogetherPlayerSync {
     private func tick() {
         guard store.isInRoom else { return }
         let player = currentPlayer()
-        let newKey = player?.media.map(key(of:))
+        let newKey = player.flatMap(roomMedia).map(key(of:))
         if player !== vm || newKey != mediaKey { attach(player, key: newKey) }
         guard joined else { return }
         sendPresenceIfDue()
-        guard let vm, let media = vm.media else { return }
+        guard let vm, let media = roomMedia(vm) else { return }
         if !readySent, vm.isReady, vm.duration > 0 {
             readySent = true
             client.markReady(true)
@@ -338,11 +364,11 @@ final class TogetherPlayerSync {
     private func sendPresenceIfDue() {
         guard now - lastPresenceAt >= Self.presenceInterval, UIApplication.shared.applicationState == .active else { return }
         lastPresenceAt = now
-        guard let media = vm?.media else {
+        guard let media = vm.flatMap(roomMedia) else {
             client.sendPresence(location: ["kind": "home"])
             return
         }
-        var meta: TogetherJSON = ["id": media.metaId, "type": media.type == "series" ? "series" : "movie", "name": media.name]
+        var meta: TogetherJSON = ["id": TogetherWire.roomId(media.metaId, series: media.type == "series"), "type": media.type == "series" ? "series" : "movie", "name": media.name]
         if let poster = media.poster { meta["poster"] = poster }
         if let background = media.background { meta["background"] = background }
         var location: TogetherJSON = ["kind": "player", "meta": meta]
@@ -353,7 +379,7 @@ final class TogetherPlayerSync {
     // MARK: Guest
 
     func received(_ state: TogetherSyncState) {
-        guard state.updatedBy != store.clientId, !isHost, let vm, let media = vm.media else { return }
+        guard state.updatedBy != store.clientId, !isHost, let vm, let media = roomMedia(vm) else { return }
         if isDifferentMedia(state, media) {
             setFactor(1)
             anchor = nil
@@ -756,7 +782,7 @@ final class TogetherPlayerSync {
 
     private func publish(_ anchor: TogetherAnchor, _ vm: PlayerViewModel, now: Double, playAt: Double? = nil,
                          cause: TogetherCause?) {
-        guard let media = vm.media else { return }
+        guard let media = roomMedia(vm) else { return }
         currentCause = cause
         lastPublished = anchor
         lastPublishedAt = now

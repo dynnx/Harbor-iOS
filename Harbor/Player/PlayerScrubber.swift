@@ -14,8 +14,8 @@ struct PlayerScrubber: View {
             let duration = max(vm.duration, 0.001)
             let fraction = min(max(vm.displayPosition / duration, 0), 1)
             let buffered = min(max(vm.cachedUntil / duration, fraction), 1)
-            let trackHeight: CGFloat = vm.isScrubbing ? 8 : 4
-            let thumb: CGFloat = vm.isScrubbing ? 22 : 12
+            let trackHeight: CGFloat = vm.isScrubbing ? (Studio.on ? 6 : 8) : (Studio.on ? 3 : 4)
+            let thumb: CGFloat = vm.isScrubbing ? (Studio.on ? 18 : 22) : (Studio.on ? 10 : 12)
 
             ZStack(alignment: .leading) {
                 // Track
@@ -27,7 +27,7 @@ struct PlayerScrubber: View {
                 ForEach(vm.segments) { segment in
                     let start = min(max(segment.start / duration, 0), 1)
                     let end = min(max(segment.end / duration, 0), 1)
-                    Capsule().fill(Color.harborGold.opacity(0.85))
+                    Capsule().fill(Studio.on ? Color.white.opacity(0.45) : Color.harborGold.opacity(0.85))
                         .frame(width: max((end - start) * width, 3), height: trackHeight)
                         .offset(x: start * width)
                 }

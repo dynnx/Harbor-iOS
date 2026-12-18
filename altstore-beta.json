@@ -1,0 +1,67 @@
+{
+  "name": "Harbor Beta",
+  "subtitle": "Harbor betas for iPhone and iPad: new things first, more often",
+  "description": "Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose. An unofficial port of Harbor. This source also lists the beta versions. Betas get new features first and update more often, and can be a little rougher.",
+  "iconURL": "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/icon.png",
+  "website": "https://github.com/dynnx/Harbor-iOS",
+  "tintColor": "#F4A259",
+  "featuredApps": [
+    "io.github.dynnx.harbor"
+  ],
+  "apps": [
+    {
+      "name": "Harbor",
+      "bundleIdentifier": "io.github.dynnx.harbor",
+      "developerName": "Dynnx",
+      "subtitle": "Harbor Beta: new things first",
+      "localizedDescription": "Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, in a native app.\n\nHarbor hosts no media and comes with no sources. It also works as the remote for Harbor on Apple TV.\n\nAn unofficial port of Harbor, the desktop app.",
+      "iconURL": "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/icon.png",
+      "tintColor": "#F4A259",
+      "category": "entertainment",
+      "screenshots": [
+        "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/home.jpg",
+        "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/discover.jpg",
+        "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/manga.jpg",
+        "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/detail.jpg"
+      ],
+      "versions": [
+        {
+          "version": "1.2.0",
+          "buildVersion": "3",
+          "date": "2026-12-15",
+          "localizedDescription": "Skating and snow sports calendars, Twitch and YouTube streams and trailers inside Harbor, alerts when a channel goes live, a Next game widget and the score on the Lock Screen. Leaving the app no longer jumps to the end of the video.",
+          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.2.0/Harbor-iOS.ipa",
+          "size": 24411522,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.1.0",
+          "buildVersion": "2",
+          "date": "2026-12-13",
+          "localizedDescription": "Offline mode with movie, episode and manga downloads. Sports and esports for the teams you pick. A rebuilt manga reader, free live channels you can add, and a full remote for Harbor on Apple TV.",
+          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.1.0/Harbor-iOS.ipa",
+          "size": 24013083,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-13",
+          "localizedDescription": "The first public version.",
+          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.0.0/Harbor-iOS.ipa",
+          "size": 21392501,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSFaceIDUsageDescription": "Harbor uses Face ID to unlock the app and its parental controls.",
+          "NSLocalNetworkUsageDescription": "Harbor connects to streaming and media servers on your network, and finds TVs to cast to or control.",
+          "NSPhotoLibraryAddUsageDescription": "Harbor saves video frames you capture to your photo library."
+        }
+      }
+    }
+  ],
+  "news": []
+}

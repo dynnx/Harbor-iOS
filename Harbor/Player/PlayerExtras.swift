@@ -133,6 +133,8 @@ extension PlayerViewModel {
 
     /// The system player handles MP4/MOV and HLS only; everything else stays in Harbor's player.
     var canOpenInSystemPlayer: Bool {
+        // Nor can it bring a sound file along.
+        if request.sounds[currentURL] != nil { return false }
         guard let scheme = currentURL.scheme?.lowercased(), scheme == "http" || scheme == "https" || currentURL.isFileURL else {
             return currentURL.isFileURL && ["mp4", "m4v", "mov"].contains(currentURL.pathExtension.lowercased())
         }
@@ -140,7 +142,18 @@ extension PlayerViewModel {
         return ["mp4", "m4v", "mov", "m3u8"].contains(ext) || currentURL.absoluteString.lowercased().contains(".m3u8")
     }
 
-    func openInSystemPlayer() {
+    /// Why AirPlay video (the system player) can't take what plays now; nil when it can.
+    var airPlayVideoProblem: String? {
+        if canOpenInSystemPlayer { return nil }
+        if request.sounds[currentURL] != nil {
+            return "This stream plays with a separate sound file, which AirPlay can't bring along. Use another Harbor or Chromecast, or AirPlay only the sound."
+        }
+        let ext = currentURL.pathExtension.uppercased()
+        return "AirPlay video takes MP4 and HLS streams\(ext.isEmpty ? "" : ", and this one is \(ext)"). Use another Harbor (an Apple TV with Harbor plays everything), Chromecast or a DLNA TV, or pick an MP4 source."
+    }
+
+    /// `showingAirPlay` opens the AirPlay list right away, for "AirPlay video" in the cast menu.
+    func openInSystemPlayer(showingAirPlay: Bool = false) {
         guard canOpenInSystemPlayer, let presenter = Self.topViewController() else { return }
         pause()
         panel = nil
@@ -156,7 +169,20 @@ extension PlayerViewModel {
         controller.player = player
         controller.allowsPictureInPicturePlayback = true
         controller.canStartPictureInPictureAutomaticallyFromInline = true
-        presenter.present(controller, animated: true) { player.play() }
+        presenter.present(controller, animated: true) {
+            player.play()
+            if showingAirPlay { Self.showAirPlayList(in: controller.view) }
+        }
+    }
+
+    /// Opens the system AirPlay list as if its button were pressed. The hidden picker stays with the player, which owns it.
+    private static func showAirPlayList(in host: UIView) {
+        let picker = AVRoutePickerView(frame: CGRect(x: host.bounds.midX, y: host.bounds.midY, width: 1, height: 1))
+        picker.prioritizesVideoDevices = true
+        picker.alpha = 0.01
+        host.addSubview(picker)
+        picker.layoutIfNeeded()
+        (picker.subviews.first { $0 is UIButton } as? UIButton)?.sendActions(for: .touchUpInside)
     }
 
     static func topViewController() -> UIViewController? {

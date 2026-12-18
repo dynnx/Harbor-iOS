@@ -5,8 +5,96 @@ import SwiftUI
 /// Blurred artwork with the title and a spinner until the first frame arrives.
 struct PlayerLoadingView: View {
     let vm: PlayerViewModel
+    let close: () -> Void
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    // MARK: Studio
+
+    /// The artwork, dim and out of focus, with the title's logo, what is happening, the source, and two ways out.
+    private var studio: some View {
+        ZStack {
+            Color.black
+                .overlay {
+                    RemoteImage(url: vm.artwork, maxPoints: 500) { Color.black }
+                        .blur(radius: 18, opaque: true)
+                        .opacity(0.34)
+                }
+                .clipped()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                VStack(spacing: 10) {
+                    name
+                    episode
+                    HStack(spacing: 10) {
+                        ProgressView().tint(Color.ink)
+                        Text(status == "Loading…" ? "Preparing" : status)
+                            .font(.studio(Studio.bodySize).monospacedDigit())
+                            .foregroundStyle(Color.ink.opacity(0.75))
+                            .contentTransition(.numericText())
+                    }
+                    .padding(.top, 12)
+                    if let source { StudioArtPill(text: source).padding(.top, 4) }
+                }
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .combine)
+                ways.padding(.top, 22)
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: 560)
+        }
+    }
+
+    @ViewBuilder private var name: some View {
+        let text = Text(vm.title).font(.studio(30, .semibold)).foregroundStyle(Color.ink)
+            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+        if let logo {
+            RemoteImage(url: logo, contentMode: .fit, maxPoints: 300) { text.frame(maxWidth: .infinity, maxHeight: .infinity) }
+                .frame(maxWidth: 270, maxHeight: 92)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(vm.title)
+        } else { text }
+    }
+
+    @ViewBuilder private var episode: some View {
+        let line = vm.studioLine(season: true)
+        if line.lead != nil || line.rest != nil {
+            HStack(spacing: 7) {
+                if let lead = line.lead { Text(lead).fontWeight(.medium).foregroundStyle(Color.ink).fixedSize() }
+                if let rest = line.rest { Text(rest).foregroundStyle(Color.ink.opacity(0.6)) }
+            }
+            .font(.studio(Studio.bodySize)).lineLimit(1)
+        }
+    }
+
+    private var ways: some View {
+        HStack(spacing: 10) {
+            if !vm.sources.isEmpty {
+                Button("Choose another source") { vm.open(.sources) }.buttonStyle(.studio())
+            }
+            Button("Cancel", action: close).buttonStyle(.studio())
+        }
+    }
+
+    /// The same logo the title's own page shows, so it is usually in the picture cache already.
+    private var logo: URL? {
+        guard !vm.isLive, let media = vm.request.media, media.type == "movie" || media.type == "series",
+              let id = [media.imdbId, media.metaId].compactMap({ $0 }).first(where: { $0.hasPrefix("tt") }) else { return nil }
+        return URL(string: "https://images.metahub.space/logo/medium/\(id)/img")
+    }
+
+    private var source: String? {
+        guard let source = vm.sources.first(where: { $0.id == vm.switchingSourceID ?? vm.currentSourceID }) else { return nil }
+        return source.title.isEmpty ? source.detail.nilIfEmpty : source.title
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
         ZStack {
             // The artwork lives in an overlay so its fill size never widens the screen's layout.
             Color.black
@@ -105,8 +193,8 @@ struct PlayerFeedbackOverlay: View {
             VStack(spacing: 8) {
                 if vm.isBoosting {
                     HStack(spacing: 6) {
-                        Text("2×").font(.system(size: 15, weight: .bold))
-                        Image(systemName: "forward.fill").font(.system(size: 13, weight: .bold))
+                        Text("2×").font(.system(size: 15, weight: Studio.on ? .semibold : .bold))
+                        Image(systemName: "forward.fill").font(.system(size: 13, weight: Studio.on ? .semibold : .bold))
                     }
                     .foregroundStyle(Color.ink)
                     .padding(.horizontal, 14)
@@ -121,7 +209,7 @@ struct PlayerFeedbackOverlay: View {
                 }
                 if let toast = vm.toast {
                     Text(toast)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14, weight: Studio.on ? .medium : .semibold))
                         .foregroundStyle(Color.ink)
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
@@ -159,7 +247,7 @@ private struct SeekRipple: View {
                 Image(systemName: feedback.forward ? "forward.fill" : "backward.fill")
                     .font(.system(size: 22, weight: .semibold))
                 Text("\(feedback.forward ? "+" : "−")\(feedback.seconds)s")
-                    .font(.system(size: 16, weight: .bold).monospacedDigit())
+                    .font(.system(size: 16, weight: Studio.on ? .semibold : .bold).monospacedDigit())
                     .contentTransition(.numericText(value: Double(feedback.seconds)))
             }
             .foregroundStyle(.white)
@@ -220,6 +308,10 @@ private struct LevelHUD: View {
 /// Bottom-trailing prompts: "Skip intro" pill and the "Up next" card.
 struct PlayerPromptOverlay: View {
     let vm: PlayerViewModel
+    @Environment(\.verticalSizeClass) private var height
+
+    /// Room for the controls below. Studio has two lines under the bar in portrait, one in landscape.
+    private var controlsRoom: CGFloat { Studio.on ? (height == .compact ? 116 : 200) : 128 }
 
     private var showsSkip: Bool {
         guard vm.phase == .playing, !vm.isLocked, vm.upNext == nil, AppSettings.shared.showSkipButton,
@@ -243,7 +335,7 @@ struct PlayerPromptOverlay: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, vm.controlsVisible && vm.phase == .playing ? 128 : 22)
+        .padding(.bottom, vm.controlsVisible && vm.phase == .playing ? controlsRoom : 22)
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: vm.controlsVisible)
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: vm.upNext != nil)
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: showsSkip)
@@ -256,6 +348,12 @@ private struct SkipPill: View {
     let action: () -> Void
 
     var body: some View {
+        if Studio.on {
+            StudioPromptPill(title: title, symbol: "forward.end.fill", progress: progress, action: action).accessibilityLabel(title)
+        } else { classic }
+    }
+
+    private var classic: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(title).font(.system(size: 15, weight: .semibold))
@@ -281,10 +379,67 @@ private struct SkipPill: View {
     }
 }
 
+/// Studio's white pill on the picture. The part that has passed is a shade darker.
+private struct StudioPromptPill: View {
+    let title: String
+    var symbol: String
+    var note: String? = nil
+    var progress: Double = 0
+    var isLoading = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if isLoading { ProgressView().controlSize(.small).tint(Color.canvasBase) }
+                else { Image(systemName: symbol).font(.system(size: 12, weight: .semibold)) }
+                Text(title).font(.studio(15, .semibold))
+                if let note {
+                    Text(note).font(.studio(15, .medium).monospacedDigit()).foregroundStyle(Color.canvasBase.opacity(0.55))
+                        .contentTransition(.numericText(countsDown: true))
+                }
+            }
+            .lineLimit(1)
+            .foregroundStyle(Color.canvasBase)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 44)
+            .background(alignment: .leading) {
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Color.black.opacity(0.14))
+                        .frame(width: geo.size.width * min(max(progress, 0), 1))
+                        .animation(.linear(duration: 0.25), value: progress)
+                }
+            }
+            .background(Color.ink)
+            .clipShape(Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.pressScale)
+    }
+}
+
 private struct UpNextCard: View {
     let vm: PlayerViewModel
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let remaining = vm.upNext?.remaining
+        return HStack(spacing: 6) {
+            StudioPromptPill(title: "Next episode", symbol: "forward.end.fill",
+                             note: remaining.map { "\(Int($0.rounded(.up)))" },
+                             progress: remaining.map { 1 - $0 / PlayerViewModel.UpNext.countdown } ?? 0,
+                             isLoading: vm.isLoadingNext) { vm.playNext() }
+                .accessibilityLabel("Play next episode")
+                .accessibilityValue(caption)
+            StudioIconButton(symbol: "xmark", label: "Stay on this episode", onArt: true) { vm.dismissUpNext() }
+        }
+    }
+
+    private var classic: some View {
         HStack(spacing: 12) {
             Button {
                 vm.playNext()
@@ -369,7 +524,7 @@ struct PlayerStatsOverlay: View {
                         Text("Collecting statistics…").foregroundStyle(Color.inkMuted)
                     }
                 }
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .font(Studio.on ? .studio(12, .medium).monospacedDigit() : .system(size: 11, weight: .medium, design: .monospaced))
                 .padding(10)
                 .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
                 Spacer()
@@ -389,7 +544,12 @@ struct PlayerLockOverlay: View {
     var body: some View {
         VStack {
             Spacer()
-            if vm.controlsVisible {
+            if vm.controlsVisible, Studio.on {
+                Button { vm.setLocked(false) } label: { Label("Unlock", systemImage: "lock.fill") }
+                    .buttonStyle(.studio(.secondary, size: .large))
+                    .accessibilityLabel("Unlock controls")
+                    .transition(.opacity)
+            } else if vm.controlsVisible {
                 Button {
                     vm.setLocked(false)
                 } label: {
@@ -420,6 +580,40 @@ struct PlayerErrorView: View {
     let close: () -> Void
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        ZStack {
+            Color.black.opacity(0.88).ignoresSafeArea()
+            VStack(spacing: 8) {
+                Text(vm.title).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(1)
+                Text("Can't play this").font(.title3.weight(.semibold)).foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(message).font(.subheadline).foregroundStyle(Color.inkMuted)
+                    .multilineTextAlignment(.center).frame(maxWidth: 400)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { studioButtons }
+                    VStack(spacing: 4) { studioButtons }
+                }
+                .padding(.top, 14)
+            }
+            .padding(28)
+        }
+    }
+
+    @ViewBuilder private var studioButtons: some View {
+        Button("Retry") { vm.retry() }.buttonStyle(.studio(.primary))
+        if !vm.sources.isEmpty {
+            Button("Try another source") { vm.open(.sources) }.buttonStyle(.studio())
+        }
+        if vm.isLive, vm.channels.count > 1 {
+            Button("Channels") { vm.open(.channels) }.buttonStyle(.studio())
+        }
+        Button("Close", action: close).buttonStyle(.studio())
+    }
+
+    private var classic: some View {
         ZStack {
             Color.black.opacity(0.82).ignoresSafeArea()
             VStack(spacing: 14) {

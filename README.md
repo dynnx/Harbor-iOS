@@ -50,6 +50,14 @@ Using SideStore? Add this source by hand:
 https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/altstore.json
 ```
 
+Want betas? They come first and more often. Add this source instead (it has the public versions too):
+
+```
+https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/altstore-beta.json
+```
+
+With either source, AltStore and SideStore update Harbor in the background. Harbor also checks GitHub itself: pick **Public** or **Beta** in **Settings > Updates**.
+
 ### B. Sideloadly
 
 1. Download **[Harbor-iOS.ipa](https://github.com/dynnx/Harbor-iOS/releases/latest/download/Harbor-iOS.ipa)**.

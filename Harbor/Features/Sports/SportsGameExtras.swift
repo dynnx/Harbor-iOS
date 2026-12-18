@@ -68,7 +68,7 @@ struct SportsScoreBreakdown: View {
                     .gridColumnAlignment(.leading)
                     ForEach(1...count, id: \.self) { i in cell(side.periods.first { $0.period == i }) }
                     if showsPoints { Text(side.currentPoint ?? "–").fontWeight(.semibold).foregroundStyle(Color.accent) }
-                    Text(side.score).fontWeight(.bold)
+                    Text(side.score).fontWeight(.sportsBold)
                     if showsHits {
                         Text("\(side.periods.compactMap(\.hits).reduce(0, +))").foregroundStyle(Color.inkMuted)
                         Text("\(side.periods.compactMap(\.errors).reduce(0, +))").foregroundStyle(Color.inkMuted)
@@ -81,7 +81,7 @@ struct SportsScoreBreakdown: View {
 
     private func cell(_ period: SportsPeriodScore?) -> some View {
         HStack(alignment: .top, spacing: 1) {
-            Text(period?.value ?? "–").fontWeight(isSets && period?.winner == true ? .bold : .regular)
+            Text(period?.value ?? "–").fontWeight(isSets && period?.winner == true ? .sportsBold : .regular)
                 .foregroundStyle(isSets && period?.winner == false ? Color.inkMuted : Color.ink)
             if let tiebreak = period?.tiebreak { Text(tiebreak).font(.system(size: 9)).foregroundStyle(Color.inkMuted) }
         }
@@ -133,7 +133,7 @@ struct SportsSwingList: View {
                 let on = marker == swing.index
                 Button { Haptics.select(); marker = on ? nil : swing.index } label: {
                     HStack(alignment: .top, spacing: 10) {
-                        Text("+\(Int((abs(swing.change) * 100).rounded()))%").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(style.color(side)).frame(width: 44, alignment: .leading)
+                        Text("+\(Int((abs(swing.change) * 100).rounded()))%").font(.system(size: 13, weight: .sportsBold)).monospacedDigit().foregroundStyle(style.color(side)).frame(width: 44, alignment: .leading)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(side == .home ? game.home.shortName : game.away.shortName) · \(swing.play.time)").font(.system(size: 11.5)).foregroundStyle(Color.inkSubtle)
                             Text(swing.play.text).font(.system(size: 13)).foregroundStyle(on ? Color.ink : Color.inkMuted).lineLimit(on ? nil : 2).multilineTextAlignment(.leading)
@@ -198,7 +198,7 @@ struct SportsMeetingsTab: View {
 
     private func tally(_ value: String, _ name: String, _ color: Color) -> some View {
         VStack(spacing: 2) {
-            Text(value).font(.system(size: 28, weight: .heavy)).monospacedDigit().foregroundStyle(Color.ink)
+            Text(value).font(.system(size: 28, weight: .sportsHeavy)).monospacedDigit().foregroundStyle(Color.ink)
             HStack(spacing: 5) { Circle().fill(color).frame(width: 7, height: 7); Text(name).lineLimit(1) }.font(.system(size: 12.5)).foregroundStyle(Color.inkMuted)
         }
         .frame(maxWidth: .infinity)
@@ -216,7 +216,7 @@ struct SportsPartnershipsBlock: View {
                     Text("\(p.first), \(p.second)").font(.system(size: 13.5)).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(p.runs).font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(Color.ink)
+                        Text(p.runs).font(.system(size: 14, weight: .sportsBold)).monospacedDigit().foregroundStyle(Color.ink)
                         Text("\(p.overs) ov").font(.system(size: 11)).foregroundStyle(Color.inkSubtle)
                     }
                 }
@@ -240,7 +240,7 @@ struct SportsMarketOddsBlock: View {
                         if markets.count > 1 { Text(market.question).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.inkMuted) }
                         ForEach(market.outcomes, id: \.name) { outcome in
                             VStack(spacing: 5) {
-                                HStack { Text(outcome.name); Spacer(); Text("\(Int((outcome.chance * 100).rounded()))%").fontWeight(.bold).monospacedDigit() }.font(.system(size: 14)).foregroundStyle(Color.ink)
+                                HStack { Text(outcome.name); Spacer(); Text("\(Int((outcome.chance * 100).rounded()))%").fontWeight(.sportsBold).monospacedDigit() }.font(.system(size: 14)).foregroundStyle(Color.ink)
                                 GeometryReader { geo in
                                     ZStack(alignment: .leading) { Capsule().fill(Color.elevated); Capsule().fill(Color.accent).frame(width: geo.size.width * outcome.chance) }
                                 }

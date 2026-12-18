@@ -31,17 +31,14 @@ struct MediaServersSettingsView: View {
                         row(connection)
                     }
                 } header: {
-                    Text("Your servers")
+                    SettingsHeader("Your servers")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
 
             Section {
-                Picker("Server type", selection: $provider) {
-                    ForEach(MediaServerProvider.allCases) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .listRowSeparator(.hidden)
+                HarborSegments("Server type", selection: $provider, options: MediaServerProvider.allCases.map { ($0, $0.name) })
+                    .listRowSeparator(.hidden)
 
                 TextField(provider == .plex ? "http://192.168.1.20:32400" : "http://192.168.1.20:8096", text: $address)
                     .keyboardType(.URL)
@@ -95,13 +92,13 @@ struct MediaServersSettingsView: View {
                     .font(.callout)
                 }
             } header: {
-                Text("Add a server")
+                SettingsHeader("Add a server")
             } footer: {
                 Text(provider == .plex
                      ? "Enter your Plex Media Server's address and an X-Plex-Token from your Plex account."
                      : "Enter your \(provider.name) server's address and the account you sign in with. If you leave out the port, \(String(provider.defaultPort)) is tried too.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
             .onChange(of: provider) { _, _ in failure = nil; secret = "" }
 
             Section {
@@ -127,11 +124,15 @@ struct MediaServersSettingsView: View {
 
     private func row(_ connection: MediaServerConnection) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "server.rack")
-                .font(.title3).foregroundStyle(Color.accent).frame(width: 34)
-                .accessibilityHidden(true)
+            if Studio.on {
+                SettingsStudioSymbol(symbol: "server.rack")
+            } else {
+                Image(systemName: "server.rack")
+                    .font(.title3).foregroundStyle(Color.accent).frame(width: 34)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(connection.name).foregroundStyle(Color.ink).lineLimit(1)
+                Text(connection.name).font(Studio.on ? .studio(16, .medium) : nil).foregroundStyle(Color.ink).lineLimit(1)
                 Text("\(connection.provider.name) · \(connection.userName)")
                     .font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(1)
                 Text(connection.origin).font(.caption).foregroundStyle(Color.inkSubtle).lineLimit(1)
@@ -168,6 +169,23 @@ struct MediaServersSettingsView: View {
     }
 }
 
+/// The same rows in Studio, where the Settings page groups them with the other services.
+struct MediaServersSettingsLinks: View {
+    private var count: Int { MediaServerStore.shared.connections.count }
+
+    var body: some View {
+        NavigationLink { MediaServersSettingsView() } label: {
+            SettingsLinkLabel(title: "Media servers", detail: "Your own library from Jellyfin, Emby or Plex", symbol: "server.rack",
+                              value: count == 0 ? "None" : "\(count)")
+        }
+        if count > 0 {
+            NavigationLink { MediaServerBrowseView() } label: {
+                SettingsLinkLabel(title: "Browse your servers", detail: "Films and shows on them", symbol: "square.grid.2x2")
+            }
+        }
+    }
+}
+
 /// The row in Settings that opens the media servers screen. Drop it into a `Form`.
 struct MediaServersSettingsSection: View {
     private var store: MediaServerStore { MediaServerStore.shared }
@@ -180,21 +198,21 @@ struct MediaServersSettingsSection: View {
                 LabeledContent {
                     Text(store.connections.isEmpty ? "None" : "\(store.connections.count)")
                 } label: {
-                    Label("Media servers", systemImage: "server.rack")
+                    SettingsTileLabel("Media servers", symbol: "server.rack")
                 }
             }
             if !store.connections.isEmpty {
                 NavigationLink {
                     MediaServerBrowseView()
                 } label: {
-                    Label("Browse your servers", systemImage: "square.grid.2x2")
+                    SettingsTileLabel("Browse your servers", symbol: "square.grid.2x2.fill")
                 }
             }
         } header: {
-            Text("Media servers")
+            SettingsHeader("Media servers")
         } footer: {
             Text("Play your own library from Jellyfin, Emby or Plex.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }

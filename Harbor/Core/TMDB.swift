@@ -93,6 +93,11 @@ enum TMDB {
         return results.filter { !adultOff || ($0["adult"] as? Bool) != true }.compactMap { item(from: $0, fallbackType: type) }
     }
 
+    static func tmdbId(imdb: String, series: Bool, key: String) async -> Int? {
+        let found = try? await get("/find/\(imdb)", ["external_source": "imdb_id"], key: key)
+        return (found?[series ? "tv_results" : "movie_results"] as? [[String: Any]])?.first?["id"] as? Int
+    }
+
     /// Resolves a "tmdb:123" meta to its IMDb id so Cinemeta and stream addons can be used.
     @MainActor
     static func imdbId(for meta: MetaItem) async -> String? {

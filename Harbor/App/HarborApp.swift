@@ -6,6 +6,9 @@ enum AppTab: Hashable { case home, discover, manga, library, search }
 /// Live TV, opened from Discover.
 struct LiveTVRoute: Hashable {}
 
+/// Books, opened from Discover. The same page is a tab in Library.
+struct BooksRoute: Hashable {}
+
 /// App-level navigation state shared through the environment.
 @MainActor
 @Observable
@@ -105,7 +108,10 @@ final class AppRouter {
             default: mangaPath.append(MangaCollectionsRoute())
             }
         case "linktest": Task { await LinkSelfTest.run() }
+        case "cloudtest": Task { await CloudSelfTest.run() }
+        case "updatetest": Task { await UpdateSelfTest.run() }
         case "kids": tab = .discover; discoverPath.append(KidsRoute())
+        case "books": tab = .discover; discoverPath.append(BooksRoute())
         case "browse" where parts.count >= 2:
             // `browse:collections|moods|studios|networks|franchises|lists`, `browse:service:netflix`, `browse:list:afi-100-1998`.
             tab = .discover
@@ -149,6 +155,20 @@ final class HarborAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+/// The navigation bar's title face: serif to match Harbor's display face, sans in Studio.
+enum NavigationTitles {
+    @MainActor static func apply() {
+        func face(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+            let base = UIFont.systemFont(ofSize: size, weight: weight)
+            guard !Studio.on else { return base }
+            return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
+        }
+        let nav = UINavigationBar.appearance()
+        nav.largeTitleTextAttributes = [.font: face(Studio.on ? 28 : 34, .semibold)]
+        nav.titleTextAttributes = [.font: face(Studio.on ? 16 : 18, .semibold)]
+    }
+}
+
 @main
 struct HarborApp: App {
     @UIApplicationDelegateAdaptor(HarborAppDelegate.self) private var appDelegate
@@ -159,14 +179,7 @@ struct HarborApp: App {
         _ = DownloadStore.shared
         // A tapped notification that starts the app is only handed over to who listens by the end of launching.
         _ = NotificationsStore.shared
-        // Serif large titles, to match Harbor's display face.
-        func serif(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
-            let base = UIFont.systemFont(ofSize: size, weight: weight)
-            return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
-        }
-        let nav = UINavigationBar.appearance()
-        nav.largeTitleTextAttributes = [.font: serif(34, .semibold)]
-        nav.titleTextAttributes = [.font: serif(18, .semibold)]
+        NavigationTitles.apply()
         PlayerPresenter.shared.reporter = LibraryStore.shared
     }
 
@@ -178,6 +191,8 @@ struct HarborApp: App {
                 .environment(router)
                 .preferredColorScheme(ThemeStore.shared.colorScheme)
                 .onChange(of: ProfileStore.shared.generation) { router.reset() }
+                .onChange(of: Studio.on) { NavigationTitles.apply() }
+                .modifier(StudioToggles())
                 .tint(Color.accent)
                 .onOpenURL { url in
                     if ThemeImport.isTheme(url) {
@@ -216,12 +231,16 @@ struct HarborApp: App {
                 SportsLiveAlerts.shared.scheduleBackground()
                 ParentalStore.shared.appDidEnterBackground()
                 TVRemoteStore.shared.appDidEnterBackground()
+                CloudSync.shared.appDidEnterBackground()
+                HarborReceiver.shared.appDidEnterBackground()
             }
+            if phase == .active { HarborReceiver.shared.appDidBecomeActive() }
             if phase == .active, OfflineMode.shared.isOn {
                 MangaDownloads.shared.resume()
             } else if phase == .active {
                 NotificationsStore.shared.refreshInBackground()
                 TVRemoteStore.shared.appDidBecomeActive()
+                CloudSync.shared.appDidBecomeActive()
                 MangaDownloads.shared.resume()
                 Task { await AniListLibrary.shared.refreshIfStale() }
                 MangaStore.shared.mergeSources()
@@ -251,12 +270,10 @@ struct RootView: View {
             if ProfileStore.shared.active.isKid {
                 KidsRootView()
             } else if settings.hasOnboarded {
+                // Same order as the other apps' menus: Home, Manga, then Library, Discover.
                 TabView(selection: $router.tab) {
                     Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                         NavigationStack(path: $router.homePath) { HomeView().harborDestinations() }
-                    }
-                    Tab("Discover", systemImage: "safari.fill", value: AppTab.discover) {
-                        NavigationStack(path: $router.discoverPath) { DiscoverView().harborDestinations() }
                     }
                     if !ParentalStore.shared.hidesAnime {
                         Tab("Manga", systemImage: "book.pages.fill", value: AppTab.manga) {
@@ -266,6 +283,9 @@ struct RootView: View {
                     }
                     Tab("Library", systemImage: "bookmark.fill", value: AppTab.library) {
                         NavigationStack { LibraryView().harborDestinations() }
+                    }
+                    Tab("Discover", systemImage: "safari.fill", value: AppTab.discover) {
+                        NavigationStack(path: $router.discoverPath) { DiscoverView().harborDestinations() }
                     }
                     Tab(value: AppTab.search, role: .search) {
                         NavigationStack { SearchView().harborDestinations() }
@@ -297,8 +317,8 @@ struct RootView: View {
                 .transition(.opacity)
             }
             if FestiveStore.shared.snowOn { SnowfallView() }
-            if FestiveStore.shared.sleighOn, settings.hasOnboarded { SantaSleighFlyover() }
         }
+        .harborUpdateOffer()
         .sheet(item: $router.sheet) { sheet in
             switch sheet {
             case .addons:
@@ -367,6 +387,7 @@ struct RootView: View {
             #if DEBUG
             router.applyDebugRoute()
             #endif
+            ForeignAddons.shared.syncNovels()
             guard !OfflineMode.shared.isOn else { return }
             await goOnline()
         }
@@ -377,6 +398,8 @@ struct RootView: View {
         await StremioAccount.shared.sync()
         DownloadStore.shared.workThroughPlan()
         await DownloadStore.shared.saveMissingExtras()
+        await ForeignAddons.shared.checkForUpdates()
+        await VideoSites.shared.checkForUpdates()
     }
 }
 
@@ -387,8 +410,11 @@ private struct SettingsDebugPage: View {
     var body: some View {
         switch name {
         case "profiles": ProfilesSettingsView()
+        case "github": HarborAccountView()
         case "trackers": TrackersSettingsView()
         case "customize": HomeCustomizeView()
+        case "year": YearInReviewView()
+        case "sponsorblock": form { SponsorBlockSettingsSection() }
         case "theme": ThemeEditorView(draft: .fromCurrent())
         case "onboarding": OnboardingView {}
         case "metadata": form { SettingsMetadataSection(settings: .shared); MetadataKeysSection() }
@@ -422,6 +448,8 @@ extension View {
             .navigationDestination(for: StreamRoute.self) { StreamPickerView(route: $0) }
             .navigationDestination(for: AwardsRoute.self) { AwardsView(route: $0) }
             .navigationDestination(for: LiveTVRoute.self) { _ in LiveTVView().alwaysDark() }
+            .navigationDestination(for: BooksRoute.self) { _ in BooksPage() }
+            .navigationDestination(for: VideoSitesRoute.self) { $0.destination }
             .navigationDestination(for: SportsRoute.self) { $0.destination }
             .navigationDestination(for: MangaSummary.self) { MangaDetailView(manga: $0) }
             .navigationDestination(for: AniListMangaRoute.self) { MangaDetailView(entry: $0.entry) }

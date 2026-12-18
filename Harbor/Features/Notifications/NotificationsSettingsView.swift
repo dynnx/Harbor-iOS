@@ -28,7 +28,7 @@ struct NotificationsSettingsView: View {
             } footer: {
                 Text("Reminders cover series you've saved or started watching, the same ones on the Library calendar. They're scheduled on this device; nothing is sent to a server.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
 
             if !ParentalStore.shared.hidesAnime {
                 Section {
@@ -45,7 +45,7 @@ struct NotificationsSettingsView: View {
                 } footer: {
                     Text("Harbor asks your sources when you open it and, when iOS allows, a few times a day in the background.")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
 
             if store.isEnabled {
@@ -58,32 +58,32 @@ struct NotificationsSettingsView: View {
                 } footer: {
                     Text("Air times come from your metadata addons. Streams often appear a little after an episode airs.")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
 
                 Section {
                     if store.upcoming.isEmpty {
-                        Text(emptyText).font(.subheadline).foregroundStyle(Color.inkMuted)
+                        Text(emptyText).font(Studio.on ? .studio(Studio.labelSize) : .subheadline).foregroundStyle(Color.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         ForEach(store.upcoming) { reminder in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(reminder.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
-                                Text(reminder.body).font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(2)
+                                Text(reminder.title).font(Studio.on ? .studio(16, .medium) : .subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                                Text(reminder.body).font(Studio.on ? .studio(Studio.metaSize) : .footnote).foregroundStyle(Color.inkMuted).lineLimit(2)
                                 Text(reminder.fireDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
-                                    .font(.caption).foregroundStyle(Color.inkSubtle)
+                                    .font(Studio.on ? .studio(Studio.metaSize) : .caption).foregroundStyle(Color.inkSubtle)
                             }
                             .padding(.vertical, 2)
                             .accessibilityElement(children: .combine)
                         }
                     }
                 } header: {
-                    Text("Coming up")
+                    SettingsHeader("Coming up")
                 } footer: {
                     if store.scheduledCount > store.upcoming.count {
                         Text("\(store.scheduledCount) reminders scheduled. The list refreshes whenever the calendar does.")
                     }
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
         }
         .formStyle(.grouped)

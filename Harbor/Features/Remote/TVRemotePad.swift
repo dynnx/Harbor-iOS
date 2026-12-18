@@ -10,12 +10,12 @@ struct TVRemotePad: View {
         VStack(spacing: 24) {
             if let typing = store.typing { TVTypingField(typing: typing, wantsKeyboard: $wantsKeyboard) }
             arrows
-            HStack(spacing: 14) {
+            HStack(spacing: Studio.on ? 0 : 14) {
                 key("arrow.uturn.backward", "Back") { store.press("back") }
                 key("house.fill", "Home") { store.openPage("home") }
                 key("magnifyingglass", "Search") { wantsKeyboard = true; store.openPage("search") }
             }
-            HStack(spacing: 14) {
+            HStack(spacing: Studio.on ? 0 : 14) {
                 key("speaker.minus.fill", "Quieter", repeats: true) { store.changeVolume(-1) }
                 key("speaker.slash.fill", "Mute") { store.changeVolume(0) }
                 key("speaker.plus.fill", "Louder", repeats: true) { store.changeVolume(1) }
@@ -41,9 +41,9 @@ struct TVRemotePad: View {
     @ViewBuilder
     private var ok: some View {
         let label = Text("OK")
-            .font(.system(size: 22, weight: .bold))
+            .font(.system(size: Studio.on ? 19 : 22, weight: Studio.on ? .semibold : .bold))
             .foregroundStyle(Color.canvasBase)
-            .frame(width: 104, height: 104)
+            .frame(width: Studio.on ? 100 : 104, height: Studio.on ? 100 : 104)
             .background(Color.ink, in: Circle())
             .contentShape(Circle())
         if TVRemoteCasting.shared.can("hold") {
@@ -87,7 +87,7 @@ struct TVRemotePad: View {
             store.press(name)
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 26, weight: .semibold))
+                .font(.system(size: Studio.on ? 22 : 26, weight: Studio.on ? .medium : .semibold))
                 .foregroundStyle(Color.ink)
                 .frame(width: vertical ? 110 : 80, height: vertical ? 80 : 110)
                 .contentShape(Rectangle())
@@ -100,12 +100,21 @@ struct TVRemotePad: View {
 
     private func key(_ symbol: String, _ label: String, repeats: Bool = false, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Color.ink)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .background(Color.surface, in: Capsule())
-                .contentShape(Capsule())
+            if Studio.on {
+                VStack(spacing: 7) {
+                    StudioIcon(symbol: symbol.replacingOccurrences(of: ".fill", with: ""), size: 60)
+                    Text(label).font(.studio(Studio.microSize, .medium)).foregroundStyle(Color.inkMuted).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.ink)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(Color.surface, in: Capsule())
+                    .contentShape(Capsule())
+            }
         }
         .buttonStyle(.pressScale)
         .buttonRepeatBehavior(repeats ? .enabled : .disabled)
@@ -120,15 +129,21 @@ struct TVRemotePad: View {
 
     private var pages: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 10) {
+            HStack(spacing: Studio.on ? 8 : 10) {
                 ForEach(Self.shortcuts.filter { store.state?.pages?.contains($0.id) ?? true }, id: \.id) { page in
                     Button { Haptics.tap(); store.openPage(page.id) } label: {
-                        Label(page.title, systemImage: page.symbol)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color.ink)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                            .background(Color.surface, in: Capsule())
+                        if Studio.on {
+                            Text(page.title).font(.studio(Studio.labelSize, .medium)).foregroundStyle(Color.ink)
+                                .padding(.horizontal, 15).frame(minHeight: 36).background(Color.elevated, in: Capsule())
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        } else {
+                            Label(page.title, systemImage: page.symbol)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.ink)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .background(Color.surface, in: Capsule())
+                        }
                     }
                     .buttonStyle(.pressScale)
                     .accessibilityHint("Opens it on the TV")
@@ -155,7 +170,7 @@ private struct TVTypingField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(typing.label.isEmpty ? "Type on the TV" : typing.label)
-                .font(.footnote.weight(.semibold))
+                .font(Studio.on ? .studio(Studio.metaSize, .medium) : .footnote.weight(.semibold))
                 .foregroundStyle(Color.inkMuted)
             HStack(spacing: 10) {
                 Group {
@@ -178,8 +193,12 @@ private struct TVTypingField: View {
                         .accessibilityLabel("Clear text")
                     }
                 }
-                .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-                Button("Done", action: finish).font(.subheadline.weight(.semibold))
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: Studio.on ? 25 : Radius.lg, style: .continuous))
+                if Studio.on {
+                    Button("Done", action: finish).buttonStyle(.studio(.secondary))
+                } else {
+                    Button("Done", action: finish).font(.subheadline.weight(.semibold))
+                }
             }
         }
         .onAppear { take(typing); if wantsKeyboard { focused = true; wantsKeyboard = false } }
@@ -221,7 +240,7 @@ struct TVContinueRow: View {
         let entries = LibraryStore.shared.continueWatching.prefix(12)
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Continue on the TV").font(.display(19)).foregroundStyle(Color.ink)
+                Text("Continue on the TV").font(Studio.on ? .studio(Studio.sectionSize, .semibold) : .display(19)).foregroundStyle(Color.ink)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(Array(entries)) { entry in

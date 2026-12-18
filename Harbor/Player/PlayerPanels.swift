@@ -61,7 +61,7 @@ private struct RecordingBadge: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 24)
-        .background(Color.black.opacity(0.55), in: Capsule())
+        .background(Studio.on ? Studio.onArt : Color.black.opacity(0.55), in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Recording")
     }
@@ -79,11 +79,61 @@ private struct PlayerPanel: View {
         case .more: "More"
         case .channels: "Channels"
         case .picture: "Picture"
+        case .harbors: "Play on another Harbor"
         case .episodes: "Episodes"
         }
     }
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// A flat dark sheet over the dimmed picture.
+    private var studio: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                // These two open from More, so they lead back there.
+                if panel == .picture || panel == .harbors {
+                    Button { vm.open(.more) } label: {
+                        Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ink)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressScale).accessibilityLabel("Back to More").padding(.leading, -14)
+                }
+                Text(title).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                StudioIconButton(symbol: "xmark", label: "Close", size: 32) { vm.closePanel() }
+            }
+            .padding(.leading, 20).padding(.trailing, 10).padding(.top, 8)
+
+            ScrollView {
+                VStack(spacing: 0) { content }
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 16)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .background(Color.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .modifier(StudioToggles())
+        .accessibilityAddTraits(.isModal)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch panel {
+        case .tracks: TracksPanel(vm: vm)
+        case .sources: SourcesPanel(vm: vm)
+        case .speed: SpeedPanel(vm: vm)
+        case .more: MorePanel(vm: vm)
+        case .channels: ChannelsPanel(vm: vm)
+        case .picture: PicturePanel(vm: vm)
+        case .harbors: HarborsPanel(vm: vm)
+        case .episodes: EpisodesPanel(vm: vm)
+        }
+    }
+
+    private var classic: some View {
         VStack(spacing: 0) {
             HStack {
                 Text(title)
@@ -110,17 +160,7 @@ private struct PlayerPanel: View {
             .padding(.top, 8)
 
             ScrollView {
-                VStack(spacing: 2) {
-                    switch panel {
-                    case .tracks: TracksPanel(vm: vm)
-                    case .sources: SourcesPanel(vm: vm)
-                    case .speed: SpeedPanel(vm: vm)
-                    case .more: MorePanel(vm: vm)
-                    case .channels: ChannelsPanel(vm: vm)
-                    case .picture: PicturePanel(vm: vm)
-                    case .episodes: EpisodesPanel(vm: vm)
-                    }
-                }
+                VStack(spacing: 2) { content }
                 .padding(.horizontal, 6)
                 .padding(.bottom, 16)
             }
@@ -145,12 +185,16 @@ private struct TracksPanel: View {
     }
 
     var body: some View {
-        Picker("Section", selection: $tab) {
-            ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
+        if Studio.on {
+            StudioTabs(options: Tab.allCases.map { ($0, $0.rawValue) }, selection: $tab, inset: 14).padding(.bottom, 6)
+        } else {
+            Picker("Section", selection: $tab) {
+                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
         }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
 
         switch tab {
         case .audio: audio
@@ -231,7 +275,7 @@ private struct TracksPanel: View {
                          reset: vm.subtitlePosition >= 100 ? nil : { vm.setSubtitlePosition(100) })
         Toggle(isOn: Binding(get: { vm.subtitleBackground }, set: { vm.setSubtitleBackground($0) })) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Background box").font(.body).foregroundStyle(Color.ink)
+                Text("Background box").font(.playerRow).foregroundStyle(Color.ink)
                 Text("A dark box behind the text").font(.footnote).foregroundStyle(Color.inkMuted)
             }
         }
@@ -294,11 +338,11 @@ private struct SpeedPanel: View {
                     Haptics.select()
                 } label: {
                     Text(preset.speedString)
-                        .font(.body.weight(.semibold).monospacedDigit())
+                        .font((Studio.on ? Font.subheadline.weight(.medium) : .body.weight(.semibold)).monospacedDigit())
                         .foregroundStyle(selected ? Color.onAccent : Color.ink)
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(selected ? Color.accent : Color.white.opacity(0.1),
-                                    in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+                        .frame(maxWidth: .infinity, minHeight: Studio.on ? 44 : 46)
+                        .background(selected ? Color.accent : Studio.on ? Color.elevated : Color.white.opacity(0.1),
+                                    in: RoundedRectangle(cornerRadius: Studio.on ? 22 : Radius.md, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(preset.speedString) speed")
@@ -311,7 +355,7 @@ private struct SpeedPanel: View {
         PlayerSectionHeader(title: "Custom")
         VStack(spacing: 4) {
             Text(vm.speed.speedString)
-                .font(.title2.weight(.semibold).monospacedDigit())
+                .font((Studio.on ? Font.title3 : .title2).weight(.semibold).monospacedDigit())
                 .foregroundStyle(Color.ink)
                 .contentTransition(.numericText(value: vm.speed))
             Slider(value: Binding(get: { vm.speed }, set: { vm.setSpeed(($0 * 20).rounded() / 20) }),
@@ -344,7 +388,7 @@ private struct MorePanel: View {
             PlayerSectionHeader(title: "Language learning")
             Toggle(isOn: Binding(get: { vm.subling != nil }, set: { vm.setSublingEnabled($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Subling").font(.body).foregroundStyle(Color.ink)
+                    Text("Subling").font(.playerRow).foregroundStyle(Color.ink)
                     Text("Dual subtitles, tap a word to look it up").font(.footnote).foregroundStyle(Color.inkMuted)
                 }
             }
@@ -363,6 +407,77 @@ private struct MorePanel: View {
         }
 
         PlayerSectionHeader(title: "Picture")
+        aspects
+        PlayerPanelRow(title: "Brightness, color and sharpness", detail: vm.picture.isNeutral ? "The video as it is" : "Adjusted",
+                       opens: true) {
+            vm.open(.picture)
+        }
+
+        PlayerSectionHeader(title: "Sync")
+        PlayerStepperRow(title: "Subtitle delay", value: vm.subtitleDelay.delayString,
+                         decrement: { vm.nudgeSubtitleDelay(-0.1) }, increment: { vm.nudgeSubtitleDelay(0.1) },
+                         reset: vm.subtitleDelay == 0 ? nil : { vm.nudgeSubtitleDelay(-vm.subtitleDelay) })
+        if !vm.isLive, !vm.subtitleTracks.isEmpty, MadeSound.isSupported {
+            PlayerPanelRow(title: "Match subtitles to the sound", detail: vm.soundSync.detail, isLoading: vm.soundSync.isOn) { vm.toggleSoundSync() }
+        }
+        PlayerStepperRow(title: "Audio delay", value: vm.audioDelay.delayString,
+                         decrement: { vm.nudgeAudioDelay(-0.05) }, increment: { vm.nudgeAudioDelay(0.05) },
+                         reset: vm.audioDelay == 0 ? nil : { vm.nudgeAudioDelay(-vm.audioDelay) })
+        PlayerStepperRow(title: "Subtitle size", value: "\(Int((vm.subtitleScale * 100).rounded()))%",
+                         decrement: { vm.setSubtitleScale(vm.subtitleScale - 0.1) },
+                         increment: { vm.setSubtitleScale(vm.subtitleScale + 0.1) })
+
+        PlayerSectionHeader(title: "Tools")
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("AirPlay audio").font(.playerRow).foregroundStyle(Color.ink)
+                Text("Send sound to a speaker or TV").font(.footnote).foregroundStyle(Color.inkMuted)
+            }
+            Spacer()
+            AirPlayRouteButton().frame(width: 44, height: 44)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 52)
+        if vm.castTitle != nil {
+            PlayerPanelRow(title: "Play on another Harbor", detail: "Goes on from here on a TV, computer or iPhone", opens: true) { vm.open(.harbors) }
+        }
+        if vm.canOpenInSystemPlayer {
+            PlayerPanelRow(title: "Open in system player", detail: "For AirPlay video") {
+                vm.openInSystemPlayer()
+            }
+        }
+        if !vm.isLive {
+            PlayerPanelRow(title: "A/B loop", detail: vm.abLoopLabel, isSelected: vm.abLoopB != nil) {
+                vm.cycleABLoop()
+            }
+        }
+        PlayerPanelRow(title: "Save frame to Photos") { vm.grabFrame() }
+
+        PlayerSectionHeader(title: "Diagnostics")
+        Toggle(isOn: Binding(get: { vm.showStats }, set: { vm.setStats($0) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Playback statistics").font(.playerRow).foregroundStyle(Color.ink)
+                Text("Codec, resolution, frame rate, cache").font(.footnote).foregroundStyle(Color.inkMuted)
+            }
+        }
+        .tint(Color.accent)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 52)
+    }
+
+    /// How the picture fills the screen.
+    @ViewBuilder private var aspects: some View {
+        if Studio.on {
+            StudioSegments(options: AspectMode.allCases.map { ($0, $0.title) },
+                           selection: Binding(get: { vm.aspect }, set: { vm.setAspect($0) }), fill: true, onArt: true)
+                .padding(.horizontal, 10)
+                .accessibilityLabel("Picture size")
+        } else {
+            aspectTiles
+        }
+    }
+
+    private var aspectTiles: some View {
         HStack(spacing: 8) {
             ForEach(AspectMode.allCases) { mode in
                 let selected = vm.aspect == mode
@@ -385,67 +500,6 @@ private struct MorePanel: View {
             }
         }
         .padding(.horizontal, 10)
-        PlayerPanelRow(title: "Brightness, color and sharpness", detail: vm.picture.isNeutral ? "The video as it is" : "Adjusted") {
-            vm.open(.picture)
-        }
-
-        PlayerSectionHeader(title: "Sync")
-        PlayerStepperRow(title: "Subtitle delay", value: vm.subtitleDelay.delayString,
-                         decrement: { vm.nudgeSubtitleDelay(-0.1) }, increment: { vm.nudgeSubtitleDelay(0.1) },
-                         reset: vm.subtitleDelay == 0 ? nil : { vm.nudgeSubtitleDelay(-vm.subtitleDelay) })
-        if !vm.isLive, !vm.subtitleTracks.isEmpty, MadeSound.isSupported {
-            PlayerPanelRow(title: "Match subtitles to the sound", detail: vm.soundSync.detail, isLoading: vm.soundSync.isOn) { vm.toggleSoundSync() }
-        }
-        PlayerStepperRow(title: "Audio delay", value: vm.audioDelay.delayString,
-                         decrement: { vm.nudgeAudioDelay(-0.05) }, increment: { vm.nudgeAudioDelay(0.05) },
-                         reset: vm.audioDelay == 0 ? nil : { vm.nudgeAudioDelay(-vm.audioDelay) })
-        PlayerStepperRow(title: "Subtitle size", value: "\(Int((vm.subtitleScale * 100).rounded()))%",
-                         decrement: { vm.setSubtitleScale(vm.subtitleScale - 0.1) },
-                         increment: { vm.setSubtitleScale(vm.subtitleScale + 0.1) })
-
-        PlayerSectionHeader(title: "Tools")
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("AirPlay audio").font(.body).foregroundStyle(Color.ink)
-                Text("Send sound to a speaker or TV").font(.footnote).foregroundStyle(Color.inkMuted)
-            }
-            Spacer()
-            AirPlayRouteButton().frame(width: 44, height: 44)
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 52)
-        if let media = vm.media, !vm.isLive, let tv = TVRemoteStore.shared.target {
-            PlayerPanelRow(title: "Continue on \(tv.name)", detail: "Plays there from this point") {
-                vm.pause()
-                Task {
-                    let sent = await TVRemoteStore.shared.play(type: media.type, id: media.metaId, name: media.name, poster: media.poster,
-                                                               videoId: media.videoId, position: vm.position)
-                    if sent { vm.close() } else { vm.showToast(TVRemoteStore.shared.errorMessage ?? "The TV isn't answering") }
-                }
-            }
-        }
-        if vm.canOpenInSystemPlayer {
-            PlayerPanelRow(title: "Open in system player", detail: "For AirPlay video") {
-                vm.openInSystemPlayer()
-            }
-        }
-        if !vm.isLive {
-            PlayerPanelRow(title: "A/B loop", detail: vm.abLoopLabel, isSelected: vm.abLoopB != nil) {
-                vm.cycleABLoop()
-            }
-        }
-        PlayerPanelRow(title: "Save frame to Photos") { vm.grabFrame() }
-
-        PlayerSectionHeader(title: "Diagnostics")
-        Toggle(isOn: Binding(get: { vm.showStats }, set: { vm.setStats($0) })) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Playback statistics").font(.body).foregroundStyle(Color.ink)
-                Text("Codec, resolution, frame rate, cache").font(.footnote).foregroundStyle(Color.inkMuted)
-            }
-        }
-        .tint(Color.accent)
-        .padding(.horizontal, 14)
-        .frame(minHeight: 52)
     }
 
     private func sleepRow(_ title: String, _ timer: PlayerViewModel.SleepTimer) -> some View {

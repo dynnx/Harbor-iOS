@@ -67,6 +67,19 @@ final class AniListStore {
         TrackerVault.save(s, space.vault(Self.vaultKey))
     }
 
+    /// The sign-in as `key|anilist` in the sealed sync file.
+    var sharedSession: LinkValue? {
+        guard let s = session, !s.accessToken.isEmpty else { return nil }
+        return .object(["accessToken": .string(s.accessToken), "userId": .number(Double(s.userId)), "userName": .string(s.userName),
+                        "expiresAt": .number((s.expiresAt.timeIntervalSince1970 * 1000).rounded())])
+    }
+    func adoptShared(_ value: LinkValue) {
+        guard let access = value["accessToken"]?.token, session?.accessToken != access, let id = value["userId"]?.number, id > 0, id < 1e12,
+              let ends = value["expiresAt"]?.moment, ends > Date() else { return }
+        setSession(Session(accessToken: access, userId: Int(id), userName: value["userName"]?.text(100) ?? "AniList", expiresAt: ends))
+        Task { await AniListLibrary.shared.refresh() }
+    }
+
     // MARK: Sign in
 
     /// The implicit grant: AniList shows the access token on its PIN page, so no secret or redirect server is involved.

@@ -14,7 +14,8 @@ struct DiscoverGenreTiles: View {
         return CatalogRef(addon: cinemeta, catalog: def)
     }
 
-    private let rows = [GridItem(.fixed(64), spacing: 10), GridItem(.fixed(64), spacing: 10)]
+    private var tileHeight: CGFloat { Studio.on ? 78 : 64 }
+    private var rows: [GridItem] { [GridItem(.fixed(tileHeight), spacing: 10), GridItem(.fixed(tileHeight), spacing: 10)] }
 
     var body: some View {
         if let ref {
@@ -26,14 +27,14 @@ struct DiscoverGenreTiles: View {
                             ForEach(Array(ref.catalog.genreOptions.enumerated()), id: \.element) { index, genre in
                                 NavigationLink(value: CatalogRoute(ref: ref, genre: genre,
                                                                    title: "\(genre) \(MediaTypes.plural(ref.catalog.type))")) {
-                                    GenreTile(genre: genre, index: index)
+                                    if Studio.on { StudioGenreTile(genre: genre) } else { GenreTile(genre: genre, index: index) }
                                 }
                                 .buttonStyle(.pressScale)
                             }
                         }
                         .padding(.horizontal, Spacing.page)
                     }
-                    .frame(height: 138)
+                    .frame(height: tileHeight * 2 + 10)
                     .scrollClipDisabled()
                     .transition(.opacity)
                 }
@@ -48,10 +49,10 @@ struct DiscoverGenreTiles: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Browse by genre")
-                    .font(.display(21, weight: .medium))
+                    .font(Studio.on ? .studio(Studio.sectionSize, .semibold) : .display(21, weight: .medium))
                     .foregroundStyle(Color.ink)
                 Text(MediaTypes.plural(ref.catalog.type))
-                    .font(.subheadline)
+                    .font(Studio.on ? .studio(Studio.metaSize) : .subheadline)
                     .foregroundStyle(Color.inkSubtle)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.down")
@@ -68,6 +69,36 @@ struct DiscoverGenreTiles: View {
         .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
         .accessibilityAddTraits(.isHeader)
     }
+}
+
+/// Studio's genre tile: the genre's name on dimmed artwork from a well-known title.
+private struct StudioGenreTile: View {
+    let genre: String
+
+    var body: some View {
+        Color.surface
+            .overlay { if let art { RemoteImage(url: art, maxPoints: 200) { Color.surface }.overlay(Color.black.opacity(0.52)) } }
+            .overlay(alignment: .bottomLeading) {
+                Text(genre).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.horizontal, 12).padding(.bottom, 10)
+            }
+            .frame(width: 148, height: 78)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(genre)
+    }
+
+    private var art: URL? { Self.titles[genre.lowercased()].flatMap { URL(string: "https://images.metahub.space/background/small/\($0)/img") } }
+
+    /// IMDb numbers of the titles whose artwork stands for a genre.
+    private static let titles = [
+        "action": "tt1392190", "adventure": "tt0120737", "animation": "tt4633694", "biography": "tt15398776", "comedy": "tt2278388",
+        "crime": "tt0068646", "documentary": "tt7775622", "drama": "tt0111161", "family": "tt4468740", "fantasy": "tt0457430",
+        "history": "tt0172495", "horror": "tt0081505", "mystery": "tt8946378", "romance": "tt3783958", "sci-fi": "tt1856101",
+        "science fiction": "tt1856101", "sport": "tt1950186", "thriller": "tt0114369", "war": "tt8579674", "western": "tt1853728",
+        "music": "tt2582802", "musical": "tt1485796", "reality-tv": "tt0239195", "talk-show": "tt3530232", "game-show": "tt0159881", "news": "tt0123338",
+    ]
 }
 
 /// One genre tile: a muted two-stop gradient in the genre's hue with a large ghosted symbol.

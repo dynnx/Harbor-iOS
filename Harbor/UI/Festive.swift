@@ -1,8 +1,8 @@
 import SwiftUI
 import Observation
 
-// Christmas: from 1 December to 6 January the app takes on Christmas colours, snow falls, Santa's sleigh flies past now
-// and then, and Home counts down to Christmas with a row of Christmas films. Each part has its own switch under
+// Christmas: from 1 December to 6 January the app takes on Christmas colours, snow falls, and
+// Home counts down to Christmas with a row of Christmas films. Each part has its own switch under
 // Settings → Appearance; the viewer's own theme comes back by itself when the season ends.
 
 /// The season and the viewer's switches. Like `ThemeStore`, readable from any context and written on the main thread.
@@ -12,14 +12,15 @@ final class FestiveStore: @unchecked Sendable {
     private let d = UserDefaults.standard
 
     var theme: Bool { didSet { d.set(theme, forKey: "festive.theme") } }
+    /// Studio keeps its own black and white unless this is turned on.
+    var studioTheme: Bool { didSet { d.set(studioTheme, forKey: "festive.studioTheme") } }
     var snow: Bool { didSet { d.set(snow, forKey: "festive.snow") } }
-    var sleigh: Bool { didSet { d.set(sleigh, forKey: "festive.sleigh") } }
     var home: Bool { didSet { d.set(home, forKey: "festive.home") } }
 
     private init() {
         theme = d.object(forKey: "festive.theme") as? Bool ?? true
+        studioTheme = d.bool(forKey: "festive.studioTheme")
         snow = d.object(forKey: "festive.snow") as? Bool ?? true
-        sleigh = d.object(forKey: "festive.sleigh") as? Bool ?? true
         home = d.object(forKey: "festive.home") as? Bool ?? true
     }
 
@@ -40,9 +41,8 @@ final class FestiveStore: @unchecked Sendable {
         return parts.month == 12 || (parts.month == 1 && (parts.day ?? 0) <= 6)
     }
 
-    var themeOn: Bool { isSeason && theme }
+    var themeOn: Bool { isSeason && (ThemeStore.shared.isStudio ? studioTheme : theme) }
     var snowOn: Bool { isSeason && snow }
-    var sleighOn: Bool { isSeason && sleigh }
     var homeOn: Bool { isSeason && home }
 
     /// Deep pine, snow-white text, gold edges and a cranberry accent.
@@ -87,68 +87,6 @@ struct SnowfallView: View {
     }
 }
 
-// MARK: - Santa's sleigh
-
-/// Every few minutes Santa's sleigh crosses the top of the screen. Tap it for a "Ho ho ho!".
-struct SantaSleighFlyover: View {
-    @State private var start: Date?
-    @State private var hohoAt: Date?
-    @ReducedMotion private var reduceMotion
-    @Environment(\.scenePhase) private var phase
-    private let duration: TimeInterval = 9
-
-    var body: some View {
-        GeometryReader { geo in
-            if let start {
-                TimelineView(.animation) { context in
-                    let p = min(1, context.date.timeIntervalSince(start) / duration)
-                    let x = geo.size.width + 120 - p * (geo.size.width + 300)
-                    let y = geo.safeAreaInsets.top + 64 + sin(p * .pi * 3) * 12 - p * 18
-                    sleigh(hoho: hohoAt.map { context.date.timeIntervalSince($0) < 1.6 } ?? false)
-                        .rotationEffect(.degrees(cos(p * .pi * 3) * -5))
-                        .position(x: x, y: y)
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .task(id: phase) {
-            guard phase == .active, !reduceMotion else { return }
-            try? await Task.sleep(for: .seconds(5))
-            while !Task.isCancelled {
-                start = Date(); hohoAt = nil
-                try? await Task.sleep(for: .seconds(duration))
-                start = nil
-                try? await Task.sleep(for: .seconds(180))
-            }
-        }
-    }
-
-    private func sleigh(hoho: Bool) -> some View {
-        HStack(spacing: -2) {
-            Text("🦌").font(.system(size: 22))
-            Text("🦌").font(.system(size: 22)).offset(y: 3)
-            Path { p in p.move(to: CGPoint(x: 0, y: 10)); p.addQuadCurve(to: CGPoint(x: 22, y: 12), control: CGPoint(x: 11, y: 18)) }
-                .stroke(Color.harborGold.opacity(0.8), lineWidth: 1.2).frame(width: 22, height: 20)
-            ZStack {
-                Text("🛷").font(.system(size: 30)).scaleEffect(x: -1)
-                Text("🎅").font(.system(size: 20)).offset(x: 2, y: -12)
-            }
-            Text("✨").font(.system(size: 14)).opacity(0.85)
-        }
-        .overlay(alignment: .top) {
-            if hoho {
-                Text("Ho ho ho!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.onAccent)
-                    .padding(.horizontal, 10).padding(.vertical, 5).background(Color.accent, in: Capsule())
-                    .offset(y: -30).transition(.scale.combined(with: .opacity))
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { Haptics.success(); hohoAt = Date() }
-        .accessibilityLabel("Santa's sleigh")
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
 // MARK: - Home
 
 /// The countdown, with a string of lights along the top.
@@ -164,10 +102,10 @@ struct ChristmasBanner: View {
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            LinearGradient(colors: [Color.accent.opacity(0.22), Color.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [Studio.on ? Color.surface : Color.accent.opacity(0.22), Color.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .clipShape(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
         }
-        .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous).strokeBorder(Studio.on ? Color.clear : Color.edgeSoft, lineWidth: 1))
         .overlay(alignment: .bottomTrailing) { Text("🎄").font(.system(size: 40)).padding(12).accessibilityHidden(true) }
         .padding(.horizontal, Spacing.page)
         .accessibilityElement(children: .combine)
@@ -243,26 +181,6 @@ enum ChristmasMovies {
     }
 }
 
-/// A Santa hat for the Harbor mark.
-struct SantaHat: View {
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            Path { p in
-                p.move(to: CGPoint(x: 1, y: 13))
-                p.addQuadCurve(to: CGPoint(x: 16, y: 1), control: CGPoint(x: 4, y: 0))
-                p.addQuadCurve(to: CGPoint(x: 17, y: 13), control: CGPoint(x: 14, y: 6))
-                p.closeSubpath()
-            }
-            .fill(LinearGradient(colors: [.oklch(0.62, 0.21, 25), .oklch(0.48, 0.18, 25)], startPoint: .top, endPoint: .bottom))
-            .frame(width: 18, height: 14)
-            Capsule().fill(.white).frame(width: 20, height: 5).offset(y: 1)
-        }
-        .overlay(alignment: .topTrailing) { Circle().fill(.white).frame(width: 6, height: 6).offset(x: 2, y: -2) }
-        .frame(width: 20, height: 16)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Settings
 
 struct FestiveSettingsSection: View {
@@ -270,18 +188,17 @@ struct FestiveSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle("Christmas colours", isOn: $festive.theme)
+            Toggle("Christmas colours", isOn: ThemeStore.shared.isStudio ? $festive.studioTheme : $festive.theme)
             Toggle("Falling snow", isOn: $festive.snow)
-            Toggle("Santa's sleigh", isOn: $festive.sleigh)
             Toggle("Countdown and Christmas films on Home", isOn: $festive.home)
         } header: {
-            Text("Christmas")
+            SettingsHeader("Christmas")
         } footer: {
             Text(festive.isSeason
                  ? "On from 1 December to 6 January. Your own theme comes back by itself afterwards."
                  : "Comes back on 1 December.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
         .disabled(!festive.isSeason)
     }
 }

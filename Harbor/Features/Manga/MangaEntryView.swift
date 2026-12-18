@@ -15,6 +15,88 @@ struct MangaSourcesSection: View {
     let title: String
 
     var body: some View {
+        if !Studio.on { classic } else if addSources == nil { rows } else { dropdown }
+    }
+
+    private var nobodyHasIt: Bool { model.isSettled && !model.rows.isEmpty && !model.rows.contains { $0.hit != nil } }
+
+    // MARK: Studio
+
+    /// "Read from MangaDex" with every source in its menu.
+    private var dropdown: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Menu {
+                    Section("Read from") {
+                        ForEach(model.rows) { row in
+                            Button { if let hit = row.hit { pick(hit) } } label: {
+                                Text(row.server.name)
+                                Text(status(row))
+                                if row.server.id == picked { Image(systemName: "checkmark") }
+                            }
+                            .disabled(row.hit == nil)
+                        }
+                    }
+                    Section {
+                        NavigationLink(value: MangaNameRoute(title: title)) { Label("Search by another name", systemImage: "magnifyingglass") }
+                        if let addSources { Button(action: addSources) { Label("Add sources", systemImage: "plus") } }
+                    }
+                } label: {
+                    if let name = model.rows.first(where: { $0.id == picked })?.server.name ?? picked.flatMap({ MangaStore.shared.server($0)?.name }) {
+                        StudioMenuLabel(title: name, prefix: "Read from")
+                    } else { StudioMenuLabel(title: "Sources") }
+                }
+                .accessibilityLabel("Source")
+                .accessibilityValue(model.rows.first { $0.id == picked }?.server.name ?? "")
+                if !model.isSettled { ProgressView().controlSize(.small) }
+                Spacer(minLength: 0)
+                if let row = model.rows.first(where: { $0.id == picked }) {
+                    Text(status(row)).font(.studio(Studio.metaSize)).monospacedDigit().foregroundStyle(Color.inkSubtle).lineLimit(1)
+                }
+            }
+            if MangaStore.shared.servers.isEmpty {
+                if let addSources { Button("Add a source", action: addSources).buttonStyle(.studio(.secondary)) }
+            } else if nobodyHasIt {
+                Text("None of your sources has this one under its usual names. Add another source, or search by another name from the menu above.")
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+    }
+
+    /// Every source as a row, for a sheet.
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 0) {
+                ForEach(model.rows) { row in
+                    let isPicked = row.server.id == picked
+                    Button { if let hit = row.hit { pick(hit) } } label: {
+                        StudioRow(title: row.server.name, detail: status(row)) { EmptyView() } trailing: {
+                            if row.state == .looking { ProgressView().controlSize(.small) }
+                            else if isPicked { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.ink) }
+                        }
+                        .opacity(row.hit == nil && !isPicked ? 0.5 : 1)
+                        .padding(.horizontal, 16)
+                    }
+                    .buttonStyle(StudioDimStyle())
+                    .disabled(row.hit == nil)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(row.server.name), \(status(row))")
+                    .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            .padding(.vertical, 4)
+            .studioGroup()
+            if nobodyHasIt {
+                Text("None of your sources has this one under its usual names.").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Sources").font(.display(21, weight: .medium)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
@@ -88,7 +170,7 @@ struct OfficialMangaLinks: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Read officially").font(.display(18, weight: .medium)).foregroundStyle(Color.ink)
+            Text("Read officially").font(.display(Studio.on ? Studio.sectionSize : 18, weight: .medium)).foregroundStyle(Color.ink)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(links) { link in
@@ -196,6 +278,7 @@ struct MangaOtherSourcesView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                if Studio.on { ReadingSearchField(prompt: "Title", text: $title).padding(.horizontal, Spacing.page).padding(.bottom, -18) }
                 Text("Your place on AniList and MyAnimeList carries over. Chapters marked as read only on this phone don't.")
                     .font(.footnote).foregroundStyle(Color.inkMuted).padding(.horizontal, Spacing.page)
                 ForEach(store.servers) { MangaSearchRail(query: title, source: $0) }
@@ -205,7 +288,7 @@ struct MangaOtherSourcesView: View {
         .harborBackground()
         .navigationTitle("Search by name")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $title, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title")
+        .readingSearchable($title, prompt: "Title")
     }
 }
 
@@ -226,6 +309,7 @@ struct MangaDownloadsView: View {
                         Button("Stop", role: .destructive) { downloads.cancelAll() }.buttonStyle(.borderless)
                     }
                 }
+                .readingRows()
             }
             Section {
                 Picker("Save ahead", selection: $store.prefs.keepSaved) {
@@ -236,14 +320,13 @@ struct MangaDownloadsView: View {
             } footer: {
                 Text("Saving ahead fetches the next chapters of what you're reading whenever you finish one" + (DownloadStore.shared.wifiOnly ? ", on Wi-Fi only." : "."))
             }
+            .readingRows()
             ForEach(downloads.titles, id: \.manga.id) { title in
-                Section(title.manga.title) {
-                    ForEach(title.chapters.sorted { ($0.chapter.chapter.flatMap(Double.init) ?? 0) < ($1.chapter.chapter.flatMap(Double.init) ?? 0) }) { s in
-                        Button { reading = MangaReaderRequest(manga: s.manga, chapterId: s.id) } label: {
-                            LabeledContent(s.chapter.label) { Text(s.bytes.byteString) }.foregroundStyle(Color.ink)
-                        }
-                        .swipeActions { Button("Delete", role: .destructive) { downloads.remove(s.id) } }
-                    }
+                let list = title.chapters.sorted { ($0.chapter.chapter.flatMap(Double.init) ?? 0) < ($1.chapter.chapter.flatMap(Double.init) ?? 0) }
+                if Studio.on {
+                    Section { ForEach(list) { saved($0) } } header: { titleHeader(title.manga, list.count) }.readingRows()
+                } else {
+                    Section(title.manga.title) { ForEach(list) { saved($0) } }
                 }
             }
         }
@@ -263,5 +346,23 @@ struct MangaDownloadsView: View {
             }
         }
         .fullScreenCover(item: $reading) { MangaReaderView(request: $0) }
+    }
+
+    private func saved(_ s: MangaDownloads.Saved) -> some View {
+        Button { reading = MangaReaderRequest(manga: s.manga, chapterId: s.id) } label: {
+            LabeledContent(s.chapter.label) { Text(s.bytes.byteString) }.foregroundStyle(Color.ink)
+        }
+        .swipeActions { Button("Delete", role: .destructive) { downloads.remove(s.id) } }
+    }
+
+    private func titleHeader(_ manga: MangaSummary, _ count: Int) -> some View {
+        HStack(spacing: 12) {
+            MangaCover(url: manga.cover, title: "", radius: Radius.sm).frame(width: 36, height: 54)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(manga.title).font(.studio(16, .semibold)).foregroundStyle(Color.ink).lineLimit(2)
+                Text(count == 1 ? "1 chapter" : "\(count) chapters").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+            }
+        }
+        .textCase(nil).padding(.bottom, 6)
     }
 }

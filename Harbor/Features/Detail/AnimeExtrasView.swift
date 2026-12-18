@@ -3,10 +3,18 @@ import SwiftUI
 /// The parts of an anime's page that films and shows don't have: where it ranks, its characters, the seasons and
 /// films around it, and what its viewers also liked.
 struct AnimeExtrasView: View {
+    /// Studio shows these in different tabs of the page.
+    enum Part { case facts, characters, related }
+
     let extras: AnimeExtras
+    var part: Part? = nil
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: Spacing.section) {
             stats
             if !extras.services.isEmpty { services }
@@ -17,8 +25,99 @@ struct AnimeExtrasView: View {
         }
     }
 
-    private var stats: some View {
-        let items: [(String, String)] = [
+    // MARK: Studio
+
+    @ViewBuilder private var studio: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            if part == nil || part == .facts {
+                studioStats
+                if !extras.services.isEmpty { studioServices }
+            }
+            if part == nil || part == .characters, !extras.characters.isEmpty { studioCharacters }
+            if part == nil || part == .related {
+                let around = extras.relations.sorted { ($0.entry.year ?? 9999) < ($1.entry.year ?? 9999) }
+                if !around.isEmpty { studioRail("Seasons and films", around.map { ($0.entry.meta, [$0.label, $0.entry.year.map(String.init)].compactMap { $0 }.joined(separator: ", ")) }) }
+                if !extras.recommendations.isEmpty { studioRail("Viewers also liked", extras.recommendations.map { ($0.meta, $0.year.map(String.init) ?? "") }) }
+            }
+        }
+    }
+
+    private var studioStats: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 26) {
+                ForEach(statItems, id: \.1) { value, label in DetailStat(value: value, label: label).accessibilityElement(children: .combine) }
+            }
+            .padding(.horizontal, Spacing.page)
+        }
+    }
+
+    private var studioServices: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionHeader(title: "Streaming on")
+            FlowLayout(spacing: 8) {
+                ForEach(extras.services) { s in
+                    Button { if let url = URL(string: s.url) { openURL(url) } } label: {
+                        HStack(spacing: 6) { Text(s.site); Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).opacity(0.6) }
+                    }
+                    .buttonStyle(.studio(.secondary, size: .small))
+                }
+            }
+            .padding(.horizontal, Spacing.page)
+        }
+    }
+
+    private var studioCharacters: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: "Characters")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(extras.characters) { c in
+                        VStack(spacing: 8) {
+                            RemoteImage(url: c.image.flatMap(URL.init(string:)), maxPoints: 100) { Color.elevated }
+                                .frame(width: 80, height: 80).clipShape(Circle())
+                            VStack(spacing: 2) {
+                                Text(c.name).font(.studio(Studio.metaSize, .medium)).foregroundStyle(Color.ink)
+                                if let voice = c.voice { Text(voice).font(.studio(12)).foregroundStyle(Color.inkSubtle) }
+                            }
+                        }
+                        .lineLimit(2).multilineTextAlignment(.center).frame(width: 92)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel([c.name, c.role, c.voice.map { "voiced by \($0)" }].compactMap { $0 }.joined(separator: ", "))
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+            .scrollClipDisabled()
+        }
+    }
+
+    private func studioRail(_ title: String, _ items: [(MetaItem, String)]) -> some View {
+        VStack(alignment: .leading, spacing: Studio.headerGap) {
+            SectionHeader(title: title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(items, id: \.0.id) { meta, line in
+                        NavigationLink(value: meta) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                PosterImage(meta: meta).frame(width: 118, height: 177)
+                                StudioCardText(title: meta.name, detail: line)
+                            }
+                            .frame(width: 118, alignment: .leading)
+                        }
+                        .buttonStyle(.pressScale)
+                        .metaContextMenu(meta)
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+            .scrollClipDisabled()
+        }
+    }
+
+    // MARK: Classic
+
+    private var statItems: [(String, String)] {
+        [
             extras.score.map { ("\($0)%", "AniList score") },
             extras.ratedRank.map { ("#\($0)", "Ranked") },
             extras.popularRank.map { ("#\($0)", "Popularity") },
@@ -26,6 +125,10 @@ struct AnimeExtrasView: View {
             extras.studios.first.map { ($0, "Studio") },
             extras.source.map { ($0, "Made from") },
         ].compactMap { $0 }
+    }
+
+    private var stats: some View {
+        let items = statItems
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(items, id: \.1) { value, label in

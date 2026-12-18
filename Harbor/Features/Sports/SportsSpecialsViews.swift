@@ -11,10 +11,10 @@ struct SportsChristmasGamesSection: View {
         // A stack, not a Group: a Group with nothing in it never appears, so its task would never run.
         VStack(spacing: 0) {
             if !games.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: SportsGap.heading) {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("🎄 Christmas Day games").font(.display(19)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                            Text(Studio.on ? "Christmas Day games" : "🎄 Christmas Day games").font(.display(19)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                             Text(note).font(.system(size: 12.5)).foregroundStyle(Color.inkSubtle)
                         }
                         Spacer()
@@ -24,7 +24,7 @@ struct SportsChristmasGamesSection: View {
                             Button(allSet ? "Reminders on" : "Remind me", systemImage: allSet ? "bell.fill" : "bell") {
                                 Task { for game in upcoming where reminders.isSet(game) == allSet { await reminders.toggle(game) } }
                             }
-                            .font(.system(size: 13, weight: .semibold)).tint(allSet ? Color.accent : Color.inkMuted)
+                            .font(.system(size: 13, weight: Studio.on ? .medium : .semibold)).frame(minHeight: Studio.on ? 44 : nil).tint(allSet ? Color.accent : Color.inkMuted)
                         }
                     }
                     .padding(.horizontal, Spacing.page)
@@ -54,8 +54,8 @@ struct SportsPlayoffsCard: View {
     var body: some View {
         NavigationLink(value: SportsRoute.playoffs) {
             HStack(spacing: 12) {
-                Image(systemName: "trophy.fill").font(.system(size: 20)).foregroundStyle(Color.harborGold)
-                    .frame(width: 40, height: 40).background(Color.harborGold.opacity(0.15), in: Circle())
+                Image(systemName: "trophy.fill").font(.system(size: Studio.on ? 17 : 20)).foregroundStyle(Studio.on ? Color.inkMuted : Color.harborGold)
+                    .frame(width: 40, height: 40).background(Studio.on ? Color.elevated : Color.harborGold.opacity(0.15), in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Playoff picture").font(.system(size: 15.5, weight: .semibold)).foregroundStyle(Color.ink)
                     Text("The NFL race and the College Football Playoff bracket").font(.system(size: 13)).foregroundStyle(Color.inkMuted).lineLimit(2)
@@ -63,7 +63,7 @@ struct SportsPlayoffsCard: View {
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
             }
-            .padding(14).harborCard()
+            .padding(14).sportsCard()
         }
         .buttonStyle(.pressScale)
         .padding(.horizontal, Spacing.page)
@@ -79,9 +79,11 @@ struct SportsPlayoffsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Picker("League", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).padding(.horizontal, Spacing.page)
+            VStack(alignment: .leading, spacing: Studio.on ? 24 : 18) {
+                if Studio.on { StudioTabs(options: Tab.allCases.map { ($0, $0.rawValue) }, selection: $tab) } else {
+                    HarborSegments("League", selection: $tab, options: Tab.allCases.map { ($0, $0.rawValue) })
+                        .padding(.horizontal, Spacing.page)
+                }
                 if tab == .nfl { nfl } else { college }
             }
             .padding(.top, 8).padding(.bottom, 40)
@@ -113,14 +115,14 @@ struct SportsPlayoffsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(conference.name).font(.display(19)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                         VStack(spacing: 0) {
-                            ForEach(conference.inToday) { row($0) }
+                            ForEach(conference.inToday) { row($0); if Studio.on, $0.id != conference.inToday.last?.id { SportsLine().padding(.horizontal, 8) } }
                             if !conference.hunting.isEmpty {
-                                Text("In the hunt").font(.system(size: 12, weight: .semibold)).textCase(.uppercase).foregroundStyle(Color.inkSubtle)
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
-                                ForEach(conference.hunting) { row($0) }
+                                Text("In the hunt").font(.system(size: 12, weight: .semibold)).textCase(Studio.on ? nil : .uppercase).foregroundStyle(Color.inkSubtle)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Studio.on ? 8 : 12).padding(.top, 12).padding(.bottom, 4)
+                                ForEach(conference.hunting) { row($0); if Studio.on, $0.id != conference.hunting.last?.id { SportsLine().padding(.horizontal, 8) } }
                             }
                         }
-                        .harborCard()
+                        .sportsCard(fill: Studio.on ? .clear : .surface).padding(.horizontal, Studio.on ? -8 : 0)
                     }
                     .padding(.horizontal, Spacing.page)
                 }
@@ -131,17 +133,17 @@ struct SportsPlayoffsView: View {
     private func row(_ team: SportsPlayoffTeam) -> some View {
         let mine = SportsFavoritesStore.shared.teams.contains { $0.leagueKey == "NFL" && $0.id == team.id }
         return HStack(spacing: 10) {
-            Text(team.seed <= 7 ? "\(team.seed)" : "–").font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(team.seed == 1 ? Color.harborGold : Color.inkMuted).frame(width: 20)
+            Text(team.seed <= 7 ? "\(team.seed)" : "–").font(.system(size: 14, weight: .sportsBold, design: .sportsRounded)).foregroundStyle(team.seed == 1 ? (Studio.on ? Color.ink : Color.harborGold) : Color.inkMuted).frame(width: 20)
             SportsLogo(url: URL(string: team.logo), name: team.name, size: 26)
             VStack(alignment: .leading, spacing: 1) {
-                Text(team.name).font(.system(size: 14.5, weight: mine ? .bold : .medium)).foregroundStyle(Color.ink).lineLimit(1)
+                Text(team.name).font(.system(size: 14.5, weight: mine ? .sportsBold : .medium)).foregroundStyle(Color.ink).lineLimit(1)
                 if let clinch = team.clinch { Text(clinch).font(.system(size: 11.5)).foregroundStyle(Color.success).lineLimit(1) }
             }
             Spacer(minLength: 4)
             Text(team.record).font(.system(size: 14).monospacedDigit()).foregroundStyle(Color.inkMuted)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(mine ? Color.accentSoft : .clear)
+        .padding(.horizontal, Studio.on ? 8 : 12).padding(.vertical, Studio.on ? 10 : 8)
+        .background(mine ? (Studio.on ? Color.surface : Color.accentSoft) : .clear, in: RoundedRectangle(cornerRadius: Studio.on ? 10 : 0, style: .continuous))
     }
 
     // MARK: College
@@ -156,7 +158,7 @@ struct SportsPlayoffsView: View {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(bracket) { round in
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(round.name).font(.system(size: 13, weight: .semibold)).textCase(.uppercase).foregroundStyle(Color.inkSubtle)
+                                Text(round.name).font(.system(size: 13, weight: .semibold)).textCase(Studio.on ? nil : .uppercase).foregroundStyle(Color.inkSubtle)
                                 ForEach(round.games, id: \.uid) { game in
                                     NavigationLink(value: SportsRoute.game(game)) { SportsBracketCard(game: game) }.buttonStyle(.pressScale)
                                 }
@@ -188,14 +190,14 @@ struct SportsBracketCard: View {
             side(game.away)
             side(game.home)
             HStack(spacing: 4) {
-                if game.isLive { Text("LIVE").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.danger) }
+                if game.isLive, Studio.on { SportsLivePill() } else if game.isLive { Text("LIVE").font(.system(size: 10, weight: .sportsHeavy)).foregroundStyle(Color.danger) }
                 Text(when).font(.system(size: 11.5)).foregroundStyle(Color.inkSubtle).lineLimit(1)
             }
             if let bowl = game.context?.name, !bowl.isEmpty {
-                Text(bowl).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.harborGold).lineLimit(1)
+                Text(bowl).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Studio.on ? Color.inkMuted : Color.harborGold).lineLimit(1)
             }
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading).harborCard()
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading).sportsCard()
     }
 
     private var when: String {
@@ -206,8 +208,8 @@ struct SportsBracketCard: View {
     private func side(_ s: SportsSide) -> some View {
         HStack(spacing: 8) {
             SportsLogo(url: URL(string: s.logo), name: s.name.isEmpty ? "TBD" : s.name, size: 20)
-            if let rank = s.rank { Text("\(rank)").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.inkSubtle) }
-            Text(s.name.isEmpty || s.name == "TBD" ? "To be decided" : s.name).font(.system(size: 13.5, weight: s.winner ? .bold : .medium))
+            if let rank = s.rank { Text("\(rank)").font(.system(size: 11, weight: .sportsBold)).foregroundStyle(Color.inkSubtle) }
+            Text(s.name.isEmpty || s.name == "TBD" ? "To be decided" : s.name).font(.system(size: 13.5, weight: s.winner ? .sportsBold : .medium))
                 .foregroundStyle(s.name.isEmpty || s.name == "TBD" ? Color.inkSubtle : Color.ink).lineLimit(1)
             Spacer(minLength: 2)
             if game.state != .pre, spoils { Text(s.score).font(.system(size: 14, weight: .semibold).monospacedDigit()).foregroundStyle(s.winner ? Color.ink : Color.inkMuted) }
@@ -227,7 +229,7 @@ struct SportsSkatingPodiumView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("\(event.flag) \(event.city) · \(event.dates)").font(.system(size: 14)).foregroundStyle(Color.inkMuted)
+                    Text(Studio.on ? "\(event.city), \(event.dates)" : "\(event.flag) \(event.city) · \(event.dates)").font(.system(size: 14)).foregroundStyle(Color.inkMuted)
                     if SportsSettings.shared.hidesScores {
                         Text("Results are hidden while \"Hide scores\" is on.").font(.system(size: 14)).foregroundStyle(Color.inkMuted)
                     } else {
@@ -236,14 +238,15 @@ struct SportsSkatingPodiumView: View {
                                 Text(podium.category).font(.display(18)).foregroundStyle(Color.ink)
                                 ForEach(Array(podium.places.enumerated()), id: \.offset) { index, place in
                                     HStack(spacing: 10) {
-                                        Text(["🥇", "🥈", "🥉"][index]).font(.system(size: 20))
+                                        if Studio.on { Text("\(index + 1)").font(.studio(Studio.bodySize, .semibold)).monospacedDigit().foregroundStyle(index == 0 ? Color.ink : Color.inkSubtle).frame(width: 18, alignment: .leading) }
+                                        else { Text(["🥇", "🥈", "🥉"][index]).font(.system(size: 20)) }
                                         Text(place.name).font(.system(size: 15, weight: index == 0 ? .semibold : .regular)).foregroundStyle(Color.ink)
                                         Spacer(minLength: 4)
-                                        Text(place.nation).font(.system(size: 12.5, weight: .semibold).monospaced()).foregroundStyle(Color.inkMuted)
+                                        Text(place.nation).font(Studio.on ? .studio(Studio.metaSize) : .system(size: 12.5, weight: .semibold).monospaced()).foregroundStyle(Color.inkMuted)
                                     }
                                 }
                             }
-                            .padding(12).frame(maxWidth: .infinity, alignment: .leading).harborCard()
+                            .padding(12).frame(maxWidth: .infinity, alignment: .leading).sportsCard()
                         }
                     }
                     Link("Results from Wikipedia (CC BY-SA)", destination: SportsSkatingResults.pageURL).font(.system(size: 12.5)).tint(Color.inkSubtle)

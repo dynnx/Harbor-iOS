@@ -49,8 +49,8 @@ private struct StreamDownloadNoticeModifier: ViewModifier {
                         if notice.isWorking {
                             ProgressView().controlSize(.small).tint(.ink)
                         } else {
-                            Image(systemName: notice.isFailure ? "exclamationmark.triangle.fill" : "arrow.down.circle.fill")
-                                .foregroundStyle(notice.isFailure ? Color.danger : Color.accent)
+                            Image(systemName: notice.isFailure ? "exclamationmark.triangle.fill" : Studio.on ? "checkmark" : "arrow.down.circle.fill")
+                                .foregroundStyle(notice.isFailure ? Color.danger : Studio.on ? Color.ink : Color.accent)
                                 .accessibilityHidden(true)
                         }
                         Text(notice.text)
@@ -59,8 +59,8 @@ private struct StreamDownloadNoticeModifier: ViewModifier {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.raised, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.edge, lineWidth: 1))
-                    .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+                    .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Studio.on ? .clear : Color.edge, lineWidth: 1))
+                    .shadow(color: .black.opacity(Studio.on ? 0 : 0.35), radius: 14, y: 6)
                     .padding(.horizontal, Spacing.page)
                     .padding(.bottom, 12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))

@@ -39,7 +39,7 @@ private struct TVSwitcher: View {
                     Button(role: .destructive) { forgetting = target } label: { Label("Forget \(target.name)", systemImage: "trash") }
                 }
             } label: {
-                Image(systemName: (store.target?.symbol ?? "appletv") + ".fill")
+                Image(systemName: (store.target?.symbol ?? "appletv") + (Studio.on ? "" : ".fill"))
             }
             .accessibilityLabel("Change device")
             .forgetQuestion($forgetting)
@@ -70,7 +70,7 @@ private struct TVPairingView: View {
             ForEach(store.found) { tv in
                 Button { store.pair(with: tv) } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: TVRemoteTarget.symbol(tv.kind) + ".fill").foregroundStyle(Color.accent).frame(width: 30)
+                        Image(systemName: TVRemoteTarget.symbol(tv.kind) + (Studio.on ? "" : ".fill")).foregroundStyle(Studio.on ? Color.ink : Color.accent).frame(width: 30)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tv.name).foregroundStyle(Color.ink)
                             if store.targets.contains(where: { $0.id == tv.id }) { Text("Paired. Choose it to pair again.").font(.footnote).foregroundStyle(Color.inkMuted) }
@@ -91,7 +91,7 @@ private struct TVPairingView: View {
         } footer: {
             Text("Open Harbor on the TV or Mac and keep both on the same Wi-Fi. It shows a code to type here once.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private func codeSection(_ tv: TVRemoteStore.Found) -> some View {
@@ -99,7 +99,7 @@ private struct TVPairingView: View {
             TextField("Code", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-                .font(.system(size: 34, weight: .semibold, design: .monospaced))
+                .font(Studio.on ? .studio(32, .semibold).monospacedDigit() : .system(size: 34, weight: .semibold, design: .monospaced))
                 .multilineTextAlignment(.center)
                 .focused($typing)
                 .onAppear { code = ""; typing = true }
@@ -116,9 +116,9 @@ private struct TVPairingView: View {
             if let error = store.errorMessage { StatusLine(kind: .failure, text: error) }
             Button("Cancel", role: .cancel) { store.cancelPairing() }
         } header: {
-            Text("Type the code on \(tv.name)")
+            SettingsHeader("Type the code on \(tv.name)")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }
 
@@ -150,14 +150,7 @@ private struct TVRemoteControls: View {
                         TVTitleLink(player: player)
                         TVCastSwitch()
                         if let error = store.errorMessage ?? player.error { StatusLine(kind: .failure, text: error) }
-                        Button { Haptics.tap(); store.send("stop") } label: {
-                            Label("Stop on the TV", systemImage: "stop.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Color.danger)
-                                .frame(maxWidth: .infinity, minHeight: 50)
-                                .background(Color.danger.opacity(0.14), in: Capsule())
-                        }
-                        .buttonStyle(.pressScale)
+                        stop
                     }
                 } else if store.hasKeys {
                     if let error = store.errorMessage { StatusLine(kind: .failure, text: error) }
@@ -190,11 +183,23 @@ private struct TVRemoteControls: View {
     }
 
     private var modes: some View {
-        Picker("Controls", selection: $showsKeys) {
-            Text("Player").tag(false)
-            Text("Remote").tag(true)
+        HarborSegments("Controls", selection: $showsKeys, options: [(false, "Player"), (true, "Remote")])
+    }
+
+    @ViewBuilder
+    private var stop: some View {
+        if Studio.on {
+            Button("Stop on the TV") { Haptics.tap(); store.send("stop") }.buttonStyle(.studio(.danger, size: .large, fill: true))
+        } else {
+            Button { Haptics.tap(); store.send("stop") } label: {
+                Label("Stop on the TV", systemImage: "stop.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.danger)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Color.danger.opacity(0.14), in: Capsule())
+            }
+            .buttonStyle(.pressScale)
         }
-        .pickerStyle(.segmented)
     }
 
     private func openingView(_ opening: TVRemoteState.Opening) -> some View {
@@ -203,7 +208,7 @@ private struct TVRemoteControls: View {
                 .frame(width: 140, height: 206)
                 .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
                 .accessibilityHidden(true)
-            Text(opening.title ?? "Opening").font(.display(22)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+            Text(opening.title ?? "Opening").font(Studio.on ? .studio(21, .semibold) : .display(22)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
             HStack(spacing: 10) {
                 ProgressView()
                 Text("Finding a source on the TV…").font(.subheadline).foregroundStyle(Color.inkMuted)
@@ -217,21 +222,25 @@ private struct TVRemoteControls: View {
 
     private var idle: some View {
         VStack(spacing: 14) {
-            Image(systemName: store.connected ? (store.target?.symbol ?? "appletv") + ".fill" : "wifi.exclamationmark")
-                .font(.system(size: 44))
-                .foregroundStyle(store.connected ? Color.accent : Color.inkSubtle)
-            Text(store.connected ? "Nothing is playing" : "Connecting…").font(.display(22)).foregroundStyle(Color.ink)
+            Image(systemName: store.connected ? (store.target?.symbol ?? "appletv") + (Studio.on ? "" : ".fill") : "wifi.exclamationmark")
+                .font(.system(size: Studio.on ? 28 : 44))
+                .foregroundStyle(store.connected && !Studio.on ? Color.accent : Color.inkSubtle)
+            Text(store.connected ? "Nothing is playing" : "Connecting…").font(Studio.on ? .studio(17, .semibold) : .display(22)).foregroundStyle(Color.ink)
             Text(store.connected
                  ? "Open a movie or show here and tap \(store.target?.brand ?? "Apple TV") to play it on \(store.target?.name ?? "the TV")."
                  : "Open Harbor on \(store.target?.name ?? "the TV") and keep both on the same Wi-Fi.")
-                .font(.subheadline)
+                .font(Studio.on ? .studio(Studio.labelSize) : .subheadline)
                 .foregroundStyle(Color.inkMuted)
                 .multilineTextAlignment(.center)
             if let error = store.errorMessage ?? (store.connected ? store.state?.openError : nil) { StatusLine(kind: .failure, text: error) }
             if !store.connected {
-                Button("Use a Different Device") { store.isAdding = true }
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.top, 6)
+                if Studio.on {
+                    Button("Use a Different Device") { store.isAdding = true }.buttonStyle(.studio(.secondary)).padding(.top, 6)
+                } else {
+                    Button("Use a Different Device") { store.isAdding = true }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.top, 6)
+                }
             }
         }
         .padding(.top, 80)
@@ -239,20 +248,22 @@ private struct TVRemoteControls: View {
     }
 
     private func artwork(_ player: TVRemotePlayer) -> some View {
-        Color.elevated
+        (Studio.on ? Color.surface : Color.elevated)
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay {
                 // Posters are tall and backdrops wide: show all of it, over a blurred copy that fills the rest.
-                RemoteImage(url: player.artworkURL, maxPoints: 120) { Color.elevated }
-                    .blur(radius: 30, opaque: true)
-                    .overlay(Color.black.opacity(0.35))
+                if !Studio.on {
+                    RemoteImage(url: player.artworkURL, maxPoints: 120) { Color.elevated }
+                        .blur(radius: 30, opaque: true)
+                        .overlay(Color.black.opacity(0.35))
+                }
             }
             .overlay {
                 RemoteImage(url: player.artworkURL, contentMode: .fit, maxPoints: 560) {
                     Image(systemName: store.target?.symbol ?? "appletv").font(.system(size: 40)).foregroundStyle(Color.inkSubtle)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Studio.on ? 14 : Radius.xl, style: .continuous))
             // The blurred copy is taller than what shows of it and would take the taps meant for the switch above.
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -260,9 +271,9 @@ private struct TVRemoteControls: View {
 
     private func titles(_ player: TVRemotePlayer) -> some View {
         VStack(spacing: 5) {
-            Text(player.title).font(.display(24)).foregroundStyle(Color.ink).lineLimit(2)
+            Text(player.title).font(Studio.on ? .studio(22, .semibold) : .display(24)).foregroundStyle(Color.ink).lineLimit(2)
             if let subtitle = player.subtitle, !subtitle.isEmpty {
-                Text(subtitle).font(.subheadline).foregroundStyle(Color.inkMuted).lineLimit(2)
+                Text(subtitle).font(Studio.on ? .studio(Studio.labelSize) : .subheadline).foregroundStyle(Color.inkMuted).lineLimit(2)
             }
         }
         .multilineTextAlignment(.center)
@@ -278,7 +289,7 @@ private struct TVRemoteControls: View {
                     store.send("seek", value: target)
                     scrub = nil
                 }
-                .tint(Color.accent)
+                .tint(Studio.on ? Color.ink : Color.accent)
                 .accessibilityLabel("Position")
                 .accessibilityValue("\(CastClock.display(shown)) of \(CastClock.display(player.duration))")
                 HStack {
@@ -317,11 +328,15 @@ private struct TVRemoteControls: View {
 
     private func button(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 27, weight: .medium))
-                .foregroundStyle(Color.ink)
-                .frame(width: 60, height: 60)
-                .contentShape(Circle())
+            if Studio.on {
+                StudioIcon(symbol: symbol, size: 54)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 27, weight: .medium))
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 60, height: 60)
+                    .contentShape(Circle())
+            }
         }
         .buttonStyle(.pressScale)
         .accessibilityLabel(label)
@@ -353,14 +368,27 @@ private struct TVRemoteControls: View {
             }
             if let subling = player.subling, subling.available {
                 Toggle(isOn: Binding(get: { subling.enabled }, set: { store.send("subling", value: $0 ? 1 : 0) })) {
-                    Label("Subling", systemImage: "character.bubble.fill").foregroundStyle(Color.ink)
+                    rowLabel("Subling", "character.bubble.fill")
                 }
                 .tint(Color.accent)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 52)
             }
         }
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: Studio.on ? 12 : Radius.lg, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func rowLabel(_ title: String, _ symbol: String) -> some View {
+        if Studio.on {
+            HStack(spacing: 12) {
+                Image(systemName: symbol.replacingOccurrences(of: ".fill", with: "")).font(.system(size: 15)).foregroundStyle(Color.inkMuted)
+                    .frame(width: 22).accessibilityHidden(true)
+                Text(title).font(.studio(Studio.bodySize)).foregroundStyle(Color.ink).lineLimit(1)
+            }
+        } else {
+            Label(title, systemImage: symbol).foregroundStyle(Color.ink)
+        }
     }
 
     private static func speed(_ value: Double) -> String { "\(value.formatted())×" }
@@ -368,7 +396,7 @@ private struct TVRemoteControls: View {
     private func pill(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Label(title, systemImage: symbol)
-                .font(.system(size: 15, weight: .semibold))
+                .font(Studio.on ? .studio(Studio.bodySize, .medium) : .system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.ink)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 46)
@@ -396,9 +424,9 @@ private struct TVRemoteControls: View {
 
     private func row(_ title: String, _ symbol: String, _ value: String) -> some View {
         HStack {
-            Label(title, systemImage: symbol).foregroundStyle(Color.ink)
+            rowLabel(title, symbol)
             Spacer()
-            Text(value).foregroundStyle(Color.inkMuted).lineLimit(1)
+            Text(value).font(Studio.on ? .studio(Studio.labelSize) : nil).foregroundStyle(Color.inkMuted).lineLimit(1)
             Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Color.inkSubtle)
         }
         .padding(.horizontal, 16)
@@ -419,7 +447,7 @@ struct TVRemoteBar: View {
             HStack(spacing: 10) {
                 Button(action: open) {
                     HStack(spacing: 10) {
-                        Image(systemName: (store.target?.symbol ?? "appletv") + ".fill").foregroundStyle(Color.accent)
+                        Image(systemName: (store.target?.symbol ?? "appletv") + (Studio.on ? "" : ".fill")).foregroundStyle(Studio.on ? Color.ink : Color.accent)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(player.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.ink)
                             Text(player.subtitle ?? store.target?.name ?? "TV").font(.system(size: 12)).foregroundStyle(Color.inkMuted)
@@ -454,13 +482,42 @@ extension View {
         } message: { Text(TVMangaLink.shared.failure ?? "") }
     }
 
-    /// Adds the TV bar above the tab bar while the TV plays something (iOS 26.1 and later).
+    /// Adds the TV bar above the tab bar while the TV or an audiobook plays (iOS 26.1 and later).
     @ViewBuilder
     func tvRemoteBar(open: @escaping () -> Void) -> some View {
         if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: TVRemoteStore.shared.player != nil) { TVRemoteBar(open: open) }
+            tabViewBottomAccessory(isEnabled: TVRemoteStore.shared.player != nil || AudiobookPlayer.shared.title != nil) {
+                if TVRemoteStore.shared.player != nil { TVRemoteBar(open: open) } else { AudiobookBar() }
+            }
         } else {
             self
+        }
+    }
+}
+
+/// The extensions on this phone the TV doesn't have yet.
+private struct TVExtensionsSettings: View {
+    private let link = TVMangaLink.shared
+
+    var body: some View {
+        let missing = link.missingExtensions, note = link.extensionsNote ?? ""
+        if !missing.isEmpty || !note.isEmpty {
+            Section {
+                if !missing.isEmpty {
+                    Button { Task { await link.sendExtensions() } } label: {
+                        HStack {
+                            Text(missing.count == 1 ? "Add \(missing[0].name) to the TV" : "Add \(missing.count) Extensions to the TV")
+                            Spacer()
+                            if link.isSendingExtensions { ProgressView() }
+                        }
+                    }
+                    .disabled(link.isSendingExtensions)
+                }
+                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Color.inkMuted) }
+            } header: {
+                SettingsHeader("Extensions")
+            }
+            .harborRows()
         }
     }
 }
@@ -476,27 +533,15 @@ private struct TVMangaSettings: View {
                 Text("Off while the adult filter is locked with a PIN.").foregroundStyle(Color.inkMuted)
             } else {
                 Toggle("Same manga on both", isOn: $link.isOn).tint(Color.accent)
-                let missing = link.missingExtensions
-                if link.isOn, !missing.isEmpty {
-                    Button { Task { await link.sendExtensions() } } label: {
-                        HStack {
-                            Text(missing.count == 1 ? "Add \(missing[0].manifest.name) to the TV" : "Add \(missing.count) Extensions to the TV")
-                            Spacer()
-                            if link.isSendingExtensions { ProgressView() }
-                        }
-                    }
-                    .disabled(link.isSendingExtensions)
-                }
-                if let note = link.extensionsNote, !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Color.inkMuted) }
                 if link.isOn, let problem = link.problem { StatusLine(kind: .failure, text: problem) }
             }
         } header: {
-            Text("Manga")
+            SettingsHeader("Manga")
         } footer: {
             Text("Favourites and the page you are on go both ways whenever Harbor is open on the phone and the TV."
                  + (link.syncedAt.map { " Last matched \($0.formatted(date: .omitted, time: .shortened))." } ?? ""))
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 }
 
@@ -507,20 +552,24 @@ struct TVRemoteSettingsView: View {
         Form {
             Section {
                 NavigationLink { TVRemoteView() } label: {
-                    Label(store.target == nil ? "Pair a TV or Mac" : "Open Remote", systemImage: "av.remote.fill")
+                    Label(store.target == nil ? "Pair a TV or Mac" : "Open Remote", systemImage: Studio.on ? "av.remote" : "av.remote.fill")
                 }
             } footer: {
                 Text("Controls Harbor on an Apple TV, Google TV or Mac on your Wi-Fi. Nothing leaves your home network.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
             LinkedDevicesSection()
-            if store.target != nil { TVMangaSettings() }
+            HarborReceiverSection()
+            if store.target != nil {
+                TVMangaSettings()
+                TVExtensionsSettings()
+            }
             Section {
                 Label("Apple TV on the Lock Screen", systemImage: "lock.iphone")
             } footer: {
                 Text("While Harbor plays on an Apple TV, your iPhone shows it on the Lock Screen and in Control Center by itself, with pause, skip and the progress bar. Harbor here doesn't need to be open. If it isn't there, tap the AirPlay button on the Control Center player, then Control Other Speakers & TVs, and pick the Apple TV.")
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
         .formStyle(.grouped)
         .harborList()

@@ -27,9 +27,24 @@ final class SimklStore {
     var ownClientId: String { didSet { TrackerVault.setString(ownClientId, space.vault("simkl.clientId")) } }
     var scrobbleEnabled: Bool { didSet { space.defaults.set(scrobbleEnabled, forKey: "simkl.scrobble") } }
 
+    /// Brings watched films and episodes into the library.
+    var importLibrary: Bool { didSet { space.defaults.set(importLibrary, forKey: "simkl.importLibrary"); if importLibrary, !oldValue { cursor = nil } } }
+    /// Adds "Plan to watch" to the watchlist.
+    var importWatchlist: Bool { didSet { space.defaults.set(importWatchlist, forKey: "simkl.importWatchlist"); if importWatchlist, !oldValue { cursor = nil } } }
+    private(set) var isSyncing = false
+    private(set) var lastSync: Date?
+    private(set) var lastError: String?
+    /// Simkl's own time of the last change taken over; only newer ones are asked for.
+    @ObservationIgnored private var cursor: String? { didSet { space.defaults.set(cursor, forKey: "simkl.cursor") } }
+
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
     private init() {
+        let d = ProfileSpace.current.defaults
+        importLibrary = d.object(forKey: "simkl.importLibrary") as? Bool ?? true
+        importWatchlist = d.object(forKey: "simkl.importWatchlist") as? Bool ?? true
+        lastSync = d.object(forKey: "simkl.lastSync") as? Date
+        cursor = d.string(forKey: "simkl.cursor")
         ownClientId = TrackerVault.string(ProfileSpace.current.vault("simkl.clientId"))
         scrobbleEnabled = ProfileSpace.current.defaults.object(forKey: "simkl.scrobble") as? Bool ?? true
         session = TrackerVault.load(Session.self, ProfileSpace.current.vault(Self.vaultKey))
@@ -41,6 +56,22 @@ final class SimklStore {
     private func setSession(_ s: Session?) {
         session = s
         TrackerVault.save(s, space.vault(Self.vaultKey))
+    }
+
+    /// The sign-in as `key|simkl` in the sealed sync file.
+    var sharedSession: LinkValue? {
+        guard let s = session, !s.accessToken.isEmpty else { return nil }
+        var out: [String: LinkValue] = ["accessToken": .string(s.accessToken)]
+        if let name = s.username { out["username"] = .string(name) }
+        if s.clientId != Self.harborClientId { out["own"] = .bool(true); out["clientId"] = .string(s.clientId) }
+        return .object(out)
+    }
+    func adoptShared(_ value: LinkValue) {
+        guard let access = value["accessToken"]?.token, session?.accessToken != access else { return }
+        let own = value["own"]?.bool == true
+        let clientId = own ? (value["clientId"]?.token ?? "") : Self.harborClientId
+        guard !own || clientId == ownClientId else { return }
+        setSession(Session(accessToken: access, username: value["username"]?.text(100), clientId: clientId))
     }
 
     // MARK: Requests
@@ -112,6 +143,7 @@ final class SimklStore {
                         if self.session?.accessToken == token { self.setSession(s) }
                     }
                     self.signIn = .idle
+                    await self.sync()
                     return
                 }
                 throw TrackerError.rejected("The code expired. Start again.")
@@ -131,6 +163,8 @@ final class SimklStore {
     func signOut() {
         cancelSignIn()
         setSession(nil)
+        cursor = nil; lastSync = nil; lastError = nil
+        space.defaults.removeObject(forKey: "simkl.lastSync")
     }
 
     // MARK: Identity
@@ -234,6 +268,46 @@ final class SimklStore {
             return !missing.values.contains { ($0 as? [Any])?.isEmpty == false }
         } catch {
             return false
+        }
+    }
+}
+
+// MARK: - Into the library
+
+extension SimklStore {
+    /// Syncs at most once per `interval`; called on launch.
+    func syncIfStale(_ interval: TimeInterval = 30 * 60) async {
+        guard isConnected, importLibrary || importWatchlist else { return }
+        if let lastSync, Date().timeIntervalSince(lastSync) < interval { return }
+        await sync()
+    }
+
+    /// Adds what was watched and planned on Simkl to the library. Nothing here is removed because it is missing there.
+    func sync(everything: Bool = false) async {
+        guard isConnected, !isSyncing, importLibrary || importWatchlist else { return }
+        isSyncing = true
+        lastError = nil
+        defer { isSyncing = false }
+        do {
+            let latest = try await request("/sync/activities").dict["all"] as? String
+            let since = everything ? nil : cursor
+            if since == nil || latest != since {
+                var path = "/sync/all-items/?extended=full&episode_watched_at=yes"
+                if let since { path += "&date_from=" + (since.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? since) }
+                let data = try await request(path).dict
+                guard self === Self.shared, isConnected else { return }     // someone else is watching now
+                let library = LibraryStore.shared
+                let pull = SimklPull(data, history: importLibrary, watchlist: importWatchlist) { ids in ids.first { library.entry($0) != nil } }
+                if !pull.entries.isEmpty { library.merge(remote: pull.entries) }
+                let recent = Date().addingTimeInterval(-120 * 86_400)
+                library.queueUpNext(pull.upNext.filter { $0.next.updatedAt > recent })
+                cursor = latest
+            }
+            lastSync = Date()
+            space.defaults.set(lastSync, forKey: "simkl.lastSync")
+        } catch is CancellationError {
+        } catch {
+            lastError = session == nil ? "Simkl signed this device out. Connect again." : error.localizedDescription
         }
     }
 }

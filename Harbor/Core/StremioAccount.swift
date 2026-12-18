@@ -67,6 +67,20 @@ final class StremioAccount {
         await sync()
     }
 
+    /// The sign-in as `key|stremio` in the sealed sync file. The password never leaves; only the session key does.
+    var sharedSession: LinkValue? {
+        guard let authKey else { return nil }
+        return .object(email.map { ["authKey": .string(authKey), "email": .string($0)] } ?? ["authKey": .string(authKey)])
+    }
+    func adoptShared(_ value: LinkValue) {
+        guard let key = value["authKey"]?.token, key != authKey else { return }
+        authKey = key
+        Keychain.set(key, for: space.vault("stremio.authKey"))
+        email = value["email"]?.text(200)
+        if let email { space.defaults.set(email, forKey: "stremio.email") } else { space.defaults.removeObject(forKey: "stremio.email") }
+        Task { await sync() }
+    }
+
     func signOut() {
         if let key = authKey { Task { _ = try? await call("logout", ["type": "Logout", "authKey": key]) } }
         authKey = nil; email = nil; rawItems = [:]; lastSync = nil

@@ -13,6 +13,9 @@ struct LibraryHistoryView: View {
                                message: "Movies and episodes you play are kept here, so you can pick up where you left off.")
                     .frame(minHeight: 460)
             }
+            .libraryScroll()
+        } else if Studio.library {
+            studio(history, continuing)
         } else {
             List {
                 if !continuing.isEmpty {
@@ -60,6 +63,67 @@ struct LibraryHistoryView: View {
         }
     }
 
+    // MARK: Studio
+
+    private func studio(_ history: [LibraryEntry], _ continuing: [LibraryEntry]) -> some View {
+        List {
+            if !continuing.isEmpty {
+                StudioSectionTitle("Continue watching").plainRow(insets: EdgeInsets(top: 16, leading: 0, bottom: 12, trailing: 0))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: Studio.cardGap) {
+                        ForEach(Array(continuing.enumerated()), id: \.element.id) { index, entry in
+                            StudioHistoryCard(entry: entry).studioRise(index)
+                        }
+                    }
+                    .padding(.horizontal, Spacing.page)
+                }
+                .scrollClipDisabled()
+                .plainRow(insets: EdgeInsets(top: 0, leading: 0, bottom: 14, trailing: 0))
+            }
+            ForEach(Self.groups(history), id: \.title) { group in
+                StudioSectionTitle(group.title).plainRow(insets: EdgeInsets(top: 18, leading: 0, bottom: 4, trailing: 0))
+                ForEach(group.entries) { studioRow($0) }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .contentMargins(.bottom, 20, for: .scrollContent)
+        .environment(\.defaultMinListRowHeight, 1)
+        .libraryScroll()
+        .animation(.studioBase, value: history.map(\.id))
+    }
+
+    private func studioRow(_ entry: LibraryEntry) -> some View {
+        NavigationLink(value: entry.meta) { StudioHistoryRow(entry: entry) }
+            .navigationLinkIndicatorVisibility(.hidden)
+            .plainRow(insets: EdgeInsets(top: 0, leading: Spacing.page, bottom: 0, trailing: Spacing.page))
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) { LibraryStore.shared.removeFromHistory(entry.id) } label: { Label("Remove", systemImage: "trash") }
+            }
+            .contextMenu {
+                Button(role: .destructive) { LibraryStore.shared.removeFromHistory(entry.id) } label: {
+                    Label("Remove from History", systemImage: "trash")
+                }
+            }
+    }
+
+    /// Today, Yesterday, the rest of the week, then month by month.
+    private static func groups(_ history: [LibraryEntry]) -> [(title: String, entries: [LibraryEntry])] {
+        let calendar = Calendar.current, now = Date()
+        func title(_ date: Date) -> String {
+            if calendar.isDateInToday(date) { return "Today" }
+            if calendar.isDateInYesterday(date) { return "Yesterday" }
+            if let week = calendar.date(byAdding: .day, value: -7, to: now), date > week { return "Last 7 days" }
+            return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? .dateTime.month(.wide) : .dateTime.month(.wide).year())
+        }
+        var out: [(title: String, entries: [LibraryEntry])] = []
+        for entry in history {
+            let name = title(entry.lastWatched ?? .distantPast)
+            if out.last?.title == name { out[out.count - 1].entries.append(entry) } else { out.append((name, [entry])) }
+        }
+        return out
+    }
+
     private func heading(_ title: String) -> some View {
         Text(title)
             .font(.display(21, weight: .medium))
@@ -70,7 +134,7 @@ struct LibraryHistoryView: View {
     }
 }
 
-private extension View {
+extension View {
     /// A list row with no chrome: clear background, hidden separators, explicit insets.
     func plainRow(insets: EdgeInsets) -> some View {
         listRowBackground(Color.clear)
@@ -132,6 +196,72 @@ private struct HistoryRow: View {
         if let date = entry.lastWatched { parts.append("watched \(date.formatted(.relative(presentation: .named)))") }
         if let unfinished { parts.append("\(Int(unfinished * 100)) percent watched") }
         return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - Studio row and card
+
+private struct StudioHistoryRow: View {
+    let entry: LibraryEntry
+
+    private var detail: String {
+        guard let p = entry.progress, let tag = p.studioTag else { return entry.meta.libraryLine }
+        let episode = [tag, p.episodeTitle?.nilIfEmpty].compactMap { $0 }.joined(separator: "  ")
+        return p.upNext ? "Up next: \(episode)" : episode
+    }
+
+    private var unfinished: Double? {
+        guard let p = entry.progress, !p.upNext, p.fraction > 0.02, p.fraction < LibraryStore.finishedRatio else { return nil }
+        return p.fraction
+    }
+
+    /// The time for the last two days, the day for anything older.
+    private var when: String? {
+        guard let date = entry.lastWatched else { return nil }
+        let calendar = Calendar.current
+        return calendar.isDateInToday(date) || calendar.isDateInYesterday(date)
+            ? date.formatted(date: .omitted, time: .shortened) : date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    var body: some View {
+        StudioRow(title: entry.name, detail: detail) {
+            LibraryThumb(meta: entry.meta, width: 44)
+                .overlay(alignment: .bottom) {
+                    if let unfinished { StudioProgressLine(fraction: unfinished, height: 2.5).padding(4) }
+                }
+        } trailing: {
+            if let when { Text(when).font(.studio(12)).foregroundStyle(Color.inkSubtle).monospacedDigit().fixedSize() }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        var parts = [entry.name, detail]
+        if let date = entry.lastWatched { parts.append("watched \(date.formatted(.relative(presentation: .named)))") }
+        if let unfinished { parts.append("\(Int(unfinished * 100)) percent watched") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+private struct StudioHistoryCard: View {
+    let entry: LibraryEntry
+
+    var body: some View {
+        let p = entry.progress
+        NavigationLink(value: entry.meta) {
+            StudioLandscapeCard(title: entry.name, tag: p?.studioTag, detail: p?.episodeTitle?.nilIfEmpty ?? (p?.studioTag == nil ? entry.meta.libraryLine : nil),
+                                pill: p?.upNext == true ? "Up next" : p?.studioLeft, image: entry.episodeStillURL, fallback: entry.backdropURL,
+                                fraction: p.flatMap { $0.upNext ? nil : $0.fraction }, width: 236)
+        }
+        .buttonStyle(.pressScale)
+        .contextMenu {
+            Button {
+                withAnimation(.studioBase) { LibraryStore.shared.hideFromContinue(entry.id) }
+            } label: {
+                Label("Hide from Continue Watching", systemImage: "eye.slash")
+            }
+        }
     }
 }
 

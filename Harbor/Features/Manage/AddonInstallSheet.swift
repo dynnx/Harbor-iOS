@@ -35,7 +35,8 @@ struct AddonInstallSheet: View {
             switch phase {
             case .loading: loading
             case .failed(let message): failed(message)
-            case .ready(let addon): ready(addon)
+            case .ready(let addon):
+                if Studio.on { studioReady(addon) } else { ready(addon) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -83,12 +84,107 @@ struct AddonInstallSheet: View {
                     phase = .loading
                     Task { await loadIfNeeded() }
                 }
-                .buttonStyle(AccentButtonStyle())
-                Button("Cancel") { dismiss() }.buttonStyle(AccentButtonStyle(quiet: true))
+                .modifier(SheetButton())
+                Button("Cancel") { dismiss() }.modifier(SheetButton(quiet: true))
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
             .frame(maxWidth: 520)
         }
+    }
+
+    // MARK: Studio
+
+    private func studioReady(_ addon: Addon) -> some View {
+        let m = addon.manifest
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 14) {
+                    StudioAddonLogo(manifest: m, size: 60)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(m.name).font(.studio(22, .semibold)).foregroundStyle(Color.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Version \(m.version) · \(addon.host)")
+                            .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(2)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+
+                if let d = m.description?.trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty {
+                    Text(d).font(.studio(Studio.bodySize)).foregroundStyle(Color.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                studioProvides(m)
+                StudioAddonNote()
+            }
+            .padding(.horizontal, 20).padding(.top, 32).padding(.bottom, 12)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom) { studioInstallBar(addon) }
+    }
+
+    private func studioProvides(_ m: AddonManifest) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("What it provides").font(.studio(17, .semibold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                if m.capabilities.isEmpty {
+                    Text("This addon doesn't declare any standard resources, so it may not add anything visible.")
+                        .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).padding(.vertical, 14)
+                }
+                ForEach(m.capabilities) { cap in
+                    StudioRow(title: cap.title, detail: cap.detail) { SettingsStudioSymbol(symbol: cap.symbol) }
+                        .accessibilityElement(children: .combine)
+                    if cap.id != m.capabilities.last?.id { Rectangle().fill(Color.edgeSoft).frame(height: 1).padding(.leading, 40) }
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .studioGroup()
+            if !m.types.isEmpty {
+                Text("For \(ListFormatter.localizedString(byJoining: m.types.prefix(6).map { MediaTypes.plural($0).lowercased() })).")
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+            }
+            if m.usesP2P {
+                StatusLine(kind: .info, text: "Uses peer-to-peer sources. Those play only through a Stremio streaming server set in Settings.")
+            }
+            if m.isAdult { StatusLine(kind: .info, text: "This addon is flagged as adult content.") }
+        }
+    }
+
+    private func studioInstallBar(_ addon: Addon) -> some View {
+        let store = AddonStore.shared
+        let installed = store.isInstalled(addon.transportUrl)
+        let reconfigure = !installed && store.addons.contains { $0.manifest.id == addon.manifest.id && $0.host == addon.host }
+        return VStack(spacing: 8) {
+            if installed {
+                Text("Already installed. Update replaces its manifest with this one.")
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+            }
+            HStack(spacing: 10) {
+                Button("Cancel") { dismiss() }.buttonStyle(.studio(.secondary, size: .large))
+                if addon.manifest.needsConfiguration {
+                    Button {
+                        configureTarget = ConfigureTarget(transportUrl: addon.transportUrl, name: addon.manifest.name)
+                    } label: {
+                        Label("Configure to install", systemImage: "slider.horizontal.3")
+                    }
+                    .buttonStyle(.studio(.primary, size: .large, fill: true))
+                    .accessibilityHint("This addon needs setup before it can be installed")
+                } else {
+                    Button(installed ? "Update" : reconfigure ? "Replace current install" : "Install") {
+                        store.add(addon)
+                        Haptics.success()
+                        onInstalled?(addon)
+                        dismiss()
+                    }
+                    .buttonStyle(.studio(.primary, size: .large, fill: true))
+                }
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        .background(Color.canvas)
     }
 
     private func ready(_ addon: Addon) -> some View {
@@ -191,6 +287,19 @@ struct AddonInstallSheet: View {
     }
 }
 
+/// A wide button at the foot of a sheet, in either look.
+private struct SheetButton: ViewModifier {
+    var quiet = false
+
+    func body(content: Content) -> some View {
+        if Studio.on {
+            content.buttonStyle(.studio(quiet ? .secondary : .primary, size: .large, fill: true))
+        } else {
+            content.buttonStyle(AccentButtonStyle(quiet: quiet))
+        }
+    }
+}
+
 /// Add by URL: paste a link, validate it by fetching the manifest, then confirm.
 struct AddonURLSheet: View {
     @State private var text = ""
@@ -214,7 +323,7 @@ struct AddonURLSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Paste an addon's install link. Harbor reads its manifest and shows you what it provides before anything is installed.")
-                        .font(.subheadline).foregroundStyle(Color.inkMuted)
+                        .font(Studio.on ? .studio(Studio.bodySize) : .subheadline).foregroundStyle(Color.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 8) {
@@ -240,22 +349,26 @@ struct AddonURLSheet: View {
                     }
                     .padding(.leading, 14).padding(.trailing, 8)
                     .background(Color.elevated, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Studio.on ? Color.clear : Color.edgeSoft, lineWidth: 1))
 
                     if let error { StatusLine(kind: .failure, text: error) }
 
                     Button { check() } label: {
                         if isChecking {
-                            HStack(spacing: 8) { ProgressView().tint(Color.onAccent); Text("Checking…") }
+                            HStack(spacing: 8) { ProgressView().tint(Studio.on ? Color.canvasBase : Color.onAccent); Text("Checking…") }
                         } else {
                             Text("Continue")
                         }
                     }
-                    .buttonStyle(AccentButtonStyle())
+                    .modifier(SheetButton())
                     .disabled(isChecking || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("ACCEPTED LINKS").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(Color.inkSubtle)
+                        if Studio.on {
+                            Text("Accepted links").font(.studio(17, .semibold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                        } else {
+                            Text("ACCEPTED LINKS").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(Color.inkSubtle)
+                        }
                         example("https://…/manifest.json", "A manifest address")
                         example("stremio://…/manifest.json", "An Install link copied from an addon's page")
                         example("https://…/configure", "A configure page. If the addon needs setup, Harbor opens that page for you")

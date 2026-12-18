@@ -97,7 +97,7 @@ enum MangaCatalog {
             let strict = !ParentalStore.shared.allowsAdult && page != nil
             for server in MangaStore.shared.servers {
                 // Nobody vouches for what only an extension has, so adult content being off leaves it out.
-                if strict, server.id.hasPrefix(MangaExtensionStore.prefix) { continue }
+                if strict, server.id.hasPrefix(MangaExtensionStore.prefix) || server.id.hasPrefix(ForeignAddons.mangaPrefix) { continue }
                 for m in hits[server.id] ?? [] {
                     let names = [m.title] + (m.altTitles ?? [])
                     let keys = names.map(AniListEntry.key).filter { !$0.isEmpty }

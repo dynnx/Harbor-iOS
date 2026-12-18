@@ -37,16 +37,16 @@ struct MangaRecommendedCard: View {
                             }
                             .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent).foregroundStyle(Color.onAccent)
+                        .modifier(RecommendedButton(isMain: true))
                         Button { showChoices = true } label: { Text("Choose").frame(maxWidth: .infinity) }
-                            .buttonStyle(.bordered)
+                            .modifier(RecommendedButton(isMain: false))
                     }
                     .controlSize(.large)
                     .disabled(!picks.adding.isEmpty)
                 }
             }
             .padding(16)
-            .background(Color.elevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Studio.on ? Color.surface : Color.elevated, in: RoundedRectangle(cornerRadius: Studio.on ? 12 : 20, style: .continuous))
             .padding(.horizontal, Spacing.page)
             .sheet(isPresented: $showChoices) { MangaExtensionsSheet().presentationBackground(Color.canvas) }
         }
@@ -60,6 +60,15 @@ struct MangaRecommendedCard: View {
     }
 }
 
+private struct RecommendedButton: ViewModifier {
+    let isMain: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if Studio.on { content.buttonStyle(.studio(isMain ? .primary : .secondary)) }
+        else if isMain { content.buttonStyle(.borderedProminent).foregroundStyle(Color.onAccent) }
+        else { content.buttonStyle(.bordered) }
+    }
+}
+
 /// The same picks inside the extensions screen, one by one.
 struct MangaRecommendedSection: View {
     private let picks = MangaRecommendations.shared
@@ -68,9 +77,12 @@ struct MangaRecommendedSection: View {
         if !picks.missing.isEmpty {
             Section {
                 ForEach(picks.missing) { MangaRecommendationRow(pick: $0, showsButton: true) }
-            } header: { Text("Recommended") } footer: {
+            } header: {
+                SettingsHeader("Recommended")
+            } footer: {
                 Text("Community extensions that worked best when tried for Harbor. They load chapters from unofficial sites, which can change or go down.")
             }
+            .readingRows()
         }
     }
 }
@@ -93,7 +105,7 @@ struct MangaRecommendationRow: View {
             if showsButton {
                 if picks.adding.contains(pick.id) { ProgressView() } else {
                     Button("Add") { Task { await picks.add(pick); if picks.failures[pick.id] == nil { Haptics.success() } else { Haptics.warn() } } }
-                        .buttonStyle(.bordered).controlSize(.small)
+                        .readingSmallButton()
                         .accessibilityLabel("Add \(pick.name)")
                 }
             }

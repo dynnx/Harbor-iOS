@@ -59,6 +59,24 @@ final class MALStore {
         TrackerVault.save(s, space.vault(Self.vaultKey))
     }
 
+    /// The sign-in as `key|mal` in the sealed sync file.
+    var sharedSession: LinkValue? {
+        guard let s = session, !s.accessToken.isEmpty else { return nil }
+        var out: [String: LinkValue] = ["accessToken": .string(s.accessToken), "refreshToken": .string(s.refreshToken),
+                                        "expiresAt": .number((s.expiresAt.timeIntervalSince1970 * 1000).rounded()), "userName": .string(s.userName)]
+        if s.ownApp { out["own"] = .bool(true); out["clientId"] = .string(s.clientId) }
+        return .object(out)
+    }
+    func adoptShared(_ value: LinkValue) {
+        guard let access = value["accessToken"]?.token, let refresh = value["refreshToken"]?.token, let ends = value["expiresAt"]?.moment else { return }
+        let own = value["own"]?.bool == true
+        let clientId = own ? (value["clientId"]?.token ?? "") : Self.harborClientId
+        guard !own || clientId == ownClientId else { return }
+        if let held = session, held.accessToken == access || held.expiresAt > ends { return }
+        setSession(Session(accessToken: access, refreshToken: refresh, expiresAt: ends, userName: value["userName"]?.text(100) ?? "MyAnimeList",
+                           clientId: clientId, ownApp: own))
+    }
+
     // MARK: Sign in
 
     private static func randomToken(_ length: Int = 64) -> String {

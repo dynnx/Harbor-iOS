@@ -243,14 +243,16 @@ final class MPVPlayerEngine {
 
     // MARK: Commands
 
-    /// Loads a URL, replacing whatever is playing. `start` resumes at that many seconds.
-    func load(url: URL, start: Double? = nil, headers: [String: String] = [:], paused: Bool = false) {
+    /// Loads a URL, replacing whatever is playing. `sound` is played along with it; `start` resumes at that many seconds.
+    func load(url: URL, sound: URL? = nil, start: Double? = nil, headers: [String: String] = [:], paused: Bool = false) {
         applyHeaders(headers)
         aspectPinned = false
         var args = ["loadfile", url.absoluteString, "replace"]
         var fileOptions: [String] = []
         if let start, start > 1 { fileOptions.append(String(format: "start=%.3f", start)) }
         if paused { fileOptions.append("pause=yes") }
+        // Counted, so that nothing in the address is read as another option.
+        if let sound = sound?.absoluteString { fileOptions.append("audio-file=%\(sound.utf8.count)%\(sound)") }
         if !fileOptions.isEmpty {
             // mpv ≥ 0.38 takes an insertion index before the per-file options.
             if mpv_client_api_version() >= (2 << 16 | 3) { args.append("-1") }

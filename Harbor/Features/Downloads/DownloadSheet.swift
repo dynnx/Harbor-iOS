@@ -34,6 +34,14 @@ struct DownloadSheet: View {
         }
     }
 
+    private var scopes: [(Scope, String)] {
+        let next = episodes(.next).count, season = episodes(.season).count
+        var out: [(Scope, String)] = [(.one, "This episode")]
+        if next > 1, next < season { out.append((.next, "Next \(next)")) }
+        out.append((.season, "Season (\(season))"))
+        return out
+    }
+
     var body: some View {
         let choices = DownloadChoice.all(from: model.ranked.all, minutes: DownloadChoice.minutes(route.meta, route.video))
         let eligible = model.ranked.all.filter { DownloadStore.isEligible($0.stream) }
@@ -41,12 +49,7 @@ struct DownloadSheet: View {
             List {
                 if route.video != nil, episodes(.season).count > 1 {
                     Section {
-                        Picker("Episodes", selection: $scope) {
-                            Text("This episode").tag(Scope.one)
-                            if episodes(.next).count > 1, episodes(.next).count < episodes(.season).count { Text("Next \(episodes(.next).count)").tag(Scope.next) }
-                            Text("Season (\(episodes(.season).count))").tag(Scope.season)
-                        }
-                        .pickerStyle(.segmented)
+                        HarborSegments("Episodes", selection: $scope, options: scopes)
                     }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
@@ -54,7 +57,7 @@ struct DownloadSheet: View {
                 Section {
                     if choices.isEmpty { waiting } else { ForEach(choices) { row($0) } }
                 } header: {
-                    Text("Quality")
+                    SettingsHeader("Quality")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if model.isLoading, !choices.isEmpty { Text("Still asking other addons…") }
@@ -64,7 +67,7 @@ struct DownloadSheet: View {
                         Text("\(store.freeSpace.byteString) free on this device")
                     }
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
                 if scope == .one, eligible.count > choices.count {
                     Section {
                         DisclosureGroup("Every stream (\(eligible.count))", isExpanded: $showsAll) {
@@ -73,7 +76,7 @@ struct DownloadSheet: View {
                             }
                         }
                     }
-                    .listRowBackground(Color.surface)
+                    .harborRows()
                 }
             }
             .harborList()
@@ -97,13 +100,14 @@ struct DownloadSheet: View {
     private func label(_ title: String, _ detail: String, _ size: String?, busy: Bool) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
-                Text(detail).font(.system(size: 13)).foregroundStyle(Color.inkMuted).lineLimit(2)
+                Text(title).font(Studio.on ? .studio(Studio.bodySize, .medium) : .system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
+                Text(detail).font(Studio.on ? .studio(Studio.metaSize) : .system(size: 13)).foregroundStyle(Color.inkMuted).lineLimit(2)
             }
             Spacer(minLength: 8)
-            if let size { Text(size).font(.system(size: 14)).monospacedDigit().foregroundStyle(Color.inkMuted) }
+            if let size { Text(size).font(Studio.on ? .studio(Studio.metaSize) : .system(size: 14)).monospacedDigit().foregroundStyle(Color.inkMuted) }
             if busy { ProgressView().controlSize(.small) } else {
-                Image(systemName: "arrow.down.circle").font(.system(size: 19, weight: .medium)).foregroundStyle(Color.accent).accessibilityHidden(true)
+                Image(systemName: Studio.on ? "arrow.down" : "arrow.down.circle").font(.system(size: Studio.on ? 15 : 19, weight: .medium))
+                    .foregroundStyle(Studio.on ? Color.inkMuted : Color.accent).accessibilityHidden(true)
             }
         }
         .frame(minHeight: 44)
@@ -118,6 +122,7 @@ struct DownloadSheet: View {
                     dismiss()
                     router.sheet = .addons
                 }
+                .modifier(WhitePill())
             }
         } else if model.hasLoaded {
             VStack(alignment: .leading, spacing: 10) {
@@ -125,6 +130,7 @@ struct DownloadSheet: View {
                      : model.ranked.all.isEmpty ? "None of your addons has a stream for this." : "There are streams for this, but none that can be saved. Only direct video files can, such as debrid links.")
                     .foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
                 Button("Try again") { Task { await model.load() } }
+                    .modifier(WhitePill())
             }
         } else {
             HStack(spacing: 10) {
@@ -158,6 +164,13 @@ struct DownloadSheet: View {
                 problem = error.localizedDescription
             }
         }
+    }
+}
+
+/// The white pill in Studio, the list's own link button in the classic look.
+private struct WhitePill: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if Studio.on { content.buttonStyle(.studio(.primary, size: .small)).padding(.vertical, 4) } else { content }
     }
 }
 

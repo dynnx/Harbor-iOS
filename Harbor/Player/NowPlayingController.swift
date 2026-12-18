@@ -15,6 +15,8 @@ final class NowPlayingController {
         var interruptionBegan: () -> Void
         var interruptionEnded: (_ shouldResume: Bool) -> Void
         var outputLost: () -> Void
+        /// Another player took over the lock screen.
+        var replaced: (() -> Void)? = nil
     }
 
     private var handlers: Handlers?
@@ -24,7 +26,12 @@ final class NowPlayingController {
     private var artworkTask: Task<Void, Never>?
     private var active = false
 
+    /// The player that has the lock screen now.
+    private static weak var holder: NowPlayingController?
+
     func activate(handlers: Handlers, seekStep: Int, seekBackStep: Int, isLive: Bool) {
+        if let other = Self.holder, other !== self { other.handlers?.replaced?() }
+        Self.holder = self
         self.handlers = handlers
         active = true
         let session = AVAudioSession.sharedInstance()
@@ -157,6 +164,15 @@ final class NowPlayingController {
             self.info[MPMediaItemPropertyArtwork] = Self.makeArtwork(image)
             self.publish()
         }
+    }
+
+    /// For sound only: says so, and takes a cover that is already here.
+    func setAudio(cover: UIImage?, chapter: String?) {
+        guard active else { return }
+        info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
+        info[MPMediaItemPropertyAlbumTitle] = chapter
+        if let cover { info[MPMediaItemPropertyArtwork] = Self.makeArtwork(cover) }
+        publish()
     }
 
     /// Built outside the main actor: MediaPlayer calls the image handler on its own queue.

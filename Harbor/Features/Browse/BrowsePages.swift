@@ -45,9 +45,33 @@ enum BrowseRoute: Hashable {
 private struct BrowsePage<Content: View>: View {
     let title: String
     var needsKey = false
+    /// Studio's grey number beside the title, and the line under it.
+    var count: Int? = nil
+    var caption: String? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                StudioPageHeader(title: title, count: count, caption: caption)
+                if needsKey, !AppSettings.shared.hasTMDB {
+                    StudioEmpty(title: "This page needs a TMDB key", message: "It's free, and it opens studios, services and collections.").padding(.top, 60)
+                    BrowseKeyNotice(title: "Add a TMDB key", message: "Opens the metadata settings.")
+                } else {
+                    content
+                }
+            }
+            .padding(.top, 4).padding(.bottom, 32)
+        }
+        .studioBarTitle(title)
+        .harborBackground()
+    }
+
+    private var classic: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.section) {
                 if needsKey, !AppSettings.shared.hasTMDB {
@@ -64,13 +88,32 @@ private struct BrowsePage<Content: View>: View {
     }
 }
 
+/// Tiles loading, in the columns they will have.
+private struct StudioTileSkeleton: View {
+    var minimum: CGFloat = 150
+    var aspect: CGFloat = 16 / 9
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12, alignment: .top)], spacing: 20) {
+            ForEach(0..<10, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 8) {
+                    Skeleton(radius: 10).aspectRatio(aspect, contentMode: .fit)
+                    Skeleton(radius: 4).frame(width: 90, height: 12)
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
+    }
+}
+
 // MARK: - Moods
 
 private struct BrowseMoodsView: View {
     @State private var model = BrowseRailsModel()
 
     var body: some View {
-        BrowsePage(title: "Moods", needsKey: true) { BrowseRailsList(model: model) }
+        BrowsePage(title: "Moods", needsKey: true, caption: "Rows for how you feel tonight") { BrowseRailsList(model: model) }
             .task {
                 let now = BrowseMoods.pick().map { BrowseRail.discover($0.id, $0.title, $0.parameters) }
                 let shown = Set(now.map(\.id))
@@ -99,9 +142,12 @@ private struct BrowseServiceView: View {
 
     var body: some View {
         let region = HomeRailsStore.shared.region
-        BrowsePage(title: service.name, needsKey: true) {
-            Text("What's streaming in \(Locale.current.localizedString(forRegionCode: region) ?? region)")
-                .font(.subheadline).foregroundStyle(Color.inkMuted).padding(.horizontal, Spacing.page)
+        let place = "What's streaming in \(Locale.current.localizedString(forRegionCode: region) ?? region)"
+        BrowsePage(title: service.name, needsKey: true, caption: place) {
+            if !Studio.on {
+                Text(place)
+                    .font(.subheadline).foregroundStyle(Color.inkMuted).padding(.horizontal, Spacing.page)
+            }
             BrowseRailsList(model: model)
         }
         .task(id: region) {
@@ -138,8 +184,8 @@ private struct BrowseFilterView: View {
     var body: some View {
         BrowsePage(title: title, needsKey: true) {
             if switches {
-                Picker("Kind", selection: $kind) { Text("Films").tag("movie"); Text("Shows").tag("tv") }
-                    .pickerStyle(.segmented).padding(.horizontal, Spacing.page)
+                HarborSegments("Kind", selection: $kind, options: [("movie", "Films"), ("tv", "Shows")])
+                    .frame(maxWidth: Studio.on ? 220 : nil).padding(.horizontal, Spacing.page)
             }
             BrowseRailsList(model: model)
         }
@@ -196,7 +242,7 @@ private struct BrowseCollectionsView: View {
         BrowsePage(title: "Collections") {
             if AppSettings.shared.hasTMDB {
                 rail("Film series", .franchises) {
-                    ForEach(BrowseCollectionsCatalog.all.prefix(16)) { entry in FranchiseTile(entry: entry).frame(width: 210) }
+                    ForEach(BrowseCollectionsCatalog.all.prefix(16)) { entry in FranchiseTile(entry: entry).frame(width: Studio.on ? 230 : 210) }
                 }
             } else {
                 BrowseKeyNotice(title: "Add a TMDB key for film series", message: "It also opens each studio's and network's page.")
@@ -230,7 +276,7 @@ private struct BrowseCollectionsView: View {
     }
 
     private func rail<Tiles: View>(_ title: String, _ route: BrowseRoute, @ViewBuilder tiles: () -> Tiles) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
             SectionHeader(title: title, destination: route)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Spacing.rail) { tiles() }.padding(.horizontal, Spacing.page)
@@ -244,7 +290,7 @@ private struct BrowseFranchisesView: View {
     @State private var category: String?
 
     var body: some View {
-        BrowsePage(title: "Film series", needsKey: true) {
+        BrowsePage(title: "Film series", needsKey: true, count: BrowseCollectionsCatalog.entries(in: category).count) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Chip(title: "All", isSelected: category == nil) { category = nil }
@@ -252,7 +298,7 @@ private struct BrowseFranchisesView: View {
                 }
                 .padding(.horizontal, Spacing.page)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 280), spacing: 12)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 280), spacing: 12, alignment: Studio.on ? .top : .center)], spacing: Studio.on ? 20 : 14) {
                 ForEach(BrowseCollectionsCatalog.entries(in: category)) { FranchiseTile(entry: $0) }
             }
             .padding(.horizontal, Spacing.page)
@@ -283,7 +329,21 @@ private struct FranchiseTile: View {
         }
     }
 
-    private func card(_ art: URL?) -> some View {
+    @ViewBuilder private func card(_ art: URL?) -> some View {
+        if Studio.on {
+            VStack(alignment: .leading, spacing: 8) {
+                Color.surface
+                    .overlay { if let art { RemoteImage(url: art, maxPoints: 320) { Color.surface } } }
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text(entry.name).font(.studio(Studio.labelSize, .semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .ignore).accessibilityLabel(entry.name)
+        } else { classicCard(art) }
+    }
+
+    private func classicCard(_ art: URL?) -> some View {
         Color.surface
             .overlay { if let art { RemoteImage(url: art, maxPoints: 320) } }
             .overlay { LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom) }
@@ -332,6 +392,33 @@ private struct BrandTile: View {
 
     var body: some View {
         NavigationLink(value: BrowseRoute.brand(brand.kind, id: brand.id, name: brand.name)) {
+            if Studio.on { studio } else { classic }
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityElement(children: .ignore).accessibilityLabel(brand.name).accessibilityAddTraits(.isButton)
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // The logos are made for white paper. Turned inside out they read as light shapes on a dark tile.
+            ZStack {
+                Color.surface
+                Color.white
+                    .overlay {
+                        if let logo = brand.logo {
+                            AsyncImage(url: logo) { $0.resizable().scaledToFit() } placeholder: { name }.padding(.horizontal, 26).padding(.vertical, 24)
+                        } else { name }
+                    }
+                    .grayscale(1).colorInvert().blendMode(.screen)
+            }
+            .compositingGroup()
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            StudioCardText(title: brand.name, detail: "\(brand.titleCount) titles")
+        }
+    }
+
+    private var classic: some View {
             VStack(alignment: .leading, spacing: 6) {
                 // Logos come in black as well as in colour, so they always sit on white.
                 RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(.white)
@@ -344,9 +431,6 @@ private struct BrandTile: View {
                 Text(brand.name).font(.footnote.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
                 Text("\(brand.titleCount) titles").font(.caption).foregroundStyle(Color.inkSubtle)
             }
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityElement(children: .ignore).accessibilityLabel(brand.name).accessibilityAddTraits(.isButton)
     }
 
     private var name: some View {
@@ -362,17 +446,19 @@ private struct BrowseBrandsView: View {
     @State private var failure: String?
 
     var body: some View {
-        BrowsePage(title: kind == .studio ? "Studios" : "Networks", needsKey: true) {
+        BrowsePage(title: kind == .studio ? "Studios" : "Networks", needsKey: true, count: brands.count) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) { ForEach(Sort.allCases, id: \.self) { s in Chip(title: s.rawValue, isSelected: sort == s) { sort = s } } }
                     .padding(.horizontal, Spacing.page)
             }
             if let failure {
                 EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load the list", message: failure, actionTitle: "Try again") { Task { await load() } }
+            } else if brands.isEmpty, Studio.on {
+                StudioTileSkeleton()
             } else if brands.isEmpty {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12, alignment: .top)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12, alignment: .top)], spacing: Studio.on ? 22 : 16) {
                     ForEach(sorted) { BrandTile(brand: $0) }
                 }
                 .padding(.horizontal, Spacing.page)
@@ -410,8 +496,10 @@ private struct CuratedCard: View {
                             .aspectRatio(2 / 3, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
                 }
-                Text(list.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2, reservesSpace: true)
-                Text("\(list.curator) · \(list.count)").font(.caption).foregroundStyle(Color.inkSubtle).lineLimit(1)
+                Text(list.title).font(Studio.on ? .studio(Studio.bodySize, .semibold) : .subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                    .lineLimit(2, reservesSpace: true)
+                Text(Studio.on ? "\(list.curator), \(list.count) titles" : "\(list.curator) · \(list.count)")
+                    .font(Studio.on ? .studio(Studio.metaSize) : .caption).foregroundStyle(Color.inkSubtle).lineLimit(1)
             }
             .multilineTextAlignment(.leading).padding(12)
             .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
@@ -426,9 +514,11 @@ private struct BrowseListsView: View {
     @State private var failure: String?
 
     var body: some View {
-        BrowsePage(title: "Curated lists") {
+        BrowsePage(title: "Curated lists", count: lists.count) {
             if let failure {
                 EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load the lists", message: failure, actionTitle: "Try again") { Task { await load() } }
+            } else if lists.isEmpty, Studio.on {
+                StudioTileSkeleton(minimum: 250, aspect: 2.1)
             } else if lists.isEmpty {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
             } else {
@@ -454,27 +544,31 @@ private struct BrowseCuratedListView: View {
     @State private var failure: String?
 
     var body: some View {
-        BrowsePage(title: list?.title ?? "List") {
+        BrowsePage(title: list?.title ?? "List", count: list?.count, caption: list?.curator) {
             if let list {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(list.curator).font(.subheadline.weight(.semibold)).foregroundStyle(Color.accent)
-                    Text(list.blurb).font(.subheadline).foregroundStyle(Color.inkMuted)
-                    Text(caption(list)).font(.footnote).foregroundStyle(Color.inkSubtle)
+                    if !Studio.on { Text(list.curator).font(.subheadline.weight(.semibold)).foregroundStyle(Color.accent) }
+                    Text(list.blurb).font(Studio.on ? .studio(Studio.labelSize) : .subheadline).foregroundStyle(Color.inkMuted)
+                    Text(caption(list)).font(Studio.on ? .studio(Studio.metaSize) : .footnote).foregroundStyle(Color.inkSubtle)
                 }
                 .padding(.horizontal, Spacing.page)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 12, alignment: .top)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 12, alignment: .top)], spacing: Studio.on ? 22 : 16) {
                     ForEach(items, id: \.imdb) { item in
                         let meta = list.meta(item)
                         NavigationLink(value: meta) {
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: Studio.on ? 8 : 6) {
                                 PosterImage(meta: meta).aspectRatio(2 / 3, contentMode: .fit)
                                     .overlay(alignment: .topLeading) {
-                                        if let badge = list.cardBadge(item) {
+                                        if let badge = list.cardBadge(item), Studio.on {
+                                            StudioArtPill(text: badge).padding(6)
+                                        } else if let badge = list.cardBadge(item) {
                                             Text(badge).font(.caption.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 7).frame(minHeight: 22)
                                                 .background(.black.opacity(0.7), in: Capsule()).padding(6)
                                         }
                                     }
-                                Text(item.title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.inkMuted).lineLimit(1)
+                                if Studio.on { StudioCardText(title: item.title, detail: meta.studioLine) } else {
+                                    Text(item.title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.inkMuted).lineLimit(1)
+                                }
                             }
                         }
                         .buttonStyle(.pressScale)
@@ -484,6 +578,8 @@ private struct BrowseCuratedListView: View {
                 .padding(.horizontal, Spacing.page)
             } else if let failure {
                 EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load this list", message: failure, actionTitle: "Try again") { Task { await load() } }
+            } else if Studio.on {
+                StudioTileSkeleton(minimum: 104, aspect: 2 / 3)
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
             }

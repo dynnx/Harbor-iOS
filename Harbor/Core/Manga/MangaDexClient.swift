@@ -11,9 +11,15 @@ protocol MangaSourceClient: Sendable {
     func detail(_ id: String) async throws -> MangaSummary?
     func chapters(_ id: String, refresh: Bool) async throws -> [MangaChapter]
     func pageUrls(_ chapterId: String) async throws -> [String]
+    /// The same pages, smaller where the source has them smaller: for the picture beside a chapter.
+    func previewUrls(_ chapterId: String) async throws -> [String]
     @discardableResult
     func pushProgress(chapterId: String, page: Int, totalPages: Int, completed: Bool?) async -> Bool
     func setLibrary(_ id: String, inLibrary: Bool) async throws
+}
+
+extension MangaSourceClient {
+    func previewUrls(_ chapterId: String) async throws -> [String] { try await pageUrls(chapterId) }
 }
 
 extension SuwayomiClient: MangaSourceClient {}
@@ -339,14 +345,36 @@ actor MangaDexClient: MangaSourceClient {
 
     /// Page addresses are handed out per reading session and stop working after about 15 minutes.
     func pageUrls(_ chapterId: String) async throws -> [String] {
+        try await pages(chapterId, saver: await MainActor.run { MangaStore.shared.prefs.dataSaver })
+    }
+    func previewUrls(_ chapterId: String) async throws -> [String] { try await pages(chapterId, saver: true) }
+
+    private func pages(_ chapterId: String, saver: Bool) async throws -> [String] {
         guard let c = SuwayomiID.decodeChapter(chapterId) else { return [] }
         let json = try await get("/at-home/server/\(c.key)", [])
-        let saver = await MainActor.run { MangaStore.shared.prefs.dataSaver }
         guard let base = json["baseUrl"] as? String, let chapter = json["chapter"] as? [String: Any], let hash = chapter["hash"] as? String else {
             throw MangaDexError(message: "MangaDex didn't send this chapter's pages.")
         }
         let files = chapter[saver ? "dataSaver" : "data"] as? [String] ?? []
         return files.map { "\(base)/\(saver ? "data-saver" : "data")/\(hash)/\($0)" }
+    }
+
+    /// Covers of the printed volumes by volume number, the original edition's where there are several.
+    func volumeCovers(_ uuid: String) async throws -> [String: String] {
+        var out: [String: (address: String, isOriginal: Bool)] = [:]
+        for offset in stride(from: 0, to: 400, by: 100) {
+            let json = try await get("/cover", [URLQueryItem(name: "manga[]", value: uuid), URLQueryItem(name: "limit", value: "100"),
+                                                URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "order[volume]", value: "asc")])
+            for raw in json["data"] as? [[String: Any]] ?? [] {
+                guard let a = raw["attributes"] as? [String: Any], let file = (a["fileName"] as? String)?.nilIfEmpty,
+                      let volume = (a["volume"] as? String)?.nilIfEmpty else { continue }
+                let original = ["ja", "ko", "zh", "zh-hk"].contains(a["locale"] as? String ?? "")
+                if let held = out[volume], held.isOriginal || !original { continue }
+                out[volume] = ("https://uploads.mangadex.org/covers/\(uuid)/\(file).512.jpg", original)
+            }
+            if offset + 100 >= (json["total"] as? Int ?? 0) { break }
+        }
+        return out.mapValues(\.address)
     }
 
     // Nothing to write back: the app reads MangaDex without an account.

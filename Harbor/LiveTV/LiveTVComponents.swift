@@ -78,10 +78,13 @@ struct ChannelLogo: View {
     let name: String
     var size: CGFloat = 52
     var cornerRadius: CGFloat = Radius.md
+    /// Studio only: a tile wider than it is tall, which suits most channel logos.
+    var width: CGFloat?
 
     @State private var image: UIImage?
 
-    init(url: String?, name: String, size: CGFloat = 52, cornerRadius: CGFloat = Radius.md) {
+    init(url: String?, name: String, size: CGFloat = 52, cornerRadius: CGFloat = Radius.md, width: CGFloat? = nil) {
+        self.width = width
         self.url = url
         self.name = name
         self.size = size
@@ -91,25 +94,25 @@ struct ChannelLogo: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).fill(Color.elevated)
+            RoundedRectangle(cornerRadius: Studio.on ? min(cornerRadius, 8) : cornerRadius, style: .continuous).fill(Color.elevated)
             if let image {
                 Image(uiImage: image)
                     .resizable()
                     .interpolation(.medium)
                     .scaledToFit()
-                    .padding(size * 0.12)
+                    .padding(Studio.on ? 6 : size * 0.12)
                     .transition(.opacity)
             } else {
                 Text(LiveTVText.monogram(name))
-                    .font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
+                    .font(.system(size: size * 0.32, weight: Studio.on ? .medium : .semibold, design: Studio.on ? .default : .rounded))
                     .foregroundStyle(Color.inkSubtle)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                     .padding(4)
             }
         }
-        .frame(width: size, height: size)
-        .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+        .frame(width: Studio.on ? width ?? size : size, height: size)
+        .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Studio.on ? Color.clear : Color.edgeSoft, lineWidth: 1))
         .task(id: url) {
             guard let url, !url.isEmpty else { image = nil; return }
             if let hit = ChannelLogoCache.shared.cached(url) { image = hit; return }
@@ -132,6 +135,56 @@ struct LiveTVChipsBar: View {
     @State private var store = LiveTVStore.shared
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 8) {
+                    studioChip(.favourites, symbol: "star.fill")
+                    studioChip(.all)
+                    if !store.recentIDs.isEmpty { studioChip(.recents) }
+                    if !store.mostWatchedIDs.isEmpty { studioChip(.mostWatched) }
+                    if store.hasTopNetworks { studioChip(.networks) }
+                    ForEach(store.visibleGroups) { group in
+                        studioChip(.group(group.name), symbol: store.isPinned(group.name) ? "pin.fill" : nil, count: group.count)
+                            .contextMenu { groupMenu(group) }
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+            .frame(height: 52)
+            .onChange(of: filter) { _, new in
+                withAnimation(.studioBase) { proxy.scrollTo(new, anchor: .center) }
+            }
+        }
+        .opacity(dimmed ? 0.45 : 1)
+        .animation(.studioBase, value: dimmed)
+        .background(Color.canvas)
+    }
+
+    private func studioChip(_ value: LiveFilter, symbol: String? = nil, count: Int? = nil) -> some View {
+        Chip(title: value.title, systemImage: symbol, isSelected: filter == value) {
+            guard filter != value else { return }
+            withAnimation(.studioBase) { filter = value }
+        }
+        .id(value)
+        .accessibilityLabel(count.map { "\(value.title), \($0) channels" } ?? value.title)
+    }
+
+    @ViewBuilder
+    private func groupMenu(_ group: LiveGroup) -> some View {
+        Button(store.isPinned(group.name) ? "Unpin" : "Pin to the front", systemImage: store.isPinned(group.name) ? "pin.slash" : "pin") {
+            store.togglePinned(group.name)
+        }
+        Button("Hide group", systemImage: "eye.slash") {
+            if filter == .group(group.name) { filter = .all }
+            store.setGroup(group.name, hidden: true)
+        }
+    }
+
+    private var classic: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 8) {
@@ -142,15 +195,7 @@ struct LiveTVChipsBar: View {
                     if store.hasTopNetworks { chip(.networks, symbol: "antenna.radiowaves.left.and.right") }
                     ForEach(store.visibleGroups) { group in
                         chip(.group(group.name), symbol: store.isPinned(group.name) ? "pin.fill" : nil, count: group.count)
-                            .contextMenu {
-                                Button(store.isPinned(group.name) ? "Unpin" : "Pin to the front", systemImage: store.isPinned(group.name) ? "pin.slash" : "pin") {
-                                    store.togglePinned(group.name)
-                                }
-                                Button("Hide group", systemImage: "eye.slash") {
-                                    if filter == .group(group.name) { filter = .all }
-                                    store.setGroup(group.name, hidden: true)
-                                }
-                            }
+                            .contextMenu { groupMenu(group) }
                     }
                 }
                 .padding(.horizontal, Spacing.page)
@@ -205,7 +250,7 @@ struct LiveProgressBar: View {
                 Capsule().fill(Color.accent).frame(width: max(3, geo.size.width * (value ?? 0)))
             }
         }
-        .frame(height: 3)
+        .frame(height: Studio.on ? 2 : 3)
         .opacity(value == nil ? 0 : 1)
         .accessibilityHidden(true)
     }
@@ -224,6 +269,45 @@ struct LiveChannelRow: View {
     var body: some View {
         let schedule = store.schedule(for: channel, at: now)
         let favourite = store.isFavourite(channel)
+        Group {
+            if Studio.on { studio(schedule, favourite: favourite) } else { classic(schedule, favourite: favourite) }
+        }
+        .contentShape(Rectangle())
+        .task(id: channel.id) { await store.loadShortGuideIfNeeded(for: channel) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText(schedule, favourite: favourite))
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func studio(_ schedule: (now: EPGProgramme?, next: EPGProgramme?), favourite: Bool) -> some View {
+        HStack(spacing: 14) {
+            ChannelLogo(url: channel.logo, name: channel.name, size: 48, width: 68)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(channel.name).font(.studio(Studio.bodySize, .medium)).foregroundStyle(Color.ink).lineLimit(1)
+                    if let number = channel.number {
+                        Text(String(number)).font(.studio(Studio.metaSize).monospacedDigit()).foregroundStyle(Color.inkSubtle)
+                    }
+                    if favourite { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Color.inkMuted) }
+                }
+                Text(schedule.now?.title ?? "No programme information")
+                    .font(.studio(Studio.metaSize))
+                    .foregroundStyle(schedule.now == nil ? Color.inkSubtle : Color.inkMuted)
+                    .lineLimit(1)
+                if let current = schedule.now {
+                    LiveProgressBar(value: current.progress(at: now)).frame(maxWidth: 180).padding(.vertical, 2)
+                }
+                if let next = schedule.next {
+                    Text(nextLine(next)).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 9)
+        .frame(minHeight: 72)
+    }
+
+    private func classic(_ schedule: (now: EPGProgramme?, next: EPGProgramme?), favourite: Bool) -> some View {
         HStack(spacing: 12) {
             ChannelLogo(url: channel.logo, name: channel.name, size: min(logoSize, 72))
             VStack(alignment: .leading, spacing: 3) {
@@ -256,11 +340,6 @@ struct LiveChannelRow: View {
         }
         .padding(.vertical, 9)
         .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .task(id: channel.id) { await store.loadShortGuideIfNeeded(for: channel) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText(schedule, favourite: favourite))
-        .accessibilityAddTraits(.isButton)
     }
 
     private func nextLine(_ next: EPGProgramme?) -> String {
@@ -293,16 +372,16 @@ struct LiveChannelTile: View {
         let favourite = store.isFavourite(channel)
         VStack(alignment: .leading, spacing: 8) {
             ZStack {
-                RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).fill(Color.surface)
+                RoundedRectangle(cornerRadius: Studio.on ? 10 : Radius.lg, style: .continuous).fill(Color.surface)
                 LogoFill(url: channel.logo, name: channel.name)
             }
             .aspectRatio(4.0 / 3.0, contentMode: .fit)
-            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Color.edgeSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Studio.on ? Color.clear : Color.edgeSoft, lineWidth: 1))
             .overlay(alignment: .topTrailing) {
                 if favourite {
                     Image(systemName: "star.fill")
                         .font(.caption2)
-                        .foregroundStyle(Color.accent)
+                        .foregroundStyle(Studio.on ? Color.inkMuted : Color.accent)
                         .padding(7)
                 }
             }
@@ -313,11 +392,11 @@ struct LiveChannelTile: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(channel.name)
-                    .font(.footnote.weight(.semibold))
+                    .font(Studio.on ? .studio(Studio.labelSize, .medium) : .footnote.weight(.semibold))
                     .foregroundStyle(Color.ink)
                     .lineLimit(1)
                 Text(current?.title ?? " ")
-                    .font(.caption)
+                    .font(Studio.on ? .studio(Studio.metaSize) : .caption)
                     .foregroundStyle(Color.inkSubtle)
                     .lineLimit(1)
             }
@@ -349,7 +428,7 @@ private struct LogoFill: View {
                 Image(uiImage: image).resizable().interpolation(.medium).scaledToFit().padding(16)
             } else {
                 Text(LiveTVText.monogram(name))
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .font(.system(size: Studio.on ? 22 : 26, weight: Studio.on ? .medium : .semibold, design: Studio.on ? .default : .rounded))
                     .foregroundStyle(Color.inkSubtle)
             }
         }
@@ -374,6 +453,44 @@ struct LiveTVSkeletonList: View {
     @State private var pulse = false
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        ScrollView {
+            if grid {
+                LazyVGrid(columns: LiveTVMetrics.gridColumns, spacing: 20) {
+                    ForEach(0..<15, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Skeleton(radius: 10).aspectRatio(4.0 / 3.0, contentMode: .fit)
+                            Skeleton(radius: 4).frame(height: 11).padding(.trailing, 24)
+                        }
+                    }
+                }
+                .padding(.horizontal, Spacing.page).padding(.vertical, 8)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(0..<10, id: \.self) { i in
+                        HStack(spacing: 14) {
+                            Skeleton(radius: 8).frame(width: 68, height: 48)
+                            VStack(alignment: .leading, spacing: 9) {
+                                Skeleton(radius: 4).frame(width: CGFloat(110 + (i * 37) % 90), height: 12)
+                                Skeleton(radius: 4).frame(width: CGFloat(150 + (i * 53) % 80), height: 10)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 84)
+                        .padding(.horizontal, Spacing.page)
+                    }
+                }
+            }
+        }
+        .scrollDisabled(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading channels")
+    }
+
+    private var classic: some View {
         ScrollView {
             if grid {
                 LazyVGrid(columns: LiveTVMetrics.gridColumns, spacing: 16) {
@@ -431,6 +548,34 @@ struct LiveTVErrorBanner: View {
     let retry: () -> Void
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "exclamationmark.circle").font(.system(size: 16)).foregroundStyle(Color.danger).padding(.top, 12).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.studio(Studio.labelSize, .medium)).foregroundStyle(Color.ink)
+                Text([error.errorDescription, error.recoverySuggestion].compactMap { $0 }.joined(separator: " "))
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 10)
+            Spacer(minLength: 4)
+            Button(action: retry) {
+                if isRetrying { ProgressView().controlSize(.small) } else { Text("Retry") }
+            }
+            .buttonStyle(.studio(.secondary, size: .small))
+            .disabled(isRetrying)
+            .accessibilityLabel("Retry")
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .padding(.vertical, 2)
+        .studioGroup()
+    }
+
+    private var classic: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(Color.danger)

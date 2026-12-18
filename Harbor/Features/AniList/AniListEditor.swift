@@ -32,7 +32,7 @@ struct AniListEditor: View {
                         MangaCover(url: entry.cover, title: "", radius: Radius.sm).frame(width: 50, height: 75)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(2)
-                            Text([entry.year.map(String.init), entry.total.map { "\($0) \(entry.unit)s" }].compactMap { $0 }.joined(separator: " · "))
+                            Text([entry.year.map(String.init), entry.total.map { "\($0) \(entry.unit)s" }].compactMap { $0 }.joined(separator: Studio.on ? ", " : " · "))
                                 .font(.system(size: 13)).foregroundStyle(Color.inkSubtle)
                         }
                     }
@@ -155,7 +155,7 @@ struct AniListMatchSheet: View {
                             MangaCover(url: hit.cover, title: "", radius: Radius.sm).frame(width: 44, height: 66)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(hit.title).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink).lineLimit(2)
-                                Text([hit.year.map(String.init), hit.total.map { "\($0) chapters" }].compactMap { $0 }.joined(separator: " · "))
+                                Text([hit.year.map(String.init), hit.total.map { "\($0) chapters" }].compactMap { $0 }.joined(separator: Studio.on ? ", " : " · "))
                                     .font(.system(size: 13)).foregroundStyle(Color.inkSubtle)
                             }
                         }

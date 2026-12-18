@@ -85,6 +85,7 @@ struct RemoteImage<Placeholder: View>: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
+                    .filling(contentMode == .fill)
                     .transition(.opacity)
             } else {
                 placeholder()
@@ -110,6 +111,14 @@ struct RemoteImage<Placeholder: View>: View {
             withAnimation(.easeOut(duration: 0.22)) { image = loaded }
             failed = loaded == nil
         }
+    }
+}
+
+extension View {
+    /// Keeps a picture that fills at the size it was offered. Without this a wide picture in an upright card reports its
+    /// own width, the card grows with it, and its name lands on top of the one before.
+    @ViewBuilder func filling(_ on: Bool = true) -> some View {
+        if on { frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity) } else { self }
     }
 }
 

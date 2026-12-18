@@ -110,6 +110,12 @@ final class ProfileStore {
         LetterboxdStore.useActiveProfile()
         AniListStore.useActiveProfile()
         AniListLibrary.useActiveProfile()
+        AudiobookPlayer.useActiveProfile()   // first: it sends the last place through the old profile's server
+        BookStore.useActiveProfile()
+        OwnServerStore.useActiveProfile()   // before manga, which lists its sources
+        ForeignAddons.useActiveProfile()
+        FreeLibraryStore.useActiveProfile()
+        VideoSites.useActiveProfile()
         MangaStore.useActiveProfile()
         MangaTracking.useActiveProfile()
         MangaUpdates.useActiveProfile()
@@ -146,12 +152,22 @@ final class ProfileStore {
         return profile
     }
 
+    /// A profile made on another device. It starts like a new one there, not with the settings of whoever is watching here.
+    func addArrived(_ draft: Profile) -> Profile {
+        var profile = draft
+        profile.id = UUID().uuidString.lowercased()
+        ProfileSpace(id: profile.id).defaults.set(true, forKey: "hasOnboarded")
+        profiles.append(profile)
+        save()
+        return profile
+    }
+
     /// The names `AppSettings`, the theme, the Home rows and the manga reader save under.
     private static let settingNames: [String] = {
         let settings = Mirror(reflecting: AppSettings.shared).children.compactMap(\.label)
             .map { $0.hasPrefix("_") ? String($0.dropFirst()) : $0 }
-        return (settings + ["themePreset", "themeCustom", "themePresetAccentBaseline", "homeRails.classic", "homeRails.streaming", "homeRails.services",
-                            "homeRails.region", "reduceMotion", "homeRows", "manga.usesMangaDex", "manga.readerPrefs"])
+        return (settings + ["themePreset", "themeCustom", "themePresetAccentBaseline", "themeStudioMoved", "homeRails.classic", "homeRails.streaming", "homeRails.services",
+                            "homeRails.region", "reduceMotion", "homeRows", AddonStore.offKey, "detail.hidesWatched", "manga.usesMangaDex", "manga.readerPrefs"])
             .filter { name in name == "manga.usesMangaDex" || name == "manga.readerPrefs" || !personalKeys.contains { name.hasPrefix($0) } }
     }()
 
@@ -175,8 +191,10 @@ final class ProfileStore {
                      "mal.session", "mal.clientId", "anilist.session", "anilist.clientId"] {
             Keychain.set(nil, for: name.hasPrefix("stremio") ? space.vault(name) : "tracker." + space.vault(name))
         }
+        ForeignAddons.forgetSecrets(of: space)
         UserDefaults.standard.removePersistentDomain(forName: space.suite)
         Storage.remove("Profiles/\(id)")
+        CloudSync.shared.profileDeleted(id)
     }
 
     private func save() {
@@ -192,7 +210,27 @@ final class ProfileStore {
     func setPin(_ pin: String?, for id: String) {
         let record = pin.flatMap(ParentalStore.record(for:))
         Keychain.set(record, for: Self.pinName(id))
+        // Kept as typed too, only so it can go sealed to this person's other devices.
+        Keychain.set(record == nil ? nil : pin, for: Self.pinName(id) + ".plain")
         if record == nil { pinIDs.remove(id) } else { pinIDs.insert(id) }
+        pinChanges += 1
+    }
+
+    /// Bumped on every PIN change, so the sealed sync notices one.
+    private(set) var pinChanges = 0
+    /// The PIN as typed, as `key|pin` in the sealed sync file. Nil for a PIN set before Harbor kept it.
+    func sharedPin(_ id: String) -> String? {
+        _ = pinChanges
+        return hasPin(id) ? Keychain.get(Self.pinName(id) + ".plain") : nil
+    }
+    /// A PIN set or taken away on another device.
+    func adoptPin(_ pin: String?, for id: String) {
+        if let pin {
+            guard ParentalStore.isValidPin(pin), pin != sharedPin(id) else { return }
+            setPin(pin, for: id)
+        } else if hasPin(id) {
+            setPin(nil, for: id)
+        }
     }
 
     func checkPin(_ pin: String, for id: String) -> Bool {

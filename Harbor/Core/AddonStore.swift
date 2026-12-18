@@ -68,7 +68,10 @@ final class AddonStore {
     static let openSubtitlesURL = "https://opensubtitles-v3.strem.io/manifest.json"
     static let kitsuURL = "https://anime-kitsu.strem.fun/manifest.json"
 
+    /// Everything installed, in order. What is asked for something goes through `active`.
     private(set) var addons: [Addon] = []
+    /// The installed addons that are on.
+    var active: [Addon] { off.isEmpty ? addons : addons.filter { !isOff($0) } }
     private(set) var isRefreshing = false
     @ObservationIgnored private var metaCache: [String: MetaItem] = [:]
     @ObservationIgnored private var catalogCache: [String: (at: Date, items: [MetaItem])] = [:]
@@ -147,7 +150,9 @@ final class AddonStore {
             addons[i] = updated
         } else if let i = addons.firstIndex(where: { $0.manifest.id == addon.manifest.id && $0.host == addon.host }) {
             // Same addon re-configured (new config segment in the URL): replace in place.
+            let old = addons[i].transportUrl
             addons[i] = addon
+            if off.contains(old) { saveOff(off.subtracting([old]).union([addon.transportUrl])) }
         } else {
             addons.append(addon)
         }
@@ -158,13 +163,77 @@ final class AddonStore {
     func remove(_ addon: Addon) {
         guard !addon.isProtected else { return }
         addons.removeAll { $0.id == addon.id }
+        saveOff(off.subtracting([addon.transportUrl]))
         catalogCache.removeAll()
         persist()
+    }
+
+    /// An addon that is off stays installed and keeps its place and settings, but is never asked for anything.
+    func isOff(_ addon: Addon) -> Bool { !addon.isProtected && off.contains(addon.transportUrl) }
+    func setOff(_ isOff: Bool, _ addon: Addon) {
+        guard !addon.isProtected else { return }
+        saveOff(isOff ? off.union([addon.transportUrl]) : off.subtracting([addon.transportUrl]))
+    }
+    private func saveOff(_ new: Set<String>) {
+        guard new != off else { return }
+        off = new
+        space.defaults.set(new.sorted(), forKey: Self.offKey)
+        metaCache.removeAll()
     }
 
     func move(from source: IndexSet, to destination: Int) {
         addons.move(fromOffsets: source, toOffset: destination)
         persist()
+    }
+
+    // MARK: Sealed sync (`key|addon|<id>`, see CloudAddons)
+
+    /// Addresses of the addons that are off, here or turned off on another device. The key keeps its first name, so what
+    /// was turned off elsewhere before this app had a switch counts too.
+    private(set) var off: Set<String> = Set(ProfileSpace.current.defaults.stringArray(forKey: AddonStore.offKey) ?? [])
+    nonisolated static let offKey = "addons.offElsewhere"
+    @ObservationIgnored private var syncInstalling: Set<String> = []
+    @ObservationIgnored private var syncWaiting: [String: LinkValue] = [:]
+    /// An address that couldn't be installed is tried again after a while, not on every look.
+    @ObservationIgnored private var syncFailed: [String: Date] = [:]
+
+    /// Every app has these itself, so they never travel.
+    func isSyncBuiltIn(_ url: String) -> Bool {
+        CloudAddons.same(url, Self.cinemetaURL) || CloudAddons.same(url, Self.openSubtitlesURL)
+            || addons.contains { $0.isProtected && CloudAddons.same($0.transportUrl, url) }
+    }
+    var syncValues: [String: LinkValue] {
+        CloudAddons.values(addons.map { CloudAddons.Entry(url: $0.transportUrl, off: off.contains($0.transportUrl)) }, builtIn: isSyncBuiltIn)
+    }
+
+    /// Addons added, removed, moved or turned off on another device. Missing ones are installed from their address first.
+    func applySynced(_ changes: [String: LinkValue]) {
+        for (key, value) in changes where value.isNull { syncWaiting[key] = nil }
+        let entries = addons.map { CloudAddons.Entry(url: $0.transportUrl, off: off.contains($0.transportUrl)) }
+        let (list, missing) = CloudAddons.applied(changes, to: entries, builtIn: isSyncBuiltIn)
+        var byURL = Dictionary(addons.map { ($0.transportUrl, $0) }) { a, _ in a }
+        var next = list.compactMap { byURL.removeValue(forKey: $0.url) }
+        // A protected addon is never taken away.
+        next += addons.filter { $0.isProtected && byURL[$0.transportUrl] != nil }
+        let nowOff = Set(list.filter(\.off).map(\.url))
+        if next != addons { addons = next; catalogCache.removeAll(); persist() }
+        saveOff(nowOff)
+        for entry in missing where !syncInstalling.contains(entry.url) && (syncFailed[entry.url].map { Date().timeIntervalSince($0) > 600 } ?? true) {
+            let key = CloudAddons.family + CloudAddons.id(entry.url)
+            guard let value = changes[key] else { continue }
+            syncInstalling.insert(entry.url)
+            syncWaiting[key] = value
+            Task { [weak self] in
+                let addon = try? await AddonClient.install(from: entry.url)
+                // Someone else's profile by now: not theirs to get.
+                guard let self, AddonStore.shared === self else { return }
+                self.syncInstalling.remove(entry.url)
+                if addon == nil { self.syncFailed[entry.url] = Date() }
+                guard let addon, let wanted = self.syncWaiting.removeValue(forKey: key) else { return }
+                self.add(addon)
+                self.applySynced([key: wanted])
+            }
+        }
     }
 
     /// Re-fetches every manifest (addon updates change catalogs and resources).
@@ -206,7 +275,7 @@ final class AddonStore {
 
     /// Catalogs that can be shown as home/discover rows, in addon order.
     func browsableCatalogs(type: String? = nil) -> [CatalogRef] {
-        addons.flatMap { addon in
+        active.flatMap { addon in
             addon.manifest.catalogs
                 .filter { $0.isBrowsable && (type == nil || $0.type == type) }
                 .map { CatalogRef(addon: addon, catalog: $0) }
@@ -215,7 +284,7 @@ final class AddonStore {
 
     /// Every catalog including genre-required ones (for Discover's picker).
     func discoverCatalogs(type: String) -> [CatalogRef] {
-        addons.flatMap { addon in
+        active.flatMap { addon in
             addon.manifest.catalogs
                 .filter { $0.type == type && !$0.isSearchOnly && !$0.extra.contains { $0.isRequired && !["genre", "skip"].contains($0.name) } }
                 .map { CatalogRef(addon: addon, catalog: $0) }
@@ -224,13 +293,13 @@ final class AddonStore {
 
     var catalogTypes: [String] {
         var seen = Set<String>(), out: [String] = []
-        for a in addons { for c in a.manifest.catalogs where !c.isSearchOnly { if seen.insert(c.type).inserted { out.append(c.type) } } }
+        for a in active { for c in a.manifest.catalogs where !c.isSearchOnly { if seen.insert(c.type).inserted { out.append(c.type) } } }
         let order = ["movie", "series", "anime", "tv", "channel"]
         return out.sorted { (order.firstIndex(of: $0) ?? 99, $0) < (order.firstIndex(of: $1) ?? 99, $1) }
     }
 
     func searchCatalogs() -> [CatalogRef] {
-        addons.flatMap { addon in
+        active.flatMap { addon in
             addon.manifest.catalogs.filter { $0.supports("search") }.map { CatalogRef(addon: addon, catalog: $0) }
         }
     }
@@ -263,7 +332,7 @@ final class AddonStore {
     /// Full metadata for a title: asks every addon that claims the id, Cinemeta as the fallback for IMDb ids.
     func meta(type: String, id: String, forceRefresh: Bool = false) async -> MetaItem? {
         if !forceRefresh, let hit = metaCache[type + "/" + id], hit.videos != nil || hit.description != nil { return hit }
-        var candidates = addons.filter { $0.accepts(resource: "meta", type: type, id: id) }
+        var candidates = active.filter { $0.accepts(resource: "meta", type: type, id: id) }
         if id.hasPrefix("tt"), !candidates.contains(where: { $0.manifest.id == "com.linvo.cinemeta" }) {
             candidates.append(cinemeta)
         }
@@ -291,7 +360,7 @@ final class AddonStore {
         return nil
     }
 
-    static func isAnimeId(_ id: String) -> Bool { ["kitsu:", "mal:", "anilist:", "anidb:"].contains { id.hasPrefix($0) } }
+    nonisolated static func isAnimeId(_ id: String) -> Bool { ["kitsu:", "mal:", "anilist:", "anidb:"].contains { id.hasPrefix($0) } }
 
     /// Only used to look titles up; never listed among the user's addons.
     private static let kitsuLookup: Addon? = Addon(
@@ -314,7 +383,7 @@ final class AddonStore {
     // MARK: Streams
 
     func streamAddons(type: String, id: String) -> [Addon] {
-        addons.filter { streamId(for: $0, type: type, id: id) != nil }
+        active.filter { streamId(for: $0, type: type, id: id) != nil }
     }
 
     /// The id to ask an addon with: the title's own, or its IMDb form when an anime id is all the addon doesn't know.
@@ -323,14 +392,28 @@ final class AddonStore {
         if let alt = imdbAlternates[id], addon.accepts(resource: "stream", type: type, id: alt) { return alt }
         return nil
     }
-    var hasAnyStreamAddon: Bool { addons.contains { $0.provides("stream") } }
+    /// An addon, or an extension from another app, that could bring streams.
+    var hasAnyStreamAddon: Bool { active.contains { $0.provides("stream") } || ForeignStreams.hasAny }
 
-    /// Asks every matching addon in parallel and yields each addon's answer as it arrives.
-    func streams(type: String, id: String) -> AsyncStream<AddonStreamBatch> {
+    /// How many answers `streams` will give.
+    func streamSourceCount(type: String, id: String, meta: MetaItem, video: Video?) -> Int {
+        streamAddons(type: type, id: id).count + ForeignStreams.jobs(foreignTitle(id: id, meta: meta, video: video)).count
+    }
+    private func foreignTitle(id: String, meta: MetaItem, video: Video?) -> ForeignStreams.Title {
+        var ids = [id]
+        for other in [imdbAlternates[id], video?.imdbStreamId] { if let other, !ids.contains(other) { ids.append(other) } }
+        return ForeignStreams.Title(meta: meta, video: video, ids: ids)
+    }
+
+    /// Asks every matching addon in parallel and yields each addon's answer as it arrives. Extensions from other apps are
+    /// asked at the same time; they search by what the title is called, so they need `meta` and `video`.
+    func streams(type: String, id: String, meta: MetaItem, video: Video?) -> AsyncStream<AddonStreamBatch> {
         let targets = streamAddons(type: type, id: id)
         let order = Dictionary(uniqueKeysWithValues: targets.enumerated().map { ($1.id, $0) })
         let timeout = TimeInterval(AppSettings.shared.addonTimeout)
         let ids = Dictionary(targets.map { ($0.id, streamId(for: $0, type: type, id: id) ?? id) }) { a, _ in a }
+        let title = foreignTitle(id: id, meta: meta, video: video), jobs = ForeignStreams.jobs(title)
+        let about = jobs.isEmpty ? nil : Task { await ForeignStreams.request(title) }
         return AsyncStream { continuation in
             let task = Task {
                 await withTaskGroup(of: AddonStreamBatch.self) { group in
@@ -352,18 +435,23 @@ final class AddonStore {
                             }
                         }
                     }
+                    if let about {
+                        for (i, job) in jobs.enumerated() {
+                            group.addTask { await ForeignStreams.ask(job, about: about, title: title, priority: targets.count + i, limit: timeout) }
+                        }
+                    }
                     for await batch in group { continuation.yield(batch) }
                 }
                 continuation.finish()
             }
-            continuation.onTermination = { _ in task.cancel() }
+            continuation.onTermination = { _ in about?.cancel(); task.cancel() }
         }
     }
 
     // MARK: Subtitles
 
     func subtitles(type: String, id: String, filename: String? = nil, videoHash: String? = nil, videoSize: Int64? = nil) async -> [SubtitleTrack] {
-        let targets = addons.filter { $0.accepts(resource: "subtitles", type: type, id: id) }
+        let targets = active.filter { $0.accepts(resource: "subtitles", type: type, id: id) }
         var extra: [(String, String)] = []
         if let videoHash { extra.append(("videoHash", videoHash)) }
         if let videoSize { extra.append(("videoSize", String(videoSize))) }

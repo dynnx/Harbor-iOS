@@ -59,9 +59,11 @@ struct OnboardingView: View {
     private var backdrop: some View {
         ZStack(alignment: .top) {
             Color.canvas
-            RadialGradient(colors: [Color.harborGold.opacity(0.16), .clear], center: .top, startRadius: 0, endRadius: 420)
-                .frame(height: 420)
-                .accessibilityHidden(true)
+            if !Studio.on {
+                RadialGradient(colors: [Color.harborGold.opacity(0.16), .clear], center: .top, startRadius: 0, endRadius: 420)
+                    .frame(height: 420)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -155,7 +157,7 @@ struct OnboardingView: View {
             .padding(.bottom, 10)
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
-            .background(Color.canvas.opacity(0.94))
+            .background(Color.canvas.opacity(Studio.on ? 1 : 0.94))
     }
 
     // MARK: Pages
@@ -183,7 +185,7 @@ struct OnboardingView: View {
                     StatusLine(kind: .info, text: "Works with \(DebridService.allCases.map(\.name).formatted(.list(type: .or))).")
                 }
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading).harborCard()
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).settingsPanel()
             Button { showDebrid = true } label: { Label(DebridStore.shared.hasLinked ? "Change debrid services" : "Link a service", systemImage: "bolt.circle") }
                 .buttonStyle(AccentButtonStyle(quiet: DebridStore.shared.hasLinked))
             Text("Keys stay in this device's Keychain and go only to the service they belong to.")
@@ -195,7 +197,7 @@ struct OnboardingView: View {
         pageScroll {
             heading("Step 5 · Look", "Pick a theme", "Harbor changes as you tap. You can make your own later in Settings, under Appearance.")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], alignment: .leading, spacing: 10) {
-                ForEach(ThemePreset.allCases) { preset in
+                ForEach(ThemePreset.offered) { preset in
                     ThemeSwatchCard(title: preset.title, palette: preset.palette, isSelected: ThemeStore.shared.activeID == preset.rawValue) {
                         Haptics.select()
                         withAnimation(.harbor()) { ThemeStore.shared.select(preset) }
@@ -218,7 +220,25 @@ struct OnboardingView: View {
         .scrollBounceBehavior(.basedOnSize)
     }
 
+    @ViewBuilder
     private func heading(_ eyebrow: String, _ title: String, _ body: String) -> some View {
+        if Studio.on {
+            VStack(spacing: 10) {
+                Text(eyebrow).font(.studio(Studio.metaSize, .medium)).foregroundStyle(Color.inkSubtle)
+                Text(title).font(.studio(headline - 6, .semibold)).foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(body).font(.studio(Studio.bodySize)).foregroundStyle(Color.inkMuted)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 16).padding(.bottom, 8)
+        } else {
+            classicHeading(eyebrow, title, body)
+        }
+    }
+
+    private func classicHeading(_ eyebrow: String, _ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(eyebrow.uppercased())
                 .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(Color.harborGold)
@@ -240,26 +260,26 @@ struct OnboardingView: View {
                         .renderingMode(.template)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 96, height: 96)
-                        .foregroundStyle(Color.harborGold)
+                        .frame(width: Studio.on ? 64 : 96, height: Studio.on ? 64 : 96)
+                        .foregroundStyle(Studio.on ? Color.ink : Color.harborGold)
                         .accessibilityHidden(true)
                     VStack(spacing: 12) {
                         Text("Welcome aboard")
-                            .font(.display(headline + 6, weight: .medium)).foregroundStyle(Color.ink)
+                            .font(Studio.on ? .studio(headline, .semibold) : .display(headline + 6, weight: .medium)).foregroundStyle(Color.ink)
                             .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
                         Text("Harbor is a calm home for everything you watch. It browses, tracks and plays through the open Stremio addon protocol, keeps your place across devices, and carries no content of its own. You bring the sources; Harbor makes them a pleasure to use.")
-                            .font(.body).foregroundStyle(Color.inkMuted)
+                            .font(Studio.on ? .studio(Studio.bodySize) : .body).foregroundStyle(Color.inkMuted)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: Studio.on ? 16 : 12) {
                         point("person.crop.circle", "Bring your Stremio account, or don't")
                         point("sparkles.tv", "Add a free TMDB key for richer rows")
                         point("puzzlepiece.extension", "Choose the addons you trust")
                         point("paintpalette", "Link a debrid service and pick a theme")
                     }
-                    .padding(.top, 4)
+                    .modifier(WelcomePoints())
                     Text("Five short steps. Each one is optional.")
                         .font(.footnote).foregroundStyle(Color.inkSubtle)
                 }
@@ -274,7 +294,7 @@ struct OnboardingView: View {
 
     private func point(_ symbol: String, _ text: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(Color.accent).frame(width: 26)
+            Image(systemName: symbol).foregroundStyle(Studio.on ? Color.inkMuted : Color.accent).frame(width: 26)
                 .accessibilityHidden(true)
             Text(text).font(.subheadline).foregroundStyle(Color.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -301,7 +321,7 @@ struct OnboardingView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .harborCard()
+                .settingsPanel()
             } else {
                 StremioSignInForm()
                 Text("Your password goes to Stremio once, over HTTPS, and is never stored. Harbor keeps only the session key, in the Keychain.")
@@ -317,9 +337,13 @@ struct OnboardingView: View {
                     "Out of the box Harbor browses Cinemeta's catalog. A free TMDB key adds trending rows, cast, trailers and recommendations.")
             TMDBKeyEditor(settings: settings)
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .harborCard()
+                .settingsPanel()
             VStack(alignment: .leading, spacing: 10) {
-                Text("HOW TO GET ONE").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(Color.inkSubtle)
+                if Studio.on {
+                    Text("How to get one").font(.studio(17, .semibold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                } else {
+                    Text("HOW TO GET ONE").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(Color.inkSubtle)
+                }
                 numbered(1, "Create a free account at themoviedb.org.")
                 numbered(2, "Open Settings, then API, and request a key for personal use.")
                 numbered(3, "Copy the API key and paste it above.")
@@ -337,7 +361,7 @@ struct OnboardingView: View {
 
     private func numbered(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(n)").font(.footnote.weight(.bold)).foregroundStyle(Color.accent).frame(width: 16)
+            Text("\(n)").font(Studio.on ? .studio(Studio.metaSize, .medium) : .footnote.weight(.bold)).foregroundStyle(Studio.on ? Color.inkSubtle : Color.accent).frame(width: 16)
             Text(text).font(.subheadline).foregroundStyle(Color.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -358,22 +382,33 @@ struct OnboardingView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .harborCard()
+            .settingsPanel()
 
             VStack(spacing: 10) {
                 Button { showStore = true } label: {
                     Label("Browse the addon store", systemImage: "square.grid.2x2")
                 }
-                .buttonStyle(AccentButtonStyle())
+                .buttonStyle(AccentButtonStyle(quiet: Studio.on && store.hasAnyStreamAddon))
                 Button { showAddURL = true } label: {
                     Label("Paste an addon URL", systemImage: "link")
                 }
                 .buttonStyle(AccentButtonStyle(quiet: true))
             }
 
-            ThirdPartyNotice()
+            if Studio.on { StudioAddonNote() } else { ThirdPartyNotice() }
             Text("You can manage addons at any time from the Addons tab.")
                 .font(.footnote).foregroundStyle(Color.inkSubtle)
+        }
+    }
+}
+
+/// The welcome page's four points: on a flat card in Studio, straight on the page in the classic look.
+private struct WelcomePoints: ViewModifier {
+    func body(content: Content) -> some View {
+        if Studio.on {
+            content.padding(18).frame(maxWidth: .infinity, alignment: .leading).studioGroup()
+        } else {
+            content.padding(.top, 4)
         }
     }
 }

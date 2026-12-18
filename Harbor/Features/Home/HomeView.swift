@@ -23,16 +23,29 @@ struct HomeView: View {
         .harborBackground()
 
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { HarborWordmark() }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { router.sheet = .tvRemote } label: { Image(systemName: "av.remote") }
-                    .accessibilityLabel("TV remote")
-                TogetherButton()
-                ProfileButton()
-                Button { router.sheet = .addons } label: { Image(systemName: "puzzlepiece.extension") }
-                    .accessibilityLabel("Addons")
-                Button { router.sheet = .settings } label: { Image(systemName: "gearshape") }
-                    .accessibilityLabel("Settings")
+            if Studio.on {
+                ToolbarItem(placement: .topBarLeading) { HarborWordmark() }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 0) {
+                        Button { router.sheet = .tvRemote } label: { Image(systemName: "av.remote") }.accessibilityLabel("TV remote")
+                        TogetherButton()
+                        ProfileButton(size: 26)
+                        Button { router.sheet = .settings } label: { Image(systemName: "gearshape") }.accessibilityLabel("Settings")
+                    }
+                    .studioBar()
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarLeading) { HarborWordmark() }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { router.sheet = .tvRemote } label: { Image(systemName: "av.remote") }
+                        .accessibilityLabel("TV remote")
+                    TogetherButton()
+                    ProfileButton()
+                    // Addons live in Settings: a fifth button pushed the gear off the bar on iPhone.
+                    Button { router.sheet = .settings } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
+                }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -41,9 +54,10 @@ struct HomeView: View {
 
     private var online: some View {
         let signature = model.signature(for: filter)
-        return ScrollView {
+        return GeometryReader { page in
+        ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.section) {
-                filterBar
+                if Studio.on { studioTop(page.safeAreaInsets.top) } else { filterBar }
                 if model.failed && !model.isLoading {
                     EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load your home",
                                    message: "Harbor couldn't reach the catalog servers. Check your connection and try again.",
@@ -54,7 +68,9 @@ struct HomeView: View {
                         .font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.accent)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 } else {
-                    if !model.hero.isEmpty {
+                    if Studio.on {
+                        EmptyView()
+                    } else if !model.hero.isEmpty {
                         HeroCarousel(items: model.hero)
                     } else if model.isLoading {
                         Skeleton(radius: Radius.xxl)
@@ -65,31 +81,8 @@ struct HomeView: View {
                     if filter == .all, AppSettings.shared.showContinueWatching {
                         let items = ContinueItem.current()
                         if !items.isEmpty { ContinueWatchingRail(items: Array(items.prefix(20))) }
-                        if !ParentalStore.shared.hidesAnime, HomeRailsStore.shared.showContinueReading { ContinueReadingRail() }
                     }
-                    if filter == .all, HomeRailsStore.shared.showNewEpisodes { NewEpisodesRail() }
-                    if filter == .all, FestiveStore.shared.homeOn {
-                        ChristmasBanner()
-                        PosterRail<Int>(title: "Christmas films", metas: ChristmasMovies.metas, destination: nil)
-                    }
-                    if filter == .all { SportsHomeRail() }
-                    if filter == .anime { AniListAnimeShelves() }
-                    if filter == .all, !TraktStore.shared.recommendations.isEmpty {
-                        PosterRail<Int>(title: "Recommended by Trakt", metas: Array(TraktStore.shared.recommendations.prefix(20)), destination: nil)
-                    }
-                    ForEach(filter == .all ? HomeRailsStore.shared.arranged(model.visibleRows) : model.visibleRows) { row in
-                        if !row.isLoaded {
-                            RailSkeleton().onAppear { model.request(row.id) }
-                        } else if row.style == .rank {
-                            RankRail(title: row.title, metas: row.metas)
-                        } else if let grid = row.tmdbRoute {
-                            PosterRail(title: row.title, metas: row.metas, destination: grid)
-                        } else if let grid = row.animeRoute {
-                            PosterRail(title: row.title, metas: row.metas, destination: grid)
-                        } else {
-                            PosterRail(title: row.title, metas: row.metas, destination: row.route)
-                        }
-                    }
+                    if Studio.on { studioRows } else { classicRows }
                 }
             }
             .padding(.bottom, 28)
@@ -101,13 +94,91 @@ struct HomeView: View {
             await lists
         }
         .task(id: signature) { await model.load(filter: filter) }
+        // For New releases and Coming up (`NewEpisodesRail`), once the rest of Home has had its turn.
+        .task(id: wantsEpisodes) {
+            guard wantsEpisodes else { return }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { await CalendarModel.shared.load() }
+        }
+        }
+    }
+
+    /// Studio: Streaming and Christmas come right under what is being watched, unless someone moved Streaming down.
+    @ViewBuilder private var studioRows: some View {
+        let rows = filter == .all ? HomeRailsStore.shared.arranged(model.visibleRows) : model.visibleRows
+        let services = rows.filter(HomeStreamingRow.isService)
+        let leads = rows.first.map(HomeStreamingRow.isService) ?? false
+        let home = filter == .all
+        if leads { HomeStreamingRow(services: services, request: model.request) }
+        if home, FestiveStore.shared.homeOn, !HomeRailsStore.shared.layout.hidden.contains(HomeChristmasRow.id) { HomeChristmasRow() }
+        if home, !ParentalStore.shared.hidesAnime, HomeRailsStore.shared.showContinueReading { ContinueReadingRail() }
+        if home, wantsEpisodes { NewEpisodesRail() }
+        if home { SportsHomeRail() }
+        if filter == .anime { AniListAnimeShelves() }
+        if home, !TraktStore.shared.recommendations.isEmpty {
+            HomeMixedRail(row: HomeRow(id: "trakt-recommended", title: "Recommended by Trakt", metas: Array(TraktStore.shared.recommendations.prefix(20))))
+        }
+        ForEach(rows.filter { !HomeStreamingRow.isService($0) || (!leads && $0.id == services.first?.id) }) { row in
+            if HomeStreamingRow.isService(row) {
+                HomeStreamingRow(services: services, request: model.request)
+            } else if row.isLoaded {
+                HomeMixedRail(row: row)
+            } else {
+                HomeRowSkeleton(style: row.style).onAppear { model.request(row.id) }
+            }
+        }
+    }
+
+    @ViewBuilder private var classicRows: some View {
+        if filter == .all, !ParentalStore.shared.hidesAnime, HomeRailsStore.shared.showContinueReading { ContinueReadingRail() }
+        if filter == .all, wantsEpisodes { NewEpisodesRail() }
+        if filter == .all, FestiveStore.shared.homeOn {
+            ChristmasBanner()
+            PosterRail<Int>(title: "Christmas films", metas: ChristmasMovies.metas, destination: nil)
+        }
+        if filter == .all { SportsHomeRail() }
+        if filter == .anime { AniListAnimeShelves() }
+        if filter == .all, !TraktStore.shared.recommendations.isEmpty {
+            PosterRail<Int>(title: "Recommended by Trakt", metas: Array(TraktStore.shared.recommendations.prefix(20)), destination: nil)
+        }
+        ForEach(filter == .all ? HomeRailsStore.shared.arranged(model.visibleRows) : model.visibleRows) { row in
+            if !row.isLoaded {
+                RailSkeleton().onAppear { model.request(row.id) }
+            } else if row.style == .rank {
+                RankRail(title: row.title, metas: row.metas)
+            } else if let grid = row.tmdbRoute {
+                PosterRail(title: row.title, metas: row.metas, destination: grid)
+            } else if let grid = row.animeRoute {
+                PosterRail(title: row.title, metas: row.metas, destination: grid)
+            } else {
+                PosterRail(title: row.title, metas: row.metas, destination: row.route)
+            }
+        }
+    }
+
+    private var wantsEpisodes: Bool { HomeRailsStore.shared.newEpisodesOn || HomeRailsStore.shared.comingUpOn }
+    private var filters: [HomeFilter] { HomeFilter.allCases.filter { $0 != .anime || !ParentalStore.shared.hidesAnime } }
+
+    /// The big picture with the filter pills a little below it.
+    @ViewBuilder private func studioTop(_ inset: CGFloat) -> some View {
+        if !model.hero.isEmpty, !model.failed {
+            VStack(alignment: .leading, spacing: 14) {
+                StudioHomeHero(featured: model.hero, filter: filter, topInset: inset).studioFade()
+                StudioHomeFilters(filter: $filter, filters: filters)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 28) {
+                if model.isLoading { StudioHeroSkeleton() }
+                StudioHomeFilters(filter: $filter, filters: filters)
+            }
+        }
     }
 
     private var filterBar: some View {
         ScrollViewReader { bar in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(HomeFilter.allCases.filter { $0 != .anime || !ParentalStore.shared.hidesAnime }) { f in
+                ForEach(filters) { f in
                     Chip(title: f.title, isSelected: filter == f) {
                         withAnimation(.harbor()) { filter = f }
                     }
@@ -126,18 +197,19 @@ struct HomeView: View {
 /// Mark + "Harbor" in the display face, used as the home title.
 struct HarborWordmark: View {
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: Studio.on ? 6 : 7) {
             Image("HarborMark")
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(height: 20)
-                .foregroundStyle(Color.harborGold)
-                .overlay(alignment: .topLeading) { if FestiveStore.shared.themeOn { SantaHat().rotationEffect(.degrees(-18)).offset(x: -6, y: -9) } }
+                .frame(height: Studio.on ? 17 : 20)
+                .foregroundStyle(Studio.on ? Color.ink : Color.harborGold)
             Text("Harbor")
-                .font(.display(22, weight: .semibold))
+                .font(.display(Studio.on ? 17 : 22, weight: .semibold))
                 .foregroundStyle(Color.ink)
         }
         .fixedSize()
+        // In Studio the name sits on the picture itself, without glass behind it.
+        .shadow(color: .black.opacity(Studio.on ? 0.45 : 0), radius: 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Harbor")
         .accessibilityAddTraits(.isHeader)
@@ -315,15 +387,18 @@ struct ContinueWatchingRail: View {
     @State private var editing: AniListEntry?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Continue Watching")
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
+            SectionHeader(title: Studio.on ? "Continue watching" : "Continue Watching")
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: Spacing.rail) {
-                    ForEach(items) { item in
-                        switch item {
-                        case .library(let entry): card(entry)
-                        case .anilist(let entry): card(entry)
+                LazyHStack(alignment: Studio.on ? .top : .center, spacing: Studio.on ? Studio.homeGap : Spacing.rail) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        Group {
+                            switch item {
+                            case .library(let entry): card(entry)
+                            case .anilist(let entry): card(entry)
+                            }
                         }
+                        .studioRise(index)
                     }
                 }
                 .padding(.horizontal, Spacing.page)
@@ -366,15 +441,25 @@ struct ContinueWatchingRail: View {
 struct ContinueCard: View {
     let entry: LibraryEntry
 
-    private var backdrop: URL? {
-        if let b = entry.background, let u = URL(string: b) { return u }
-        if entry.id.hasPrefix("tt") { return URL(string: "https://images.metahub.space/background/medium/\(entry.id)/img") }
-        return entry.poster.flatMap(URL.init(string:))
-    }
+    private var backdrop: URL? { entry.backdropURL }
 
     var body: some View {
+        if Studio.on {
+            let p = entry.progress
+            // Some films carry a number where an episode would be.
+            let place = entry.meta.type == "movie" ? nil : p.flatMap { HomeWords.episode(season: $0.season, number: $0.episode, anime: entry.meta.isAnimeRecord) }
+            let status = p?.upNext == true ? "Up next" : p.flatMap(HomeWords.left)
+            HomeArtCard(meta: entry.meta, picture: entry.meta.widePictureURL, fraction: p.flatMap { $0.upNext ? nil : $0.fraction },
+                        line: HomeWords.line(place, status) ?? entry.meta.studioKind)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([entry.name, place, p?.episodeTitle, status].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityAddTraits(.isButton)
+        } else { classic }
+    }
+
+    private var classic: some View {
         let p = entry.progress
-        ContinueCardFrame(title: entry.name, subtitle: p?.episodeTag.map { [$0, p?.episodeTitle].compactMap { $0 }.joined(separator: " — ") },
+        return ContinueCardFrame(title: entry.name, subtitle: p?.episodeTag.map { [$0, p?.episodeTitle].compactMap { $0 }.joined(separator: " — ") },
                           status: statusText, backdrop: backdrop, fraction: p.flatMap { $0.upNext ? nil : $0.fraction })
     }
 
@@ -397,6 +482,12 @@ struct ContinueCardFrame: View {
     var source: String? = nil
 
     var body: some View {
+        if Studio.on {
+            StudioLandscapeCard(title: title, detail: subtitle, pill: status, corner: source, image: backdrop, fraction: fraction)
+        } else { classic }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 8) {
             Color.surface
                 .overlay { RemoteImage(url: backdrop, maxPoints: 420) }

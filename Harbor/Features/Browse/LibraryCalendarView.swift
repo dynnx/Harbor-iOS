@@ -8,13 +8,105 @@ struct LibraryCalendarView: View {
     @SceneStorage("library.calendar.media") private var media = CalendarMedia.all
     @AppStorage("library.calendar.month") private var asMonth = false
 
+    /// The day Studio is on; its week or month is what shows.
+    @State private var anchor = Calendar.current.startOfDay(for: Date())
+
     private var model: CalendarModel { .shared }
 
     var body: some View {
+        if Studio.library { studio } else { classic }
+    }
+
+    // MARK: Studio
+
+    private var studio: some View {
+        let followed = LibraryStore.shared.followedSeries
+        let days = model.shown(media)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    studioControls.padding(.top, 6)
+                    if days.isEmpty { standIn(followed) } else if asMonth {
+                        StudioMonth(days: days, anchor: $anchor)
+                    } else {
+                        StudioWeek(days: days, anchor: $anchor)
+                    }
+                }
+                .padding(.bottom, 28)
+            }
+            .libraryScroll()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !days.isEmpty {
+                    StudioCalendarBar(days: days, asMonth: asMonth, anchor: $anchor) { day in
+                        withAnimation(.studioPage) { proxy.scrollTo(day, anchor: .top) }
+                    }
+                    .libraryPinned()
+                }
+            }
+            .refreshable { await load(force: true) }
+            .task(id: CalendarModel.followKey(followed)) { await load() }
+            .task(id: model.feeds) { await model.loadFeeds() }
+        }
+    }
+
+    private var studioControls: some View {
+        HStack(spacing: 8) {
+            StudioSegments(options: [(false, "Week"), (true, "Month")], selection: $asMonth).accessibilityLabel("View")
+            Spacer(minLength: 0)
+            Menu {
+                Picker("Show", selection: $media) {
+                    ForEach(CalendarMedia.allCases.filter { $0 != .anime || !ParentalStore.shared.hidesAnime }) { Text($0.title).tag($0) }
+                }
+            } label: { StudioMenuLabel(title: media.title, isActive: media != .all) }
+                .accessibilityLabel("Show \(media.title)")
+            Menu { feedOptions } label: { StudioIcon(symbol: "line.3.horizontal.decrease", size: 36, isOn: !model.feeds.isEmpty) }
+                .accessibilityLabel("Calendars to show")
+        }
+        .padding(.leading, Spacing.page).padding(.trailing, Spacing.page - 4)
+    }
+
+    @ViewBuilder private var feedOptions: some View {
+        @Bindable var model = CalendarModel.shared
+        Section {
+            ForEach(model.availableFeeds) { feed in
+                Toggle(feed.title, isOn: Binding(get: { model.feeds.contains(feed) },
+                                                 set: { _ in model.feeds.toggle(feed) }))
+            }
+        } header: {
+            Studio.on ? AnyView(Text("Also show")) : AnyView(SettingsHeader("Also show"))
+        }
+        .toggleStyle(.automatic)
+        Toggle("Weeks start on Monday", isOn: $model.weekStartsMonday).toggleStyle(.automatic)
+    }
+
+    /// What shows instead of the days: loading, failed, or nothing to show.
+    @ViewBuilder private func standIn(_ followed: [LibraryEntry]) -> some View {
+        if model.state == .loading || model.state == .idle || !model.loadingFeeds.isEmpty {
+            CalendarSkeleton()
+        } else if model.state == .failed {
+            EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load the calendar",
+                           message: "Air dates come from your addons. Check your connection and try again.",
+                           actionTitle: "Try again") { Task { await load(force: true) } }
+                .frame(minHeight: 460)
+        } else if followed.isEmpty, model.feeds.isEmpty {
+            EmptyStateView(symbol: "calendar", title: "Follow some shows to see what's coming",
+                           message: "Shows you save or start appear here with their air dates. You can also pick more calendars above.")
+                .frame(minHeight: 460)
+        } else {
+            EmptyStateView(symbol: "calendar.badge.clock", title: "Nothing scheduled",
+                           message: media == .all ? "Nothing here aired in the last two weeks or has a date in the next two months."
+                               : "No \(media.title.lowercased()) in the last two weeks or the next two months.")
+                .frame(minHeight: 460)
+        }
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
         let followed = LibraryStore.shared.followedSeries
         let days = model.shown(media)
         let focus = days.first { $0.date >= Calendar.current.startOfDay(for: Date()) }?.date ?? days.last?.date
-        ScrollViewReader { proxy in
+        return ScrollViewReader { proxy in
             ScrollView {
                 if !days.isEmpty {
                     if asMonth {
@@ -23,23 +115,7 @@ struct LibraryCalendarView: View {
                         CalendarWeekAhead(days: days)
                         dayList(days)
                     }
-                } else if model.state == .loading || model.state == .idle || !model.loadingFeeds.isEmpty {
-                    CalendarSkeleton()
-                } else if model.state == .failed {
-                    EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load the calendar",
-                                   message: "Air dates come from your addons. Check your connection and try again.",
-                                   actionTitle: "Try again") { Task { await load(force: true) } }
-                        .frame(minHeight: 460)
-                } else if followed.isEmpty, model.feeds.isEmpty {
-                    EmptyStateView(symbol: "calendar", title: "Follow some shows to see what's coming",
-                                   message: "Shows you save or start appear here with their air dates. You can also pick more calendars above.")
-                        .frame(minHeight: 460)
-                } else {
-                    EmptyStateView(symbol: "calendar.badge.clock", title: "Nothing scheduled",
-                                   message: media == .all ? "Nothing here aired in the last two weeks or has a date in the next two months."
-                                       : "No \(media.title.lowercased()) in the last two weeks or the next two months.")
-                        .frame(minHeight: 460)
-                }
+                } else { standIn(followed) }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 4) {
@@ -75,8 +151,7 @@ struct LibraryCalendarView: View {
     }
 
     private var controls: some View {
-        @Bindable var model = CalendarModel.shared
-        return HStack(spacing: 4) {
+        HStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(CalendarMedia.allCases.filter { $0 != .anime || !ParentalStore.shared.hidesAnime }) { m in
@@ -90,15 +165,7 @@ struct LibraryCalendarView: View {
                 withAnimation(.harbor()) { asMonth.toggle() }
             } label: { Image(systemName: asMonth ? "list.bullet" : "calendar").frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .accessibilityLabel(asMonth ? "Show as a list" : "Show as a month")
-            Menu {
-                Section("Also show") {
-                    ForEach(model.availableFeeds) { feed in
-                        Toggle(feed.title, isOn: Binding(get: { model.feeds.contains(feed) },
-                                                         set: { _ in model.feeds.toggle(feed) }))
-                    }
-                }
-                Toggle("Weeks start on Monday", isOn: $model.weekStartsMonday)
-            } label: {
+            Menu { feedOptions } label: {
                 Image(systemName: model.feeds.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -126,6 +193,329 @@ struct LibraryCalendarView: View {
             }
         }
         .padding(.bottom, 28)
+    }
+}
+
+// MARK: - Studio agenda
+
+/// The weeks and months of the calendar, and how far it reaches.
+@MainActor
+private enum CalendarSpan {
+    static var calendar: Calendar {
+        var c = Calendar.current
+        c.firstWeekday = CalendarModel.shared.weekStartsMonday ? 2 : 1
+        return c
+    }
+    static var today: Date { calendar.startOfDay(for: Date()) }
+
+    static func interval(_ day: Date, month: Bool) -> DateInterval {
+        calendar.dateInterval(of: month ? .month : .weekOfYear, for: day) ?? DateInterval(start: day, duration: 0)
+    }
+
+    /// The seven days of a week.
+    static func week(of day: Date) -> [Date] {
+        let start = interval(day, month: false).start
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    /// Where one step back or forward lands: today when it is in there, else the first day. Nil past the ends.
+    static func moved(_ day: Date, by steps: Int, month: Bool) -> Date? {
+        guard let next = calendar.date(byAdding: month ? .month : .weekOfYear, value: steps, to: day) else { return nil }
+        let span = interval(next, month: month)
+        guard span.end > (calendar.date(byAdding: .day, value: -CalendarModel.daysBack, to: today) ?? today),
+              span.start <= (calendar.date(byAdding: .day, value: CalendarModel.daysAhead, to: today) ?? today) else { return nil }
+        return span.start <= today && today < span.end ? today : span.start
+    }
+
+    /// "Dec 13 - 19" the way the iPhone's language writes it.
+    static func title(_ day: Date) -> String {
+        let week = week(of: day)
+        guard let first = week.first, let last = week.last else { return "" }
+        return (first..<last).formatted(.interval.month(.abbreviated).day())
+    }
+
+    static func weekName(_ day: Date) -> String? {
+        let weeks = calendar.dateComponents([.weekOfYear], from: interval(today, month: false).start, to: interval(day, month: false).start).weekOfYear
+        return switch weeks { case 0: "This week"; case 1: "Next week"; case -1: "Last week"; default: nil }
+    }
+}
+
+/// "This week, Dec 13 - 19", Today and the arrows, with the week's days under them.
+private struct StudioCalendarBar: View {
+    let days: [CalendarModel.Day]
+    let asMonth: Bool
+    @Binding var anchor: Date
+    let jump: (Date) -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 0) {
+                title
+                Spacer(minLength: 8)
+                if !CalendarSpan.calendar.isDateInToday(anchor) {
+                    Button("Today") {
+                        Haptics.select()
+                        withAnimation(.studioBase) { anchor = CalendarSpan.today }
+                        Task { @MainActor in jump(CalendarSpan.today) } // once the week's rows are there
+                    }
+                        .buttonStyle(.studio(.secondary, size: .small))
+                        .padding(.trailing, 4)
+                        .transition(.opacity)
+                }
+                arrow("chevron.left", -1, asMonth ? "Previous month" : "Previous week")
+                arrow("chevron.right", 1, asMonth ? "Next month" : "Next week")
+            }
+            .padding(.leading, Spacing.page).padding(.trailing, Spacing.page - 4)
+            .frame(minHeight: 48)
+            if !asMonth { strip }
+        }
+        .padding(.top, 4).padding(.bottom, asMonth ? 0 : 8)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 30).onEnded { g in
+            guard abs(g.translation.width) > abs(g.translation.height) else { return }
+            move(g.translation.width < 0 ? 1 : -1)
+        })
+    }
+
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if asMonth {
+                Text(anchor.formatted(.dateTime.month(.wide).year())).font(.studio(Studio.sectionSize, .semibold)).foregroundStyle(Color.ink)
+            } else {
+                let name = CalendarSpan.weekName(anchor)
+                if let name { Text(name).font(.studio(Studio.sectionSize, .semibold)).foregroundStyle(Color.ink).layoutPriority(1) }
+                Text(CalendarSpan.title(anchor)).font(.studio(name == nil ? Studio.sectionSize : Studio.labelSize, name == nil ? .semibold : .regular))
+                    .foregroundStyle(name == nil ? Color.ink : Color.inkSubtle).monospacedDigit()
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var strip: some View {
+        let counts = Dictionary(days.map { ($0.date, $0.episodes.count) }) { a, _ in a }
+        return HStack(spacing: 0) {
+            ForEach(CalendarSpan.week(of: anchor), id: \.self) { cell($0, counts[$0] ?? 0) }
+        }
+        .padding(.horizontal, Spacing.page - 6)
+    }
+
+    private func cell(_ day: Date, _ count: Int) -> some View {
+        let chosen = day == anchor, isToday = CalendarSpan.calendar.isDateInToday(day)
+        return Button {
+            Haptics.select()
+            withAnimation(.studioBase) { anchor = day }
+            jump(day)
+        } label: {
+            VStack(spacing: 4) {
+                Text(day.formatted(.dateTime.weekday(.abbreviated))).font(.studio(Studio.microSize)).foregroundStyle(chosen || isToday ? Color.ink : Color.inkSubtle)
+                Text(day.formatted(.dateTime.day())).font(.studio(Studio.bodySize, .semibold)).monospacedDigit()
+                    .foregroundStyle(chosen ? Color.canvasBase : count > 0 || isToday ? Color.ink : Color.inkSubtle)
+                    .frame(width: 34, height: 34)
+                    .background(chosen ? Color.ink : isToday ? Color.elevated : .clear, in: Circle())
+                Circle().fill(Color.inkMuted).frame(width: 4, height: 4).opacity(count > 0 ? 1 : 0)
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .disabled(count == 0 && !isToday)
+        .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+        .accessibilityValue(count == 0 ? "No episodes" : count == 1 ? "1 episode" : "\(count) episodes")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private func move(_ steps: Int) {
+        guard let next = CalendarSpan.moved(anchor, by: steps, month: asMonth) else { return }
+        Haptics.select()
+        withAnimation(.studioBase) { anchor = next }
+    }
+
+    private func arrow(_ symbol: String, _ steps: Int, _ label: String) -> some View {
+        let canMove = CalendarSpan.moved(anchor, by: steps, month: asMonth) != nil
+        return Button { move(steps) } label: { StudioIcon(symbol: symbol, size: 34) }
+            .buttonStyle(.pressScale)
+            .disabled(!canMove).opacity(canMove ? 1 : 0.35)
+            .accessibilityLabel(label)
+    }
+}
+
+/// The chosen week, day by day. This week starts at today; the days before it come last.
+private struct StudioWeek: View {
+    let days: [CalendarModel.Day]
+    @Binding var anchor: Date
+
+    var body: some View {
+        let week = Set(CalendarSpan.week(of: anchor)), today = CalendarSpan.today
+        let all = days.filter { week.contains($0.date) }
+        let isThisWeek = week.contains(today)
+        let next = isThisWeek ? all.filter { $0.date >= today } : all
+        let earlier = isThisWeek ? all.filter { $0.date < today } : []
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if isThisWeek, next.first?.date != today { StudioDay(date: today, episodes: []).id(today) }
+            ForEach(next) { day in StudioDay(date: day.date, episodes: day.episodes).id(day.date) }
+            if !isThisWeek, all.isEmpty {
+                StudioEmpty(symbol: "calendar", title: "Nothing this week", message: "Nothing you follow has a date in these seven days.").frame(minHeight: 300)
+            }
+            nextWeek
+            if !earlier.isEmpty {
+                ForEach(earlier.reversed()) { day in StudioDay(date: day.date, episodes: day.episodes).id(day.date) }
+            }
+        }
+        // Not the date itself: the first day of the week already goes by that.
+        .id("week \(CalendarSpan.interval(anchor, month: false).start)")
+        .studioFade()
+    }
+
+    @ViewBuilder private var nextWeek: some View {
+        if let next = CalendarSpan.moved(anchor, by: 1, month: false) {
+            Button {
+                Haptics.select()
+                withAnimation(.studioBase) { anchor = next }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(CalendarSpan.weekName(next) ?? "Week after").font(.studio(Studio.labelSize, .medium)).foregroundStyle(Color.ink)
+                    Text(CalendarSpan.title(next)).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
+                }
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.985))
+            .padding(.horizontal, Spacing.page).padding(.top, 20)
+        }
+    }
+}
+
+/// One day: its name and what is on.
+private struct StudioDay: View {
+    let date: Date
+    let episodes: [CalendarModel.Episode]
+
+    private var isNear: Bool {
+        let c = Calendar.current
+        return c.isDateInToday(date) || c.isDateInTomorrow(date) || c.isDateInYesterday(date)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StudioSectionTitle(isNear ? CalendarDayHeader.title(for: date) : date.formatted(.dateTime.weekday(.wide)),
+                               caption: date.formatted(isNear ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day()))
+                .padding(.top, 20).padding(.bottom, 4)
+            if episodes.isEmpty {
+                Text("Nothing on this day.").font(.studio(Studio.labelSize)).foregroundStyle(Color.inkSubtle)
+                    .padding(.horizontal, Spacing.page).padding(.vertical, 8)
+            }
+            ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
+                StudioAirRow(episode: episode).studioRise(index)
+            }
+        }
+    }
+}
+
+private struct StudioAirRow: View {
+    let episode: CalendarModel.Episode
+
+    private var detail: String {
+        let line = [episode.tag.map(LibraryTag.studio), episode.title.nilIfEmpty].compactMap { $0 }.joined(separator: "  ")
+        return line.isEmpty ? MediaTypes.singular(episode.show.type) : line
+    }
+
+    /// Many sources only know the day, which arrives as midnight here or in London.
+    private var time: String? {
+        var london = Calendar(identifier: .gregorian)
+        london.timeZone = .gmt
+        guard episode.date != Calendar.current.startOfDay(for: episode.date), episode.date != london.startOfDay(for: episode.date) else { return nil }
+        return episode.date.formatted(date: .omitted, time: .shortened)
+    }
+
+    var body: some View {
+        let aired = episode.hasAired, when = episode.date.formatted(.relative(presentation: .named))
+        NavigationLink(value: episode.show) {
+            StudioRow(title: episode.show.name, detail: detail) {
+                LibraryThumb(meta: episode.show, width: 44)
+            } trailing: {
+                VStack(alignment: .trailing, spacing: 3) {
+                    if let time { Text(time).foregroundStyle(aired ? Color.inkSubtle : Color.ink) }
+                    if aired { Text("Aired").foregroundStyle(Color.inkSubtle) }
+                }
+                .font(.studio(12)).monospacedDigit().fixedSize()
+            }
+            .padding(.horizontal, Spacing.page)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.985))
+        .metaContextMenu(episode.show)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(episode.show.name), \(episode.label), \(aired ? "aired" : "airs") \(when)")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A month of days, with the chosen day's episodes under it.
+private struct StudioMonth: View {
+    let days: [CalendarModel.Day]
+    @Binding var anchor: Date
+
+    private var cells: [Date] {
+        let calendar = CalendarSpan.calendar, span = CalendarSpan.interval(anchor, month: true)
+        var out: [Date] = [], at = CalendarSpan.interval(span.start, month: false).start
+        while at < span.end || out.count % 7 != 0, out.count < 42 {
+            out.append(at)
+            at = calendar.date(byAdding: .day, value: 1, to: at) ?? span.end
+        }
+        return out
+    }
+
+    var body: some View {
+        let counts = Dictionary(days.map { ($0.date, $0.episodes.count) }) { a, _ in a }, cells = cells
+        VStack(alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+                ForEach(Array(cells.prefix(7).enumerated()), id: \.offset) { _, d in
+                    Text(d.formatted(.dateTime.weekday(.abbreviated))).font(.studio(Studio.microSize)).foregroundStyle(Color.inkSubtle)
+                        .lineLimit(1).minimumScaleFactor(0.7).padding(.bottom, 4).accessibilityHidden(true)
+                }
+                ForEach(cells, id: \.self) { cell($0, counts[$0] ?? 0) }
+            }
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)
+            .padding(.horizontal, Spacing.page).padding(.top, 14)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 40).onEnded { g in
+                guard abs(g.translation.width) > abs(g.translation.height),
+                      let next = CalendarSpan.moved(anchor, by: g.translation.width < 0 ? 1 : -1, month: true) else { return }
+                Haptics.select()
+                withAnimation(.studioBase) { anchor = next }
+            })
+            StudioDay(date: anchor, episodes: days.first { $0.date == anchor }?.episodes ?? []).id(anchor)
+        }
+    }
+
+    private func cell(_ d: Date, _ count: Int) -> some View {
+        let calendar = CalendarSpan.calendar
+        let inMonth = calendar.isDate(d, equalTo: anchor, toGranularity: .month), chosen = d == anchor, isToday = calendar.isDateInToday(d)
+        return Button {
+            guard inMonth || CalendarSpan.moved(anchor, by: d < anchor ? -1 : 1, month: true) != nil else { return }
+            Haptics.select()
+            withAnimation(.studioBase) { anchor = d }
+        } label: {
+            VStack(spacing: 3) {
+                Text(d.formatted(.dateTime.day())).font(.studio(Studio.bodySize, isToday || chosen ? .semibold : .regular)).monospacedDigit()
+                    .foregroundStyle(chosen ? Color.canvasBase : !inMonth ? Color.inkSubtle.opacity(0.5) : count > 0 || isToday ? Color.ink : Color.inkMuted)
+                HStack(spacing: 2) {
+                    ForEach(0..<min(count, 3), id: \.self) { _ in Circle().fill(chosen ? Color.canvasBase : Color.inkMuted).frame(width: 4, height: 4) }
+                }
+                .frame(height: 4)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(chosen ? Color.ink : isToday ? Color.elevated : count > 0 && inMonth ? Color.surface : .clear,
+                        in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(d.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+        .accessibilityValue(count == 0 ? "Nothing" : "\(count) on this day")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 

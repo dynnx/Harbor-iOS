@@ -76,11 +76,11 @@ struct SettingsDataSection: View {
                     }
                 }
         } header: {
-            Text("Data")
+            SettingsHeader("Data")
         } footer: {
             Text("\(library.watchlist.count) in your watchlist · \(library.history.count) in history. These actions affect this device only.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
 
         Section {
             ShareLink(item: HarborBackupFile(), preview: SharePreview("Harbor backup", image: Image(systemName: "externaldrive"))) {
@@ -108,11 +108,11 @@ struct SettingsDataSection: View {
             }
             if let notice { StatusLine(kind: notice.ok ? .success : .failure, text: notice.text) }
         } header: {
-            Text("Backup")
+            SettingsHeader("Backup")
         } footer: {
             Text("A backup is one JSON file with your settings, addons and library. It includes your TMDB key and addon addresses, which can contain personal service keys, so keep it private. Your Stremio sign-in is never included.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private var confirmTitle: String {
@@ -158,12 +158,14 @@ enum HarborCaches {
         HTTP.session.configuration.urlCache?.removeAllCachedResponses()
         URLCache.shared.removeAllCachedResponses()
         imageCache.removeAllCachedResponses()
+        let pictures = MangaChapterPictures.folder
+        for file in (try? FileManager.default.contentsOfDirectory(at: pictures, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: file) }
     }
 
     private static func imageDirectoryBytes() -> Int64 {
         let fm = FileManager.default
         guard let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return 0 }
-        var roots = [caches.appendingPathComponent("harbor-images")]
+        var roots = [caches.appendingPathComponent("harbor-images"), MangaChapterPictures.folder]
         if let bundle = Bundle.main.bundleIdentifier {
             roots.append(caches.appendingPathComponent(bundle).appendingPathComponent("harbor-images"))
         }
@@ -245,7 +247,7 @@ struct HarborBackupFile: Transferable {
 /// Codable mirror of `AppSettings`. Every field is optional so older and newer backups both load.
 struct SettingsSnapshot: Codable {
     var accent: AccentPreset?
-    var amoledBlack, showRatingsOnPosters: Bool?
+    var amoledBlack, showRatingsOnPosters, classicLibrary, studioCardLabels: Bool?
     var tmdbKey: String?
     var hideAdult: Bool?
     var streamingServerURL: String?
@@ -285,7 +287,7 @@ struct SettingsSnapshot: Codable {
 
     @MainActor
     init(_ s: AppSettings) {
-        accent = s.accent; amoledBlack = s.amoledBlack; showRatingsOnPosters = s.showRatingsOnPosters
+        accent = s.accent; amoledBlack = s.amoledBlack; showRatingsOnPosters = s.showRatingsOnPosters; classicLibrary = s.classicLibrary; studioCardLabels = s.studioCardLabels
         tmdbKey = s.tmdbKey; hideAdult = s.hideAdult
         streamingServerURL = s.streamingServerURL; qualityCap = s.qualityCap; maxSizeGB = s.maxSizeGB
         hideCamRips = s.hideCamRips; strictTrust = s.strictTrust; respectAddonOrder = s.respectAddonOrder
@@ -324,6 +326,8 @@ struct SettingsSnapshot: Codable {
         if let accent { s.accent = accent }
         if let amoledBlack { s.amoledBlack = amoledBlack }
         if let showRatingsOnPosters { s.showRatingsOnPosters = showRatingsOnPosters }
+        if let classicLibrary { s.classicLibrary = classicLibrary }
+        if let studioCardLabels { s.studioCardLabels = studioCardLabels }
         if let tmdbKey { s.tmdbKey = tmdbKey }
         if let hideAdult { s.hideAdult = hideAdult }
         if let streamingServerURL { s.streamingServerURL = streamingServerURL }
@@ -377,7 +381,7 @@ extension AppSettings {
     /// Restores every preference to its first-launch value. Onboarding state is left alone.
     func resetToDefaults() {
         let language = Locale.current.language.languageCode?.identifier ?? "en"
-        accent = .amber; amoledBlack = false; showRatingsOnPosters = true
+        accent = .amber; amoledBlack = false; showRatingsOnPosters = true; classicLibrary = false; studioCardLabels = false
         tmdbKey = ""; hideAdult = true
         streamingServerURL = ""; qualityCap = .any; maxSizeGB = 0
         hideCamRips = true; strictTrust = true; preferredLanguages = [language]

@@ -14,7 +14,7 @@ struct PersonView: View {
                 if let bio = person?.biography, !bio.isEmpty { biography(bio) }
                 if let person, !person.knownFor.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        SectionHeader(title: "Known For")
+                        SectionHeader(title: Studio.on ? "Known for" : "Known For")
                         StaticMetaGrid(metas: person.knownFor)
                     }
                 } else if loading {
@@ -30,8 +30,7 @@ struct PersonView: View {
             .padding(.bottom, 32)
         }
         .harborBackground()
-        .navigationTitle(route.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(DetailPageTitle(title: route.name, after: 110))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let imdb = person?.imdbId, let url = URL(string: "https://www.imdb.com/name/\(imdb)/") {
@@ -51,7 +50,40 @@ struct PersonView: View {
         loading = false
     }
 
-    private var header: some View {
+    @ViewBuilder private var header: some View {
+        if Studio.on { studioHeader } else { classicHeader }
+    }
+
+    private var studioHeader: some View {
+        HStack(alignment: .center, spacing: 18) {
+            RemoteImage(url: person?.photo ?? route.photo, maxPoints: 200) {
+                ZStack {
+                    Color.elevated
+                    Image(systemName: "person.fill").font(.system(size: 34)).foregroundStyle(Color.inkSubtle)
+                }
+            }
+            .frame(width: 112, height: 112)
+            .clipShape(Circle())
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(person?.name ?? route.name)
+                    .font(.studio(Studio.titleSize, .semibold)).foregroundStyle(Color.ink)
+                    .lineLimit(3).minimumScaleFactor(0.8).padding(.bottom, 2)
+                    .accessibilityAddTraits(.isHeader)
+                Group {
+                    if let dept = person?.department, !dept.isEmpty { Text(dept).foregroundStyle(Color.inkMuted) }
+                    if let life = lifeLine { Text(life.replacingOccurrences(of: " · ", with: ", ").replacingOccurrences(of: " – ", with: " to ")) }
+                    if let place = person?.placeOfBirth { Text(place).lineLimit(2) }
+                }
+                .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, Spacing.page)
+    }
+
+    private var classicHeader: some View {
         HStack(alignment: .center, spacing: 16) {
             RemoteImage(url: person?.photo ?? route.photo, maxPoints: 200) {
                 ZStack {
@@ -113,15 +145,15 @@ struct PersonView: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(text)
-                    .font(.system(size: 15.5))
-                    .foregroundStyle(Color.ink.opacity(0.86))
+                    .font(.system(size: Studio.on ? Studio.bodySize : 15.5))
+                    .foregroundStyle(Color.ink.opacity(Studio.on ? 0.72 : 0.86))
                     .lineSpacing(3)
                     .lineLimit(expanded ? nil : 6)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if text.count > 320 {
                     Text(expanded ? "Show less" : "Read more")
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.accent)
+                        .font(.system(size: 14, weight: Studio.on ? .medium : .semibold)).foregroundStyle(Color.accent)
                 }
             }
         }

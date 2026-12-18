@@ -24,12 +24,10 @@ struct CommunityAddonsView: View {
         @Bindable var model = model
         List {
             Section {
-                Picker("Sort", selection: $model.mode) {
-                    ForEach(CommunityAddonsModel.Mode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                HarborSegments("Sort", selection: $model.mode, options: CommunityAddonsModel.Mode.allCases.map { ($0, $0.rawValue) })
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+                .listRowSeparator(Studio.on ? .hidden : .automatic)
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -42,9 +40,9 @@ struct CommunityAddonsView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, Spacing.page)
+                    .padding(.horizontal, Studio.on ? 0 : Spacing.page)
                 }
-                .listRowInsets(EdgeInsets())
+                .listRowInsets(EdgeInsets(top: Studio.on ? 12 : 0, leading: 0, bottom: 0, trailing: 0))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
@@ -84,7 +82,7 @@ struct CommunityAddonsView: View {
         switch model.phase {
         case .loading:
             Section {
-                ForEach(0..<8, id: \.self) { _ in DirectoryRowSkeleton().listRowBackground(Color.surface) }
+                ForEach(0..<8, id: \.self) { _ in DirectoryRowSkeleton().harborRows() }
             }
             .accessibilityLabel("Loading community addons")
         case .failed:
@@ -114,12 +112,12 @@ struct CommunityAddonsView: View {
                                           onOpen: { preview = InstallLink(url: addon.manifestUrl) },
                                           onInstall: { install(addon) },
                                           onConfigure: { configure(addon) })
-                            .listRowBackground(Color.surface)
+                            .harborRows()
                             .task { await model.loadMoreIfNeeded(after: addon) }
                     }
                     if model.isLoadingMore {
                         HStack { Spacer(); ProgressView(); Spacer() }
-                            .listRowBackground(Color.surface)
+                            .harborRows()
                             .accessibilityLabel("Loading more")
                     }
                 } footer: {
@@ -171,6 +169,22 @@ private struct CommunityAddonRow: View {
     let onConfigure: () -> Void
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let recent = showsRecent ? (addon.recentStars ?? 0) : 0
+        let host = URL(string: addon.manifestUrl)?.host ?? "v\(addon.manifest.version)"
+        return StudioAddonListing(manifest: addon.manifest,
+                                  caption: recent > 0 ? "\(recent) new · \(host)"
+                                      : addon.stars > 0 ? "\(addon.stars.formatted(.number.notation(.compactName))) · \(host)" : host,
+                                  captionSymbol: recent > 0 || addon.stars > 0 ? "star" : nil,
+                                  captionLabel: recent > 0 ? "\(recent) new stars, \(host)" : addon.stars > 0 ? "\(addon.stars) stars, \(host)" : nil,
+                                  isInstalled: isInstalled, isInstalling: isInstalling,
+                                  onOpen: onOpen, onInstall: onInstall, onConfigure: onConfigure)
+    }
+
+    private var classic: some View {
         HStack(alignment: .center, spacing: 10) {
             Button(action: onOpen) {
                 HStack(alignment: .top, spacing: 12) {

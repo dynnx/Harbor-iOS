@@ -64,10 +64,9 @@ struct LiveTVPlaylistEditor: View {
             Form {
                 if existing == nil {
                     Section {
-                        Picker("Source", selection: $draft.kind) {
-                            ForEach([LivePlaylistKind.m3uURL, .xtream, .m3uFile, .guide]) { Text($0 == .guide ? "Guide" : $0 == .xtream ? "Xtream" : $0.title).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
+                        HarborSegments("Source", selection: $draft.kind, options: [LivePlaylistKind.m3uURL, .xtream, .m3uFile, .guide].map {
+                            ($0, $0 == .guide ? "Guide" : $0 == .xtream ? "Xtream" : $0.title)
+                        })
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
                     }
@@ -92,11 +91,15 @@ struct LiveTVPlaylistEditor: View {
                         .focused($focus, equals: .guide)
                         .submitLabel(.done)
                 } header: {
-                    Text(draft.kind == .guide ? "Guide" : "Optional")
+                    if Studio.on {
+                        SettingsHeader(draft.kind == .guide ? "Guide" : "Optional")
+                    } else {
+                        Text(draft.kind == .guide ? "Guide" : "Optional")
+                    }
                 } footer: {
                     Text(guideFooter)
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
 
                 moreSection
 
@@ -121,7 +124,7 @@ struct LiveTVPlaylistEditor: View {
                         Button("Remove playlist", role: .destructive) { showDelete = true }
                             .frame(maxWidth: .infinity)
                     }
-                    .listRowBackground(Color.surface)
+                    .harborRows()
                 }
             }
             .scrollContentBackground(.hidden)
@@ -185,11 +188,11 @@ struct LiveTVPlaylistEditor: View {
             TextField("Referer", text: $draft.referrer, prompt: Text("Referer"))
                 .textInputAutocapitalization(.never).autocorrectionDisabled().focused($focus, equals: .referrer)
         } header: {
-            Text("More")
+            SettingsHeader("More")
         } footer: {
             Text("Move the guide if programmes show at the wrong hour. The other fields are only needed when your provider asks for them.")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
         .tint(Color.accent)
     }
 
@@ -203,7 +206,7 @@ struct LiveTVPlaylistEditor: View {
                 .autocorrectionDisabled()
                 .focused($focus, equals: .url)
         } header: {
-            Text("M3U link")
+            SettingsHeader("M3U link")
         } footer: {
             if let hint = linkHint {
                 Text(hint).foregroundStyle(Color.danger)
@@ -213,7 +216,7 @@ struct LiveTVPlaylistEditor: View {
                 Text("Paste the link your provider gave you. It usually ends in .m3u, .m3u8 or get.php.")
             }
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     private var xtreamSection: some View {
@@ -238,7 +241,7 @@ struct LiveTVPlaylistEditor: View {
                 .focused($focus, equals: .password)
                 .submitLabel(.done)
         } header: {
-            Text("Xtream Codes")
+            SettingsHeader("Xtream Codes")
         } footer: {
             if let hint = serverHint {
                 Text(hint).foregroundStyle(Color.danger)
@@ -246,7 +249,7 @@ struct LiveTVPlaylistEditor: View {
                 Text("Use the details from your provider. The password is kept in the Keychain on this device.")
             }
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     @ViewBuilder
@@ -268,7 +271,7 @@ struct LiveTVPlaylistEditor: View {
                 }
             }
         } header: {
-            Text("File")
+            SettingsHeader("File")
         } footer: {
             if let existing, draft.fileData == nil {
                 Text("Currently using \(existing.fileName ?? "pasted text"). Choose a file to replace it.")
@@ -276,7 +279,7 @@ struct LiveTVPlaylistEditor: View {
                 Text("Pick an .m3u or .m3u8 file from Files.")
             }
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
 
         Section {
             TextEditor(text: $pasted)
@@ -299,9 +302,9 @@ struct LiveTVPlaylistEditor: View {
                 }
                 .accessibilityLabel("Playlist text")
         } header: {
-            Text("Or paste playlist text")
+            SettingsHeader("Or paste playlist text")
         }
-        .listRowBackground(Color.surface)
+        .harborRows()
     }
 
     // MARK: Validation
@@ -424,6 +427,9 @@ struct LiveTVPlaylistEditor: View {
 /// Lists playlists with their status. Used from the Live TV toolbar and from Settings.
 struct LiveTVPlaylistsView: View {
     var showsDone = false
+    /// A pane of the Studio page, which has its own title.
+    var isEmbedded = false
+    var isCollapsed: Binding<Bool> = .constant(false)
 
     @State private var store = LiveTVStore.shared
     @State private var editor: LiveTVEditorTarget?
@@ -431,6 +437,124 @@ struct LiveTVPlaylistsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        Group {
+            if isEmbedded {
+                list
+            } else {
+                list
+                    .navigationTitle(Studio.on ? "Sources" : "Playlists")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        if showsDone {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        }
+                    }
+            }
+        }
+        .sheet(item: $editor) { LiveTVPlaylistEditor(target: $0) }
+        .confirmationDialog("Remove \u{201C}\(pendingDelete?.name ?? "")\u{201D}?",
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible, presenting: pendingDelete) { playlist in
+            Button("Remove playlist", role: .destructive) { store.removePlaylist(playlist.id) }
+        } message: { _ in
+            Text("Its channels, favorites and guide data are deleted from this device.")
+        }
+        .tint(Color.accent)
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    // MARK: Studio
+
+    private var studio: some View {
+        List {
+            StudioSectionTitle(title: "Your playlists") {
+                Button { editor = .add(.m3uURL) } label: { Label("Add playlist", systemImage: "plus") }
+                    .buttonStyle(.studio(.primary, size: .small))
+            }
+            .padding(.horizontal, -Spacing.page)
+            .liveFlatRow(top: 14, bottom: 6)
+
+            if store.playlists.isEmpty {
+                Text("Add an M3U link, an Xtream Codes account or a playlist file, or pick free channels below.")
+                    .font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted)
+                    .liveFlatRow(bottom: 20)
+            } else {
+                ForEach(store.playlists) { playlist in
+                    studioRow(playlist).liveFlatRow(trailing: 6)
+                }
+                Text("Channels refresh every 12 hours and the guide every 6. Swipe right on a playlist to refresh it now or switch it off.")
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
+                    .liveFlatRow(top: 10, bottom: 24)
+            }
+            LiveSuggestionsSection()
+        }
+        .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 0)
+        .scrollContentBackground(.hidden)
+        .liveHeaderCollapse(isCollapsed)
+        .harborBackground()
+    }
+
+    private func studioRow(_ playlist: LivePlaylist) -> some View {
+        HStack(spacing: 0) {
+            Button { editor = .edit(playlist) } label: {
+                HStack(spacing: 14) {
+                    LiveSymbolTile(symbol: playlist.kind.symbol)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(playlist.name).font(.studio(Studio.bodySize, .medium)).foregroundStyle(playlist.isOn ? Color.ink : Color.inkMuted).lineLimit(1)
+                        if let error = store.playlistErrors[playlist.id] {
+                            Text(error.errorDescription ?? "Couldn't update.").foregroundStyle(Color.danger).lineLimit(2)
+                        } else {
+                            Text(channelLine(playlist)).foregroundStyle(Color.inkMuted).lineLimit(2)
+                        }
+                        Text(guideLine(playlist)).foregroundStyle(Color.inkSubtle).lineLimit(1)
+                    }
+                    .font(.studio(Studio.metaSize))
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    if store.loadingPlaylists.contains(playlist.id) || store.guideLoading.contains(playlist.id) {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(StudioDimStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Edits this playlist")
+            Menu { studioMenu(playlist) } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.inkMuted)
+                    .frame(width: 44, height: 56).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Options for \(playlist.name)")
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("Remove", systemImage: "trash", role: .destructive) { pendingDelete = playlist }
+        }
+        .swipeActions(edge: .leading) {
+            Button(playlist.isOn ? "Off" : "On", systemImage: "power") { store.setPlaylist(playlist.id, on: !playlist.isOn) }.tint(Color.raised)
+            Button("Refresh", systemImage: "arrow.clockwise") { Task { await store.refresh(playlist.id, forceGuide: true) } }.tint(Color.elevated)
+        }
+        .contextMenu { studioMenu(playlist) }
+    }
+
+    @ViewBuilder
+    private func studioMenu(_ playlist: LivePlaylist) -> some View {
+        Button("Edit", systemImage: "pencil") { editor = .edit(playlist) }
+        Button("Refresh now", systemImage: "arrow.clockwise") { Task { await store.refresh(playlist.id, forceGuide: true) } }
+        Button(playlist.isOn ? "Switch off" : "Switch on", systemImage: playlist.isOn ? "pause.circle" : "play.circle") {
+            store.setPlaylist(playlist.id, on: !playlist.isOn)
+        }
+        Button("Remove", systemImage: "trash", role: .destructive) { pendingDelete = playlist }
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
         List {
             if store.playlists.isEmpty {
                 Section {
@@ -442,7 +566,7 @@ struct LiveTVPlaylistsView: View {
                     }
                     .padding(.vertical, 6)
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             } else {
                 Section {
                     ForEach(store.playlists) { playlist in
@@ -470,7 +594,7 @@ struct LiveTVPlaylistsView: View {
                             }
                             .tint(Color.accent)
                         }
-                        .listRowBackground(Color.surface)
+                        .harborRows()
                     }
                 } footer: {
                     Text("Channels refresh every 12 hours and the guide every 6. Swipe right on a playlist to refresh it now or switch it off.")
@@ -482,28 +606,12 @@ struct LiveTVPlaylistsView: View {
                 } label: {
                     Label("Add playlist", systemImage: "plus")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
             LiveSuggestionsSection()
         }
         .scrollContentBackground(.hidden)
         .harborBackground()
-        .navigationTitle("Playlists")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if showsDone {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-        }
-        .sheet(item: $editor) { LiveTVPlaylistEditor(target: $0) }
-        .confirmationDialog("Remove \u{201C}\(pendingDelete?.name ?? "")\u{201D}?",
-                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible, presenting: pendingDelete) { playlist in
-            Button("Remove playlist", role: .destructive) { store.removePlaylist(playlist.id) }
-        } message: { _ in
-            Text("Its channels, favorites and guide data are deleted from this device.")
-        }
-        .tint(Color.accent)
     }
 
     private func row(_ playlist: LivePlaylist) -> some View {
@@ -618,7 +726,7 @@ struct LiveTVSettingsSection: View {
                 Text("Saved channel lists, guide data and logos are deleted and downloaded again. Playlists and favorites are kept.")
             }
         } header: {
-            Text("Live TV")
+            SettingsHeader("Live TV")
         } footer: {
             Text("Channels refresh every 12 hours and the guide every 6 hours while Harbor is open.")
         }

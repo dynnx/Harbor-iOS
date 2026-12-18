@@ -7,6 +7,7 @@ struct AniListLibraryView: View {
     @State private var editing: AniListEntry?
     @State private var busy: Set<Int> = []
     private let lists = AniListLibrary.shared
+    @Environment(LibraryShell.self) private var shell: LibraryShell?
 
     private var kind: AniListEntry.Kind { showsManga ? .manga : .anime }
     private var status: AniListStatus { AniListStatus(rawValue: storedStatus) ?? .current }
@@ -15,19 +16,17 @@ struct AniListLibraryView: View {
         let entries = lists.entries(kind, status)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Picker("Kind", selection: $showsManga) {
-                    Text("Anime").tag(false)
-                    Text("Manga").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Spacing.page)
+                HarborSegments("Kind", selection: $showsManga, options: [(false, "Anime"), (true, "Manga")])
+                    .padding(.horizontal, Spacing.page)
                 chips.padding(.vertical, 6)
                 if let failure = lists.failure {
                     Label(failure, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(Color.inkMuted)
                         .padding(.horizontal, Spacing.page).padding(.bottom, 8)
                 }
                 if entries.isEmpty {
-                    if lists.isSyncing, lists.lastSync == nil {
+                    if lists.isSyncing, lists.lastSync == nil, Studio.library {
+                        ForEach(0..<6, id: \.self) { _ in skeleton }
+                    } else if lists.isSyncing, lists.lastSync == nil {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     } else {
                         EmptyStateView(symbol: status.symbol, title: "Nothing here",
@@ -35,11 +34,15 @@ struct AniListLibraryView: View {
                             .padding(.top, 50)
                     }
                 }
-                ForEach(entries) { row($0) }
+                if Studio.library {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, e in studioRow(e).studioRise(index) }
+                } else { ForEach(entries) { row($0) } }
             }
             .padding(.top, 8)
             .padding(.bottom, 32)
         }
+        .libraryScroll()
+        .onChange(of: entries.count, initial: true) { shell?.counts[.anilist] = entries.count }
         .refreshable { await lists.refresh() }
         .task { await lists.refreshIfStale() }
         .sheet(item: $editing) { AniListEditor(entry: $0) }
@@ -54,6 +57,55 @@ struct AniListLibraryView: View {
             }
             .padding(.horizontal, Spacing.page)
         }
+    }
+
+    private var skeleton: some View {
+        HStack(spacing: 12) {
+            Skeleton(radius: Radius.sm).frame(width: 48, height: 72)
+            VStack(alignment: .leading, spacing: 8) {
+                Skeleton(radius: 4).frame(width: 180, height: 13)
+                Skeleton(radius: 4).frame(width: 110, height: 11)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Spacing.page).padding(.vertical, 9)
+        .accessibilityHidden(true)
+    }
+
+    private func studioRow(_ e: AniListEntry) -> some View {
+        HStack(spacing: 12) {
+            AniListLink(entry: e) {
+                HStack(spacing: 12) {
+                    MangaCover(url: e.cover, title: "", radius: Radius.sm).frame(width: 48, height: 72)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(e.title).font(.studio(Studio.bodySize, .medium)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(detail(e)).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).lineLimit(1)
+                        if let f = e.fraction, e.status != .completed {
+                            StudioProgressLine(fraction: f, height: 3).frame(maxWidth: 160).padding(.top, 3)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            if e.isReady, e.status == .current || e.status == .repeating {
+                Button { advance(e) } label: {
+                    Group {
+                        if busy.contains(e.id) { ProgressView().controlSize(.small) } else {
+                            Text("+1").font(.studio(Studio.labelSize, .semibold)).foregroundStyle(Color.ink)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .background(Color.elevated, in: Circle())
+                }
+                .buttonStyle(.pressScale)
+                .disabled(busy.contains(e.id))
+                .accessibilityLabel("Mark \(e.unit) \(e.nextNumber) done")
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+        .padding(.vertical, 8)
+        .contextMenu { AniListMenu(entry: e) { editing = e } }
     }
 
     private func row(_ e: AniListEntry) -> some View {
@@ -91,10 +143,10 @@ struct AniListLibraryView: View {
 
     private func detail(_ e: AniListEntry) -> String {
         var parts = [e.progressText]
-        if e.score > 0 { parts.append("★ " + String(format: "%.1f", e.score)) }
+        if e.score > 0 { parts.append((Studio.on ? "Score " : "★ ") + String(format: "%.1f", e.score)) }
         if e.status == .current, let b = e.behind, b > 0 { parts.append("\(b) behind") }
         else if e.status == .current, let airs = e.airsText, let n = e.nextEpisode { parts.append("Ep \(n) \(airs)") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: Studio.on ? ", " : " · ")
     }
 
     private func advance(_ e: AniListEntry) {

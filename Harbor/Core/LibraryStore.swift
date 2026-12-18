@@ -226,6 +226,28 @@ final class LibraryStore: PlaybackReporting {
         scheduleSave()
     }
 
+    /// Next episodes a linked account knows about. Anything watched here since, hidden, or already seen stays as it is.
+    func queueUpNext(_ items: [(meta: MetaItem, next: WatchProgress)]) {
+        var changed = false
+        for (meta, next) in items {
+            var e = entries[meta.id] ?? LibraryEntry(id: meta.id, type: meta.type, name: meta.name, poster: meta.poster, background: meta.background,
+                                                     addedAt: next.updatedAt)
+            guard Self.takes(next, over: e) else { continue }
+            e.progress = next
+            e.lastWatched = max(e.lastWatched ?? .distantPast, next.updatedAt)
+            entries[meta.id] = e
+            changed = true
+        }
+        if changed { scheduleSave() }
+    }
+
+    static func takes(_ next: WatchProgress, over e: LibraryEntry) -> Bool {
+        guard !e.hiddenFromContinue, !e.watched.contains(next.videoId), e.progress?.videoId != next.videoId else { return false }
+        // Started or finished here after the account last heard of it.
+        guard let now = e.progress else { return (e.lastWatched ?? .distantPast) <= next.updatedAt.addingTimeInterval(60) }
+        return now.updatedAt < next.updatedAt
+    }
+
     // MARK: PlaybackReporting
 
     func playbackProgress(media: MediaRef, position: Double, duration: Double) {

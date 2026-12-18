@@ -2,7 +2,7 @@ import Foundation
 import Network
 import Observation
 
-/// Finds Chromecast, Roku and DLNA devices on the local network and plays a direct stream URL on one of them.
+/// Finds Chromecast and Google TV, Roku and DLNA devices on the local network and plays a direct stream URL on one of them.
 ///
 /// Discovery is off until the viewer turns it on (`discoveryEnabled`): the first search makes iOS ask for
 /// local-network access. Only one cast runs at a time.
@@ -177,7 +177,7 @@ final class CastStore {
             if let status = probe.status, status == 401 || status == 403 {
                 let ability = CastAbility.check(url: media.url, headers: media.headers)
                 throw CastError("The stream's server refused a plain request (HTTP \(status)), so it would refuse the TV as well. "
-                    + (ability.headerExplanation ?? "Its link may have expired, or it only answers this iPhone. Try another source."))
+                    + (ability.headerExplanation ?? "Its link may have expired, or it only answers this \(CastHere.name). Try another source."))
             }
             switch device.kind {
             case .dlna:
@@ -218,11 +218,15 @@ final class CastStore {
                     self.endSession(message: reason)
                 }
             }
+            #if os(iOS)
             Haptics.success()
+            #endif
             return true
         } catch {
             if generation == mine { errorMessage = CastError.humanized(error).message }
+            #if os(iOS)
             Haptics.warn()
+            #endif
             return false
         }
     }

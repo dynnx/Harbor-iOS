@@ -77,24 +77,55 @@ final class HomeRailsStore {
     var layout: Layout { didSet { if let data = try? JSONEncoder().encode(layout) { d.set(data, forKey: "homeRails.layout") } } }
     /// MyAnimeList genre ids the anime picks lean towards.
     var animeGenres: [Int] { didSet { d.set(animeGenres, forKey: "homeRails.animeGenres") } }
-    var showContinueReading: Bool { didSet { d.set(showContinueReading, forKey: "homeRails.reading") } }
+
+    /// Harbor's own rows at the top of Home, under the names every Harbor gives them. They keep their place here; whether they
+    /// show is part of `layout`, so switching one off on the Mac or the TV does it here too.
+    enum OwnRow: String, CaseIterable { case reading = "home-manga", newEpisodes = "new-episodes", comingUp = "coming-up" }
+    func shows(_ row: OwnRow) -> Bool { !layout.hidden.contains(row.rawValue) }
+    func show(_ row: OwnRow, _ on: Bool) {
+        guard on != shows(row) else { return }
+        if on { layout.hidden.removeAll { $0 == row.rawValue } } else { layout.hidden.append(row.rawValue) }
+    }
+    /// The name someone gave it, on this device or another.
+    func title(_ row: OwnRow, _ usual: String) -> String { layout.names[row.rawValue] ?? usual }
+
+    var showContinueReading: Bool { get { shows(.reading) } set { show(.reading, newValue) } }
     /// Fresh episodes of shows being watched. Off until someone turns it on.
     var showNewEpisodes: Bool { didSet { d.set(showNewEpisodes, forKey: "homeRails.newEpisodes") } }
+    /// What Home does with it: Studio shows the episodes until someone turns them off.
+    var newEpisodesOn: Bool {
+        get { shows(.newEpisodes) && (Studio.on || showNewEpisodes) }
+        set { show(.newEpisodes, newValue); showNewEpisodes = newValue }
+    }
+    /// Only Studio has this row.
+    var comingUpOn: Bool { get { Studio.on && shows(.comingUp) } set { show(.comingUp, newValue) } }
 
     /// `rows` the way the person arranged them; hidden ones only when asked for.
     func arranged(_ rows: [HomeRow], includingHidden: Bool = false) -> [HomeRow] {
         let layout = layout
         let place = Dictionary(layout.order.enumerated().map { ($1, $0) }) { a, _ in a }
-        return rows.enumerated()
-            .filter { includingHidden || !layout.hidden.contains($0.element.id) }
-            .sorted { a, b in (place[a.element.id] ?? Int.max, a.offset) < (place[b.element.id] ?? Int.max, b.offset) }
-            .map { _, row in
+        var list = rows
+        // Rows that came with Studio's Home stand where they usually do until someone moves them, not under everything else.
+        if !layout.order.isEmpty {
+            let fresh = rows.filter { HomeAnime.rows.contains($0.id) && place[$0.id] == nil }
+            if !fresh.isEmpty {
+                let known = arrange(rows.filter { row in !fresh.contains { $0.id == row.id } }, place)
+                let at = known.lastIndex { $0.id.hasPrefix("svc-") }.map { $0 + 1 } ?? 0
+                list = known; list.insert(contentsOf: fresh, at: at)
+            } else { list = arrange(rows, place) }
+        }
+        return list
+            .filter { includingHidden || !layout.hidden.contains($0.id) }
+            .map { row in
                 var row = row
                 if let name = layout.names[row.id] { row.title = name }
                 if layout.ranked.contains(row.id) { row.style = .rank }
                 if layout.plain.contains(row.id) { row.style = .posters }
                 return row
             }
+    }
+    private func arrange(_ rows: [HomeRow], _ place: [String: Int]) -> [HomeRow] {
+        rows.enumerated().sorted { a, b in (place[a.element.id] ?? Int.max, a.offset) < (place[b.element.id] ?? Int.max, b.offset) }.map(\.element)
     }
 
     static let regions = ["US", "CA", "GB", "IE", "AU", "NZ", "DE", "FR", "ES", "IT", "NL", "SE", "NO", "DK", "FI",
@@ -107,9 +138,18 @@ final class HomeRailsStore {
         enabledServices = Set(d.stringArray(forKey: "homeRails.services") ?? StreamingService.usual)
         let local = Locale.current.region?.identifier ?? "US"
         region = d.string(forKey: "homeRails.region") ?? (Self.regions.contains(local) ? local : "US")
-        layout = d.data(forKey: "homeRails.layout").flatMap { try? JSONDecoder().decode(Layout.self, from: $0) } ?? Layout()
+        var layout = d.data(forKey: "homeRails.layout").flatMap { try? JSONDecoder().decode(Layout.self, from: $0) } ?? Layout()
+        // These switches were this iPhone's own. What someone switched off stays off, now for every device.
+        if !d.bool(forKey: "homeRails.ownRowsMoved") {
+            var off: [OwnRow] = []
+            if d.object(forKey: "homeRails.reading") as? Bool == false { off.append(.reading) }
+            if d.object(forKey: "homeRails.newEpisodes") as? Bool == false { off += [.newEpisodes, .comingUp] }
+            layout.hidden += off.map(\.rawValue).filter { !layout.hidden.contains($0) }
+            if !off.isEmpty, let data = try? JSONEncoder().encode(layout) { d.set(data, forKey: "homeRails.layout") }
+            d.set(true, forKey: "homeRails.ownRowsMoved")
+        }
+        self.layout = layout
         animeGenres = d.array(forKey: "homeRails.animeGenres") as? [Int] ?? []
-        showContinueReading = d.object(forKey: "homeRails.reading") as? Bool ?? true
         showNewEpisodes = d.bool(forKey: "homeRails.newEpisodes")
     }
 
@@ -256,13 +296,15 @@ struct HomeRailsSettingsSection: View {
                 }
             }
             Toggle("Continue Reading", isOn: $store.showContinueReading)
-            Toggle("New episodes", isOn: $store.showNewEpisodes)
+            Toggle(Studio.on ? "New releases" : "New episodes", isOn: $store.newEpisodesOn)
+            if Studio.on { Toggle("Coming up", isOn: $store.comingUpOn) }
             Toggle("Classic home", isOn: $store.classicHome)
         } header: {
-            Text("Home")
+            SettingsHeader("Home")
         } footer: {
             Text("Shows every catalog from your addons as its own row, in addon order, like Stremio's home. Harbor's curated rails are hidden.")
         }
+        .studioRows()
         Section {
             Toggle("Streaming service rails", isOn: $store.showStreamingRails)
             if store.showStreamingRails {
@@ -277,12 +319,13 @@ struct HomeRailsSettingsSection: View {
                 }
             }
         } header: {
-            Text("Streaming services")
+            SettingsHeader("Streaming services")
         } footer: {
             Text(hasTMDB
                  ? "Adds a \"Popular on…\" rail to Home for each service, using what is available in your region."
                  : "Needs a TMDB key. Add one under Metadata and these rails will appear on Home.")
         }
+        .studioRows()
         .disabled(store.classicHome)
     }
 }

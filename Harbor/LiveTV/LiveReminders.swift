@@ -105,16 +105,16 @@ struct LiveRemindersView: View {
                 Picker("Tell me", selection: $store.lead) {
                     ForEach(LiveReminders.leads, id: \.self) { Text($0 == 0 ? "When it starts" : "\($0) minutes before").tag($0) }
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
             Section {
                 ForEach(store.upcoming) { reminder in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(reminder.title).foregroundStyle(Color.ink)
+                        Text(reminder.title).font(Studio.on ? .studio(Studio.bodySize, .medium) : .body).foregroundStyle(Color.ink)
                         Text("\(Date(timeIntervalSince1970: TimeInterval(reminder.start)).formatted(.dateTime.weekday(.wide).hour().minute())) \u{00B7} \(reminder.channelName)")
-                            .font(.footnote).foregroundStyle(Color.inkMuted)
+                            .font(Studio.on ? .studio(Studio.metaSize) : .footnote).foregroundStyle(Color.inkMuted)
                     }
-                    .listRowBackground(Color.surface)
+                    .harborRows()
                     .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { store.remove(reminder.id) } }
                 }
             } footer: {

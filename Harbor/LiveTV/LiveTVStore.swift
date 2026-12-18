@@ -103,6 +103,7 @@ final class LiveTVStore {
     private(set) var guideErrors: [String: LiveTVError] = [:]
     /// Bumps whenever guide data changes; views that show programmes depend on it.
     private(set) var guideRevision = 0
+    @ObservationIgnored private var guideEndMemo: Date?
     /// Set when a channel can't be started (bad address, missing sign-in details).
     var playbackError: LiveTVError?
 
@@ -786,10 +787,22 @@ final class LiveTVStore {
         guideKeyMemo.removeAll()
         guideMissMemo.removeAll()
         movedMemo.removeAll()
+        guideEndMemo = nil
         guideRevision += 1
     }
 
-    /// Every known programme for a channel inside the cached window (2 h back, 36 h ahead), in time order.
+    /// When the loaded guides run out: the time by which nine in ten channels have nothing more.
+    var guideEnd: Date? {
+        _ = guideRevision
+        if let known = guideEndMemo { return known }
+        let ends = playlists.filter(\.isOn).compactMap { guides[$0.id] }.flatMap { $0.byChannel.values.compactMap(\.last?.end) }.sorted()
+        guard !ends.isEmpty else { return nil }
+        let end = Date(timeIntervalSince1970: TimeInterval(ends[ends.count * 9 / 10]))
+        guideEndMemo = end
+        return end
+    }
+
+    /// Every known programme for a channel inside the cached window (2 h back, 1.5 to 7 days ahead), in time order.
     func programmes(for channel: LiveChannel) -> [EPGProgramme] {
         _ = guideRevision
         let own = playlist(channel.playlistID)

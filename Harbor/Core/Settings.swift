@@ -48,6 +48,10 @@ final class AppSettings {
     var accent: AccentPreset { didSet { d.set(accent.rawValue, forKey: "accent") } }
     var amoledBlack: Bool { didSet { d.set(amoledBlack, forKey: "amoledBlack") } }
     var showRatingsOnPosters: Bool { didSet { d.set(showRatingsOnPosters, forKey: "showRatingsOnPosters") } }
+    /// Studio's Home leaves badges and scores off its posters; this brings them back.
+    var studioCardLabels: Bool { didSet { d.set(studioCardLabels, forKey: "studioCardLabels") } }
+    /// The Library's layout from before Studio, kept while the rest of the app is Studio.
+    var classicLibrary: Bool { didSet { d.set(classicLibrary, forKey: "classicLibrary") } }
 
     // Metadata
     var tmdbKey: String { didSet { d.set(tmdbKey, forKey: "tmdbKey") } }
@@ -135,6 +139,8 @@ final class AppSettings {
         accent = AccentPreset(rawValue: d.string(forKey: "accent") ?? "") ?? .amber
         amoledBlack = d.bool(forKey: "amoledBlack")
         showRatingsOnPosters = d.object(forKey: "showRatingsOnPosters") as? Bool ?? true
+        classicLibrary = d.bool(forKey: "classicLibrary")
+        studioCardLabels = d.bool(forKey: "studioCardLabels")
         // Keys and the server belong to the phone: a profile without its own uses the first one's.
         tmdbKey = d.string(forKey: "tmdbKey") ?? UserDefaults.standard.string(forKey: "tmdbKey") ?? ""
         hideAdult = d.object(forKey: "hideAdult") as? Bool ?? true

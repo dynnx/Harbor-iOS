@@ -78,7 +78,7 @@ final class MangaBrowseModel {
                     await MainActor.run { if self?.generation == gen { self?.canPage = !result.isEmpty } }
                 } else if q.isEmpty {
                     result = try await client.mergedPopular(refresh: refresh)
-                    if client is MangaDexClient { await MainActor.run { if self?.generation == gen { self?.canPage = !result.isEmpty } } }
+                    if client is MangaDexClient || client is any OwnServerFiles || client is ForeignMangaClient { await MainActor.run { if self?.generation == gen { self?.canPage = !result.isEmpty } } }
                 } else {
                     // Every source answers on its own; show each one's results as they land.
                     await MainActor.run { if self?.generation == gen { self?.items = [] } }
@@ -112,7 +112,7 @@ final class MangaBrowseModel {
     /// Next page of a single source's listing (merged popular, categories and all-source search do not page).
     func loadMoreIfNeeded(after item: MangaSummary) {
         guard canPage, !isLoading, !isLoadingMore, item.id == items.last?.id,
-              let client, let tag = selectedTag?.id ?? (client is MangaDexClient ? "md:popular" : nil) else { return }
+              let client, let tag = selectedTag?.id ?? (client is MangaDexClient ? "md:popular" : client is any OwnServerFiles ? "" : client is ForeignMangaClient ? ForeignMangaClient.popular : nil) else { return }
         let gen = generation
         let q = trimmedQuery
         let offset = items.count
@@ -142,6 +142,12 @@ struct MangaView: View {
     private let columns = [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: Spacing.rail, alignment: .top)]
 
     var body: some View {
+        if Studio.on, !OfflineMode.shared.isOn {
+            online.studioBarTitle("Manga").harborBackground()
+        } else { classic }
+    }
+
+    private var classic: some View {
         Group {
             if OfflineMode.shared.isOn { OfflineView(part: .manga) } else { online }
         }
@@ -155,6 +161,14 @@ struct MangaView: View {
         @Bindable var model = model
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.section) {
+                if Studio.on {
+                    VStack(spacing: 12) {
+                        StudioPageHeader(title: "Manga") { MangaMenu() }
+                        ReadingSearchField(prompt: "Search all manga", text: $model.query, onSubmit: { searchTask?.cancel(); model.reload() })
+                            .padding(.horizontal, Spacing.page)
+                    }
+                    .padding(.bottom, -8)
+                }
                 if model.query.isEmpty {
                     MangaRecommendedCard()
                     shelves
@@ -162,9 +176,9 @@ struct MangaView: View {
                 }
                 grid
             }
-            .padding(.top, 8).padding(.bottom, 40)
+            .padding(.top, Studio.on ? 0 : 8).padding(.bottom, 40)
         }
-        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search all manga")
+        .readingSearchable($model.query, prompt: "Search all manga")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .onSubmit(of: .search) { searchTask?.cancel(); model.reload() }
@@ -199,8 +213,13 @@ struct MangaView: View {
 
     @ViewBuilder
     private var shelves: some View {
-        MangaUpdatesRail()
-        ContinueReadingRail()
+        if Studio.on {
+            ContinueReadingRail().studioRise(1)
+            MangaUpdatesRail().studioRise(2)
+        } else {
+            MangaUpdatesRail()
+            ContinueReadingRail()
+        }
         if !store.favorites.isEmpty { rail("Favourites", store.favorites.map(\.summary)) }
         let saved = MangaDownloads.shared.titles
         if !saved.isEmpty { rail("On this device", saved.map(\.manga)) }
@@ -220,7 +239,7 @@ struct MangaView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Spacing.rail) {
                     ForEach(items) { m in
-                        NavigationLink(value: m) { MangaCard(manga: m, width: 118) }.buttonStyle(.pressScale)
+                        NavigationLink(value: m) { MangaCard(manga: m, width: 118, showsFavorite: !Studio.on || title != "Favourites") }.buttonStyle(.pressScale)
                     }
                 }
                 .padding(.horizontal, Spacing.page)
@@ -261,7 +280,7 @@ struct MangaView: View {
                     Chip(title: isRolling ? "Picking…" : "Surprise me", systemImage: "dice", isSelected: false) { surprise() }.disabled(isRolling)
                     Chip(title: "Collections", systemImage: "square.stack", isSelected: false) { router.mangaPath.append(MangaCollectionsRoute()) }
                     ForEach(MangaFilter.all) { f in
-                        Chip(title: f.title, systemImage: f.symbol, isSelected: model.filter == f) { model.select(f) }
+                        Chip(title: f.title, systemImage: Studio.on ? nil : f.symbol, isSelected: model.filter == f) { model.select(f) }
                     }
                 }
                 .padding(.horizontal, Spacing.page)
@@ -276,13 +295,16 @@ struct MangaView: View {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                     ForEach(model.items) { item in
                         MangaItemLink(item: item).onAppear { model.loadMoreIfNeeded(after: item) }
+                            .studioRise(model.items.prefix(9).firstIndex { $0.id == item.id } ?? 10)
                     }
                 }
                 .padding(.horizontal, Spacing.page)
                 if model.isLoadingMore || (model.isLoading && !model.query.isEmpty) { ProgressView().frame(maxWidth: .infinity).padding(.top, 8) }
             }
+            .studioFade()
         } else if model.isLoading {
-            ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+            if Studio.on { ReadingGridSkeleton().padding(.horizontal, Spacing.page) }
+            else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
         } else if let error = model.error {
             EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load", message: error, actionTitle: "Try again") { model.reload() }
                 .padding(.top, 30)
@@ -327,14 +349,15 @@ struct MangaMenu: View {
 
     var body: some View {
         Menu {
+            Button { showExtensions = true } label: { Label("Add extensions", systemImage: "puzzlepiece.extension") }
+            Divider()
             NavigationLink(value: MangaHistoryRoute()) { Label("Your reading", systemImage: "clock") }
             NavigationLink(value: MangaBookmarksRoute()) { Label("Bookmarks", systemImage: "bookmark") }
             NavigationLink(value: MangaCollectionsRoute()) { Label("Collections", systemImage: "square.stack") }
             NavigationLink(value: MangaDownloadsRoute()) { Label("Downloaded chapters", systemImage: "arrow.down.circle") }
-            Button { showExtensions = true } label: { Label("Extensions", systemImage: "puzzlepiece.extension") }
             Button { showServers = true } label: { Label("Sources & language", systemImage: "slider.horizontal.3") }
         } label: {
-            Image(systemName: "ellipsis.circle")
+            if Studio.on, !OfflineMode.shared.isOn { StudioIcon(symbol: "ellipsis") } else { Image(systemName: "ellipsis.circle") }
         }
         .accessibilityLabel("Manga options")
         .sheet(isPresented: $showExtensions) { MangaExtensionsSheet().presentationBackground(Color.canvas) }
@@ -355,13 +378,14 @@ struct MangaSourceBrowseView: View {
     var body: some View {
         @Bindable var model = model
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Spacing.section) {
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 20 : Spacing.section) {
+                if Studio.on { ReadingSearchField(prompt: "Search \(server.name)", text: $model.query).padding(.horizontal, Spacing.page) }
                 tagChips
                 grid
             }
             .padding(.top, 8).padding(.bottom, 40)
         }
-        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(server.name)")
+        .readingSearchable($model.query, prompt: "Search \(server.name)")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .onChange(of: model.query) {
@@ -384,9 +408,9 @@ struct MangaSourceBrowseView: View {
         if !model.tags.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Chip(title: "Popular", systemImage: "flame", isSelected: model.selectedTag == nil) { model.select(nil) }
+                    Chip(title: "Popular", systemImage: Studio.on ? nil : "flame", isSelected: model.selectedTag == nil) { model.select(nil) }
                     ForEach(model.tags) { tag in
-                        Chip(title: tag.name, systemImage: tag.group == "Categories" ? "folder" : nil,
+                        Chip(title: tag.name, systemImage: tag.group == "Categories" && !Studio.on ? "folder" : nil,
                              isSelected: model.selectedTag == tag) { model.select(tag) }
                     }
                 }
@@ -399,7 +423,8 @@ struct MangaSourceBrowseView: View {
     private var grid: some View {
         if model.items.isEmpty {
             if model.isLoading {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+                if Studio.on { ReadingGridSkeleton().padding(.horizontal, Spacing.page) }
+                else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
             } else if let error = model.error {
                 EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load", message: error,
                                actionTitle: "Try again") { model.reload(refresh: true) }
@@ -435,8 +460,34 @@ struct MangaCard: View {
     var width: CGFloat? = nil
     var caption: String? = nil
     var fraction: Double? = nil
+    var showsFavorite = true
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            MangaCover(url: manga.cover, title: manga.title, radius: Radius.art)
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay(alignment: .bottom) {
+                    if let fraction, fraction > 0.01 { StudioProgressLine(fraction: fraction).padding(.horizontal, 6).padding(.bottom, 5) }
+                }
+                .overlay(alignment: .topLeading) {
+                    if showsFavorite, MangaStore.shared.isFavorite(manga.id) {
+                        Image(systemName: "heart.fill").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 22, height: 22).background(Studio.onArt, in: Circle()).padding(6)
+                    }
+                }
+            StudioCardText(title: manga.title, detail: caption?.replacingOccurrences(of: "Chapter ", with: "Ch. "))
+        }
+        .frame(width: width)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(manga.title + (caption.map { ", \($0)" } ?? ""))
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 7) {
             MangaCover(url: manga.cover, title: manga.title)
                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
@@ -496,10 +547,11 @@ struct MangaAddServerView: View {
                     .textInputAutocapitalization(.never)
                 TextField("Name (optional)", text: $name)
             } header: {
-                Text("Server address")
+                SettingsHeader("Server address")
             } footer: {
                 Text("The address of your Suwayomi server, as you would open it in a browser. It has to be reachable from this phone.")
             }
+            .readingRows()
             Section {
                 TextField("Username", text: $username)
                     .textContentType(.username)
@@ -508,16 +560,18 @@ struct MangaAddServerView: View {
                 SecureField("Password", text: $password)
                     .textContentType(.password)
             } header: {
-                Text("Login")
+                SettingsHeader("Login")
             } footer: {
                 Text("Only if the server has basic authentication turned on. The password is kept in this device's keychain.")
             }
+            .readingRows()
             if let failure {
                 Section {
                     Label(failure, systemImage: "exclamationmark.triangle")
                         .font(.system(size: 14))
                         .foregroundStyle(Color.danger)
                 }
+                .readingRows()
             }
         }
         .formStyle(.grouped)
@@ -561,6 +615,7 @@ struct MangaAddServerView: View {
 
 struct MangaServersView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(MangaChapterPicture.pagesKey) private var chapterPages = true
     @State private var showAdd = false
     private let store = MangaStore.shared
 
@@ -571,40 +626,40 @@ struct MangaServersView: View {
                 ForEach(store.servers) { s in
                     let version = MangaExtensionStore.shared.installed.first { $0.serverId == s.id }?.manifest.version
                     Group {
-                        // Extensions can be searched but have no lists of their own.
+                        // Seanime's extensions can be searched but have no lists of their own.
                         if version != nil { sourceRow(s, "Extension · v" + (version ?? "")) }
                         else { NavigationLink(value: MangaSourceRoute(server: s)) { sourceRow(s, s.baseUrl) } }
                     }
                     .swipeActions {
                         if s.id != MangaDexClient.serverId {
-                            Button(role: .destructive) {
-                                if s.id.hasPrefix(MangaExtensionStore.prefix) { MangaExtensionStore.shared.remove(String(s.id.dropFirst(MangaExtensionStore.prefix.count))) }
-                                else { store.removeServer(s.id) }
-                            } label: { Label("Remove", systemImage: "trash") }
+                            Button(role: .destructive) { store.removeServer(s.id) } label: { Label("Remove", systemImage: "trash") }
                         }
                     }
                 }
             } header: {
-                Text("Your sources")
+                SettingsHeader("Your sources")
             } footer: {
                 Text("Every title's page shows which of these have it. The one you pick there is tried first next time.")
             }
+            .readingRows()
             Section {
                 Toggle("MangaDex", isOn: $store.usesMangaDex)
                 NavigationLink { MangaExtensionsView() } label: {
                     HStack {
                         Label("Extensions", systemImage: "puzzlepiece.extension")
                         Spacer()
-                        let n = MangaExtensionStore.shared.installed.count
+                        let n = MangaExtensionStore.shared.installed.count + ForeignAddons.shared.installed.count + VideoSites.shared.installed.count
                         if n > 0 { Text("\(n)").foregroundStyle(Color.inkSubtle) }
                     }
                 }
                 Button { showAdd = true } label: { Label("Add a Suwayomi server", systemImage: "plus") }
+                NavigationLink { OwnServersView(manga: true) } label: { Label("Komga, Kavita or OPDS", systemImage: "books.vertical") }
             } header: {
-                Text("Add or remove")
+                SettingsHeader("Add or remove")
             } footer: {
                 Text("MangaDex is a community site run by volunteers; chapters come from its scanlation groups and publishers, who are credited on each one. Removing a source keeps your favourites and reading history.")
             }
+            .readingRows()
             Section {
                 Picker("Chapter language", selection: $store.prefs.language) {
                     ForEach(MangaReaderPrefs.languages, id: \.self) { Text(MangaFormat.languageName($0)).tag($0) }
@@ -617,11 +672,13 @@ struct MangaServersView: View {
                     ForEach(MangaReaderMode.allCases) { Text($0.title).tag(MangaReaderMode?.some($0)) }
                 }
                 Toggle("Data saver", isOn: $store.prefs.dataSaver)
+                if Studio.on { Toggle("Pages as chapter pictures", isOn: $chapterPages) }
             } header: {
-                Text("Reading")
+                SettingsHeader("Reading")
             } footer: {
-                Text("The language applies to MangaDex and to extensions that offer several. Automatic layout scrolls webtoons and turns pages for manga; a title can have its own in the reader. Data saver loads smaller, recompressed pages from MangaDex.")
+                Text("The language applies to MangaDex and to extensions that offer several. Automatic layout scrolls webtoons and turns pages for manga; a title can have its own in the reader. Data saver loads smaller, recompressed pages from MangaDex." + (Studio.on ? " Without pages as chapter pictures, chapters show a cover, so nothing is given away." : ""))
             }
+            .readingRows()
         }
         .harborList()
         .onChange(of: store.prefs.language) { store.forgetChapters() }
@@ -642,4 +699,213 @@ struct MangaServersView: View {
             Text(detail).font(.system(size: 13)).foregroundStyle(Color.inkSubtle).lineLimit(1)
         }
     }
+}
+
+// MARK: - Studio pieces shared by manga, books and audiobooks
+
+/// The flat search field in a page; the classic look uses the bar's own.
+struct ReadingSearchField: View {
+    let prompt: String
+    @Binding var text: String
+    /// Brings the keyboard up at once, for a field that was asked for.
+    var opensKeyboard = false
+    var onClear: () -> Void = {}
+    var onSubmit: () -> Void = {}
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.inkSubtle).accessibilityHidden(true)
+            TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(Color.inkSubtle))
+                .font(.studio(Studio.bodySize)).foregroundStyle(Color.ink)
+                .submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .focused($focused).onSubmit(onSubmit)
+            if !text.isEmpty {
+                Button { text = ""; onClear() } label: {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkMuted)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(StudioDimStyle()).accessibilityLabel("Clear")
+            }
+        }
+        .padding(.leading, 15).padding(.trailing, text.isEmpty ? 15 : 0)
+        .frame(minHeight: 44)
+        .background(Color.surface, in: Capsule())
+        .contentShape(Capsule())
+        .onTapGesture { focused = true }
+        .onAppear { if opensKeyboard { focused = true } }
+    }
+}
+
+/// Covers loading.
+struct ReadingGridSkeleton: View {
+    var ratio: CGFloat = 2.0 / 3.0
+    var count = 9
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: Spacing.rail, alignment: .top)], alignment: .leading, spacing: 20) {
+            ForEach(0..<count, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 9) {
+                    Skeleton(radius: Radius.art).aspectRatio(ratio, contentMode: .fit)
+                    Skeleton(radius: 4).frame(width: 84, height: 12)
+                    Skeleton(radius: 4).frame(width: 52, height: 10)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
+    }
+}
+
+/// Rows loading.
+struct ReadingRowsSkeleton: View {
+    var count = 7
+    /// Room for a chapter's picture at the front of each row.
+    var pictures = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: pictures ? 14 : 26) {
+            ForEach(0..<count, id: \.self) { i in
+                HStack(spacing: pictures ? 14 : nil) {
+                    if pictures { Skeleton(radius: Radius.md).frame(width: 132, height: 84) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Skeleton(radius: 4).frame(width: i.isMultiple(of: 2) ? 150 : 190, height: 13)
+                        Skeleton(radius: 4).frame(width: 110, height: 10)
+                    }
+                    Spacer()
+                    Skeleton(radius: 4).frame(width: 34, height: 10)
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.page).padding(.vertical, 12)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
+    }
+}
+
+/// The top of a title's page: the cover on the left, its name and grey lines beside it.
+struct ReadingPanel: View {
+    let cover: String?
+    let title: String
+    var ratio: CGFloat = 2.0 / 3.0
+    /// Grey lines under the name, the first one brighter.
+    let lines: [String]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            MangaCover(url: cover, title: title, radius: Radius.art)
+                .frame(width: ratio < 1 ? 124 : 144, height: (ratio < 1 ? 124 : 144) / ratio)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(title).font(.studio(24, .semibold)).foregroundStyle(Color.ink)
+                    .lineLimit(5).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                    Text(line).font(.studio(Studio.labelSize)).foregroundStyle(i == 0 ? Color.inkMuted : Color.inkSubtle).lineLimit(3)
+                }
+            }
+            .padding(.top, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, Spacing.page)
+    }
+}
+
+/// A few quiet lines about a title with "More" under them.
+struct ReadingSynopsis: View {
+    let text: String
+    @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(text).font(.studio(Studio.bodySize)).foregroundStyle(Color.inkMuted).lineSpacing(2).textSelection(.enabled)
+                .lineLimit(isOpen ? nil : 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if text.count > 130 {
+                Button { withAnimation(.studioPage) { isOpen.toggle() } } label: {
+                    Text(isOpen ? "Less" : "More").font(.studio(Studio.labelSize, .semibold)).foregroundStyle(Color.ink)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(StudioDimStyle())
+                .accessibilityHint(isOpen ? "Collapses the synopsis" : "Shows the full synopsis")
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.studioPage) { isOpen.toggle() } }
+        .padding(.horizontal, Spacing.page)
+    }
+}
+
+/// A dark pill's look, for links and menus that can't take the pill button style.
+struct ReadingPillLabel: View {
+    var symbol: String? = nil
+    let title: String
+    var working = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 13, weight: .medium)).symbolEffect(.pulse, isActive: working) }
+            Text(title).font(.studio(14.5, .semibold)).lineLimit(1)
+        }
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 16).frame(height: 40)
+        .background(Color.elevated, in: Capsule())
+        .frame(minHeight: 44).contentShape(Rectangle())
+    }
+}
+
+/// "Released   May 2022" lines with a hairline between them.
+struct ReadingFacts: View {
+    let lines: [(String, String)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                if i > 0 { Rectangle().fill(Color.edgeSoft).frame(height: 1) }
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text(line.0).foregroundStyle(Color.inkMuted)
+                    Spacer(minLength: 0)
+                    Text(line.1).foregroundStyle(Color.ink).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.studio(Studio.labelSize))
+                .padding(.vertical, 13)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 3)
+        .studioGroup()
+    }
+}
+
+private struct ReadingSearchable: ViewModifier {
+    @Binding var text: String
+    let prompt: String
+    let isPinned: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if Studio.on { content.scrollDismissesKeyboard(.immediately) }
+        else { content.searchable(text: $text, placement: isPinned ? .navigationBarDrawer(displayMode: .always) : .automatic, prompt: Text(prompt)) }
+    }
+}
+
+private struct ReadingSmallButton: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if Studio.on { content.buttonStyle(.studio(.secondary, size: .small)) } else { content.buttonStyle(.bordered).controlSize(.small) }
+    }
+}
+
+extension View {
+    /// The bar's search field in the classic look; Studio has `ReadingSearchField` in the page.
+    func readingSearchable(_ text: Binding<String>, prompt: String, isPinned: Bool = true) -> some View {
+        modifier(ReadingSearchable(text: text, prompt: prompt, isPinned: isPinned))
+    }
+
+    /// One flat card around a stack of rows; the classic look's rows bring their own.
+    @ViewBuilder func readingGroup() -> some View {
+        if Studio.on { padding(.horizontal, 16).padding(.vertical, 4).studioGroup() } else { self }
+    }
+
+    /// Studio's flat card behind a list's rows; the classic look keeps the system's.
+    func readingRows() -> some View {
+        listRowBackground(Studio.on ? Color.surface : nil).listRowSeparatorTint(Studio.on ? Color.edgeSoft : nil)
+    }
+
+    func readingSmallButton() -> some View { modifier(ReadingSmallButton()) }
 }

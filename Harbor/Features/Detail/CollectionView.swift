@@ -9,18 +9,21 @@ struct CollectionView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if Studio.on { StudioPageHeader(title: route.name, count: collection?.parts.count) }
                 if let collection {
                     if !collection.overview.isEmpty {
                         Text(collection.overview)
-                            .font(.system(size: 15.5))
-                            .foregroundStyle(Color.ink.opacity(0.86))
+                            .font(.system(size: Studio.on ? Studio.bodySize : 15.5))
+                            .foregroundStyle(Color.ink.opacity(Studio.on ? 0.72 : 0.86))
                             .lineSpacing(3)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, Spacing.page)
                     }
-                    Text("\(collection.parts.count) film\(collection.parts.count == 1 ? "" : "s")")
-                        .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color.inkSubtle)
-                        .padding(.horizontal, Spacing.page)
+                    if !Studio.on {
+                        Text("\(collection.parts.count) film\(collection.parts.count == 1 ? "" : "s")")
+                            .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color.inkSubtle)
+                            .padding(.horizontal, Spacing.page)
+                    }
                     StaticMetaGrid(metas: collection.parts)
                 } else if loading {
                     MetaGridSkeleton()
@@ -35,8 +38,7 @@ struct CollectionView: View {
             .padding(.bottom, 32)
         }
         .harborBackground()
-        .navigationTitle(route.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(DetailPageTitle(title: route.name, after: 40))
         .task { if collection == nil { await load() } }
     }
 

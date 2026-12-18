@@ -14,7 +14,7 @@ struct PlayerIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: iconSize, weight: .semibold))
+                .font(.system(size: iconSize, weight: Studio.on ? .medium : .semibold))
                 .foregroundStyle(isOn ? Color.accent : Color.ink)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: size, height: size)
@@ -24,6 +24,51 @@ struct PlayerIconButton: View {
         .playerGlass(in: Circle(), interactive: true)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Studio's player button: the plain symbol on the picture, no circle behind it.
+struct PlayerGlyphButton: View {
+    let symbol: String
+    let label: String
+    var iconSize: CGFloat = 18
+    /// Shown instead of the symbol, like "1.25×" for a changed speed.
+    var text: String? = nil
+    var value: String? = nil
+    var isOn = false
+    var width: CGFloat = 44
+    var height: CGFloat = 44
+    /// Shares the row's width with its neighbours.
+    var stretches = false
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if let text {
+                    Text(text).font(.system(size: 14, weight: .semibold).monospacedDigit()).lineLimit(1).fixedSize()
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: iconSize, weight: .medium))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .foregroundStyle(Color.ink)
+            .shadow(color: .black.opacity(0.45), radius: 3)
+            .opacity(isEnabled ? 1 : 0.35)
+            .frame(minWidth: stretches ? 36 : width, maxWidth: stretches ? .infinity : nil, minHeight: height)
+            .overlay(alignment: .bottom) {
+                // On without a colour: a small dot under the symbol.
+                if isOn { Circle().fill(Color.ink).frame(width: 4, height: 4).padding(.bottom, 5) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityLabel(label)
+        .accessibilityValue(value ?? "")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Label(label, systemImage: symbol) }
     }
 }
 
@@ -65,6 +110,8 @@ struct PlayerPanelRow<Accessory: View>: View {
     var detail: String?
     var isSelected = false
     var isLoading = false
+    /// The row leads to another panel (a small arrow in Studio).
+    var opens = false
     let action: () -> Void
     @ViewBuilder var accessory: () -> Accessory
 
@@ -74,7 +121,7 @@ struct PlayerPanelRow<Accessory: View>: View {
                 accessory()
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.body.weight(isSelected ? .semibold : .regular))
+                        .font(Studio.on ? .playerRow : .body.weight(isSelected ? .semibold : .regular))
                         .foregroundStyle(Color.ink)
                         .multilineTextAlignment(.leading)
                     if let detail, !detail.isEmpty {
@@ -89,14 +136,19 @@ struct PlayerPanelRow<Accessory: View>: View {
                     ProgressView().tint(Color.ink)
                 } else if isSelected {
                     Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
+                        .font((Studio.on ? Font.subheadline : .body).weight(.semibold))
                         .foregroundStyle(Color.accent)
+                } else if opens, Studio.on {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.inkSubtle)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(isSelected ? Color.white.opacity(0.08) : Color.clear,
+            .background(isSelected && !Studio.on ? Color.white.opacity(0.08) : Color.clear,
                         in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -106,9 +158,9 @@ struct PlayerPanelRow<Accessory: View>: View {
 }
 
 extension PlayerPanelRow where Accessory == EmptyView {
-    init(title: String, detail: String? = nil, isSelected: Bool = false, isLoading: Bool = false,
+    init(title: String, detail: String? = nil, isSelected: Bool = false, isLoading: Bool = false, opens: Bool = false,
          action: @escaping () -> Void) {
-        self.init(title: title, detail: detail, isSelected: isSelected, isLoading: isLoading, action: action) {
+        self.init(title: title, detail: detail, isSelected: isSelected, isLoading: isLoading, opens: opens, action: action) {
             EmptyView()
         }
     }
@@ -117,12 +169,12 @@ extension PlayerPanelRow where Accessory == EmptyView {
 struct PlayerSectionHeader: View {
     let title: String
     var body: some View {
-        Text(title.uppercased())
-            .font(.caption.weight(.semibold))
-            .tracking(0.8)
-            .foregroundStyle(Color.inkSubtle)
+        Text(Studio.on ? title : title.uppercased())
+            .font(Studio.on ? .footnote.weight(.medium) : .caption.weight(.semibold))
+            .tracking(Studio.on ? 0 : 0.8)
+            .foregroundStyle(Studio.on ? Color.inkMuted : Color.inkSubtle)
             .padding(.horizontal, 14)
-            .padding(.top, 14)
+            .padding(.top, Studio.on ? 20 : 14)
             .padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
@@ -140,7 +192,7 @@ struct PlayerStepperRow: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body).foregroundStyle(Color.ink)
+                Text(title).font(.playerRow).foregroundStyle(Color.ink)
                 Text(value).font(.footnote.monospacedDigit()).foregroundStyle(Color.inkMuted)
             }
             Spacer(minLength: 8)
@@ -162,14 +214,30 @@ struct PlayerStepperRow: View {
     private func stepButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: { action(); Haptics.select() }) {
             Image(systemName: symbol)
-                .font(.body.weight(.semibold))
+                .font((Studio.on ? Font.footnote : .body).weight(.semibold))
                 .foregroundStyle(Color.ink)
                 .frame(width: 44, height: 44)
-                .background(Color.white.opacity(0.1), in: Circle())
+                .background(Studio.on ? Color.elevated : Color.white.opacity(0.1), in: Circle().inset(by: Studio.on ? 4 : 0))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityValue(value)
+    }
+}
+
+extension Font {
+    /// The name on a row of a player panel. It follows Dynamic Type in both looks.
+    static var playerRow: Font { Studio.on ? .subheadline.weight(.medium) : .body }
+}
+
+extension PlayerViewModel {
+    /// The line under the title for Studio: "S2 · E3 — Sundae" becomes "Episode 3" and "Sundae".
+    /// Anything else (a channel's programme, a file name) comes back whole as the second part.
+    func studioLine(season: Bool = false) -> (lead: String?, rest: String?) {
+        guard let subtitle, !subtitle.isEmpty else { return (nil, nil) }
+        guard let match = subtitle.firstMatch(of: #/^S(\d+)\s*·\s*E(\d+)(?:\s*—\s*(.+))?$/#) else { return (nil, subtitle) }
+        let episode = "Episode \(match.2)"
+        return (season ? "Season \(match.1), \(episode.lowercased())" : episode, match.3.map(String.init))
     }
 }
 
@@ -194,8 +262,13 @@ func seekSymbol(forward: Bool, step: Int) -> String {
 
 extension View {
     /// Liquid Glass with a slight dark tint so labels stay readable over bright video.
-    func playerGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
-        let glass = Glass.regular.tint(Color.black.opacity(0.32))
-        return glassEffect(interactive ? glass.interactive() : glass, in: shape)
+    /// Studio uses a flat dark fill instead, which also costs nothing over a moving picture.
+    @ViewBuilder func playerGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        if Studio.on {
+            background(Studio.onArt, in: shape)
+        } else {
+            let glass = Glass.regular.tint(Color.black.opacity(0.32))
+            glassEffect(interactive ? glass.interactive() : glass, in: shape)
+        }
     }
 }

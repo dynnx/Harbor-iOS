@@ -76,7 +76,29 @@ struct AwardLaurelsRow: View {
         .task { await store.ensureLoaded() }
     }
 
-    private func chip(_ item: Laurel) -> some View {
+    @ViewBuilder private func chip(_ item: Laurel) -> some View {
+        if Studio.on { studioChip(item) } else { classicChip(item) }
+    }
+
+    /// A flat card with quiet laurels; a win is brighter than a nomination.
+    private func studioChip(_ item: Laurel) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: "laurel.leading").font(.system(size: 22, weight: .regular)).foregroundStyle(Color.ink.opacity(item.won ? 0.85 : 0.35))
+            VStack(spacing: 2) {
+                Text(item.headline).font(.studio(Studio.metaSize, .semibold)).foregroundStyle(Color.ink)
+                Text(item.line).font(.studio(12)).foregroundStyle(Color.inkMuted)
+            }
+            .lineLimit(1)
+            Image(systemName: "laurel.trailing").font(.system(size: 22, weight: .regular)).foregroundStyle(Color.ink.opacity(item.won ? 0.85 : 0.35))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .studioGroup()
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.headline). \(item.line)")
+    }
+
+    private func classicChip(_ item: Laurel) -> some View {
         let tint = Color.awardLaurel(item.type)
         return HStack(spacing: 6) {
             Image(systemName: "laurel.leading")

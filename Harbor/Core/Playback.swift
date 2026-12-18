@@ -35,6 +35,8 @@ struct PlaybackRequest: Identifiable {
     let id = UUID()
     var url: URL
     var headers: [String: String] = [:]
+    /// Where the sound is, by the address of the picture, for sites that keep the two apart.
+    var sounds: [URL: URL] = [:]
     var title: String
     var subtitle: String? = nil             // "S1 · E3 — Pilot"
     var artwork: URL? = nil                 // backdrop shown while loading

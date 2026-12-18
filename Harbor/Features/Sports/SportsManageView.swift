@@ -27,9 +27,9 @@ struct SportsSearchView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 18 : 16) {
                 if !esportsClubs.isEmpty {
-                    Text("Esports teams").font(.display(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
+                    Text("Esports teams").font(.sportsHeading(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 10) { ForEach(esportsClubs.prefix(30)) { SportsEsportsFollowTile(club: $0).frame(width: 108) } }.padding(.horizontal, Spacing.page)
                     }
@@ -41,11 +41,11 @@ struct SportsSearchView: View {
                                        message: failed ? "Check your connection and try again." : "Try the full name of a team or player.").frame(minHeight: 300)
                     }
                     if !r.teams.isEmpty {
-                        Text("Teams").font(.display(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
-                        VStack(spacing: 0) { ForEach(r.teams, id: \.uid) { SportsTeamRow(team: $0, note: SportsLeagueCatalog.league(key: $0.leagueKey)?.name) } }.harborCard().padding(.horizontal, Spacing.page)
+                        Text("Teams").font(.sportsHeading(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
+                        VStack(spacing: 0) { ForEach(r.teams, id: \.uid) { SportsTeamRow(team: $0, note: SportsLeagueCatalog.league(key: $0.leagueKey)?.name) } }.sportsCard().padding(.horizontal, Spacing.page)
                     }
                     if !r.players.isEmpty {
-                        Text("Players").font(.display(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
+                        Text("Players").font(.sportsHeading(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
                         VStack(spacing: 0) {
                             ForEach(r.players) { p in
                                 NavigationLink(value: SportsRoute.player(id: p.id, name: p.name, leagueKey: p.leagueKey)) {
@@ -62,16 +62,16 @@ struct SportsSearchView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        .harborCard().padding(.horizontal, Spacing.page)
+                        .sportsCard().padding(.horizontal, Spacing.page)
                     }
                 } else if text.isEmpty {
-                    Text("Try").font(.display(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
+                    Text("Try").font(.sportsHeading(20)).foregroundStyle(Color.ink).padding(.horizontal, Spacing.page)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), alignment: .leading)], alignment: .leading, spacing: 4) {
                         ForEach(Self.ideas.filter { SportsFavoritesStore.shared.groups.contains($0.0) }, id: \.1) { _, idea in Chip(title: idea, isSelected: false) { text = idea } }
                     }
                     .padding(.horizontal, Spacing.page)
                     if !SportsBoardStore.shared.esportsTitles.isEmpty {
-                        NavigationLink(value: SportsRoute.esportsPicker(nil)) { Label("Browse esports teams", systemImage: "gamecontroller.fill") }.buttonStyle(GlassPillStyle()).padding(.horizontal, Spacing.page)
+                        NavigationLink(value: SportsRoute.esportsPicker(nil)) { Label("Browse esports teams", systemImage: Studio.on ? "gamecontroller" : "gamecontroller.fill") }.buttonStyle(GlassPillStyle()).padding(.horizontal, Spacing.page)
                     }
                 }
             }
@@ -117,11 +117,13 @@ struct SportsManageView: View {
                     }
                     Toggle("Only my teams", isOn: Binding(get: { favorites.onlyMyTeams }, set: { favorites.onlyMyTeams = $0 }))
                 } footer: { Text("Only my teams leaves out every game without a team you follow.") }
-                .listRowBackground(Color.surface)
-                Section("On the Sports page") {
+                .harborRows()
+                Section {
                     ForEach(SportsPageRow.allCases) { row in Toggle(row.name, isOn: Binding(get: { favorites.shows(row) }, set: { favorites.set(row, shown: $0) })) }
+                } header: {
+                    SettingsHeader("On the Sports page")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
                 Section {
                     Toggle("Alerts before my teams play", isOn: Binding(get: { reminders.followsTeams }, set: { on in Task { await reminders.setFollowsTeams(on) } }))
                     Picker("Remind me", selection: Binding(get: { reminders.defaultLead }, set: { lead in Task { await reminders.setDefaultLead(lead) } })) {
@@ -137,9 +139,9 @@ struct SportsManageView: View {
                     Text(reminders.denied ? "Notifications are off for Harbor. You can allow them in the Settings app."
                          : "A single game can have its own reminder time. Harbor queues the next two weeks each time you open Sports. Prediction market odds come from Polymarket and are for information only.")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
                 if !favorites.teams.isEmpty {
-                    Section("Your teams") {
+                    Section {
                         ForEach(favorites.teams, id: \.uid) { team in
                             HStack(spacing: 12) {
                                 SportsLogo(url: team.logoURL, name: team.name, size: 26)
@@ -149,10 +151,12 @@ struct SportsManageView: View {
                             }
                             .swipeActions { Button("Unfollow", role: .destructive) { favorites.toggle(team: team) } }
                         }
+                    } header: {
+                        SettingsHeader("Your teams")
                     }
-                    .listRowBackground(Color.surface)
+                    .harborRows()
                 }
-                Section("Esports") {
+                Section {
                     NavigationLink(value: SportsRoute.esportsPicker(nil)) {
                         LabeledContent("Esports teams", value: SportsEsportsStore.shared.teams.isEmpty ? "Add" : "\(SportsEsportsStore.shared.teams.count) followed")
                     }
@@ -161,8 +165,10 @@ struct SportsManageView: View {
                             if on { settings.esportsTitles.append(title.rawValue) } else { settings.esportsTitles.removeAll { $0 == title.rawValue } }
                         }))
                     }
+                } header: {
+                    SettingsHeader("Esports")
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
             ForEach(SportsLeagueCatalog.populatedGroups) { group in
                 let leagues = SportsLeagueCatalog.leagues(in: group.key).filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
@@ -181,10 +187,10 @@ struct SportsManageView: View {
                             .accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }
-                    .listRowBackground(Color.surface)
+                    .harborRows()
                 }
             }
-            if query.isEmpty { Button("Go back to the starter leagues") { favorites.resetLeagues() }.listRowBackground(Color.surface) }
+            if query.isEmpty { Button("Go back to the starter leagues") { favorites.resetLeagues() }.harborRows() }
         }
         .scrollContentBackground(.hidden)
         .harborBackground()

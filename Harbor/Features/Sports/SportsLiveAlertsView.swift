@@ -26,8 +26,10 @@ struct SportsLiveAlertsView: View {
                 }
                 ForEach(own, id: \.self) { row($0, $0) }
             } footer: { Text(notice ?? "Harbor sends a notification when a channel goes live. iOS decides how often Harbor may check, so it can come some minutes late.") }
-            .listRowBackground(Color.surface)
-            Section("Official channels") { ForEach(SportsTwitch.channels) { row($0.login, $0.name) } }.listRowBackground(Color.surface)
+            .harborRows()
+            Section { ForEach(SportsTwitch.channels) { row($0.login, $0.name) } } header: {
+                SettingsHeader("Official channels")
+            }.harborRows()
         }
         .scrollContentBackground(.hidden).harborBackground().tint(Color.accent)
         .navigationTitle("Twitch live alerts").navigationBarTitleDisplayMode(.inline)

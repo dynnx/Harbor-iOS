@@ -62,25 +62,29 @@ extension Color {
     }
 }
 
+/// Corner sizes. Studio is squarer than the classic look.
 enum Radius {
     static let sm: CGFloat = 6
-    static let md: CGFloat = 10
-    static let lg: CGFloat = 14
-    static let xl: CGFloat = 20
-    static let xxl: CGFloat = 28
+    static var md: CGFloat { Studio.on ? 8 : 10 }
+    static var lg: CGFloat { Studio.on ? 12 : 14 }
+    static var xl: CGFloat { Studio.on ? 14 : 20 }
+    static var xxl: CGFloat { Studio.on ? 16 : 28 }
+    /// Posters and other artwork.
+    static var art: CGFloat { Studio.on ? 9 : 14 }
 }
 
 enum Spacing {
     /// Horizontal page gutter.
     static let page: CGFloat = 16
-    static let rail: CGFloat = 12
-    static let section: CGFloat = 28
+    static var rail: CGFloat { Studio.on ? 14 : 12 }
+    static var section: CGFloat { Studio.on ? 34 : 28 }
 }
 
 extension Font {
-    /// Serif display face (Harbor uses Sentient; New York is the native equivalent).
+    /// Serif display face (Harbor uses Sentient; New York is the native equivalent). Studio uses the plain sans face.
     static func display(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight, design: ThemeStore.shared.custom?.serif == false ? .default : .serif)
+        if Studio.on { return .system(size: size, weight: weight == .medium || weight == .regular ? .semibold : weight) }
+        return .system(size: size, weight: weight, design: ThemeStore.shared.custom?.serif == false ? .default : .serif)
     }
     /// Condensed-feeling numerals for rank badges.
     static func rank(_ size: CGFloat) -> Font {
@@ -164,10 +168,10 @@ struct PrimaryPillStyle: ButtonStyle {
     var foreground: Color = .canvasBase
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: Studio.on ? 15 : 16, weight: .semibold))
             .foregroundStyle(foreground)
-            .padding(.horizontal, 22)
-            .frame(minHeight: 50)
+            .padding(.horizontal, Studio.on ? 20 : 22)
+            .frame(minHeight: Studio.on ? 44 : 50)
             .background(tint, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.harbor(0.2), value: configuration.isPressed)
@@ -181,9 +185,9 @@ struct GlassPillStyle: ButtonStyle {
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(Color.ink)
             .padding(.horizontal, 18)
-            .frame(minHeight: 50)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.hairline, lineWidth: 1))
+            .frame(minHeight: Studio.on ? 44 : 50)
+            .background(Studio.on ? AnyShapeStyle(Color.elevated) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+            .overlay(Capsule().strokeBorder(Studio.on ? .clear : Color.hairline, lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.harbor(0.2), value: configuration.isPressed)
     }
@@ -212,12 +216,14 @@ struct ThemePalette {
 /// Desktop Harbor's built-in themes (src/lib/theme.ts), colours only. The app stays dark, so MinUI uses the
 /// desktop "MinUI Dark" tokens, and themes whose surfaces are translucent on desktop are flattened onto their canvas.
 enum ThemePreset: String, CaseIterable, Identifiable {
-    case harbor, nord, stremio, crunchy, royal, dracula, forest, noir, aurora, minui, velvet
+    case studio, studioGrey = "studio-grey", harbor, nord, stremio, crunchy, royal, dracula, forest, noir, aurora, minui, velvet
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .harbor: "Harbor"
+        case .studio: "Studio"
+        case .studioGrey: "Studio grey"
+        case .harbor: "Harbor classic"
         case .nord: "Nord"
         case .stremio: "Stremio"
         case .crunchy: "Crunchy"
@@ -230,6 +236,11 @@ enum ThemePreset: String, CaseIterable, Identifiable {
         case .velvet: "Velvet"
         }
     }
+
+    /// The ones to pick from. A child's page never wears Studio.
+    static var offered: [ThemePreset] { ThemeStore.activeIsKid ? allCases.filter { !$0.isStudio } : allCases }
+    /// Both Studio themes share one layout and differ only in their greys.
+    var isStudio: Bool { self == .studio || self == .studioGrey }
 
     var palette: ThemePalette {
         func hex(_ v: UInt32, _ alpha: Double = 1) -> Color {
@@ -253,6 +264,17 @@ enum ThemePreset: String, CaseIterable, Identifiable {
                          edge: hex(edge.0, edge.1), edgeSoft: hex(soft.0, soft.1), accent: hex(accent))
         }
         switch self {
+        case .studio:
+            // Near black and flat; white is the only accent. The same values as the desktop's `studio-preset.ts`.
+            return ThemePalette(canvas: hex(0x0C0D10), surface: hex(0x14161A), elevated: hex(0x1D1F25), raised: hex(0x282B32),
+                                ink: hex(0xF5F6F8), inkMuted: hex(0xABAFB9), inkSubtle: hex(0x9094A0),
+                                edge: hex(0xFFFFFF, 0.10), edgeSoft: hex(0xFFFFFF, 0.06), accent: hex(0xFFFFFF), danger: hex(0xE5484D))
+        case .studioGrey:
+            // The same look in the dark grey it started with.
+            var p = make(0x1A1A1A, 0x212121, 0x2B2B2B, 0x353535, ink: 0xF2F2F2, muted: 0xB0B0B0, subtle: 0x838383,
+                         edge: (0xFFFFFF, 0.10), soft: (0xFFFFFF, 0.06), accent: 0xF2F2F2)
+            p.danger = hex(0xE5484D)
+            return p
         case .harbor:
             return ThemePalette(canvas: .oklch(0.18, 0.004, 260), surface: .oklch(0.22, 0.004, 260),
                                 elevated: .oklch(0.27, 0.004, 260), raised: .oklch(0.32, 0.004, 260),
@@ -319,7 +341,13 @@ final class ThemeStore: @unchecked Sendable {
     private static let customKey = "themeCustom"
     private static let baselineKey = "themePresetAccentBaseline"
     private static let followKey = "themeFollowsOthers"
+    private static let movedKey = "themeStudioMoved"
     private static let file = "themes.json"
+    fileprivate static var activeIsKid: Bool {
+        guard let data = UserDefaults.standard.data(forKey: "harbor.profiles"),
+              let all = try? JSONDecoder().decode([Profile].self, from: data) else { return false }
+        return all.first { $0.id == ProfileSpace.current.id }?.isKid == true
+    }
 
     /// Selected preset, persisted under "themePreset". It comes back when a custom theme is removed.
     private(set) var preset: ThemePreset
@@ -343,9 +371,24 @@ final class ThemeStore: @unchecked Sendable {
         }
     }
 
+    /// False until someone chose either way.
+    var followsOthersWasSet: Bool { space.defaults.object(forKey: Self.followKey) != nil }
+
     private init() {
         let d = ProfileSpace.current.defaults
-        let p = ThemePreset(rawValue: d.string(forKey: Self.presetKey) ?? "") ?? .harbor
+        var p = ThemePreset(rawValue: d.string(forKey: Self.presetKey) ?? "") ?? .studio
+        // Everyone on the old standard look gets Studio once; whoever picks the classic one afterwards keeps it.
+        // A child's page keeps its own warm colours.
+        if Self.activeIsKid {
+            if p.isStudio { p = .harbor }
+        } else if !d.bool(forKey: Self.movedKey) {
+            d.set(true, forKey: Self.movedKey)
+            if p == .harbor || p == .studio {
+                p = .studio
+                d.set(p.rawValue, forKey: Self.presetKey)
+                d.set(d.string(forKey: "accent") ?? AccentPreset.amber.rawValue, forKey: Self.baselineKey)
+            }
+        }
         let all = (Storage.load([PortableTheme].self, from: Self.file) ?? []).compactMap(\.checked)
         let own = d.string(forKey: Self.customKey).flatMap { id in all.first { $0.id == id } }
         preset = p
@@ -359,6 +402,8 @@ final class ThemeStore: @unchecked Sendable {
 
     /// The id of the theme that is on: a preset's name or a custom theme's "user:…".
     var activeID: String { custom?.id ?? preset.rawValue }
+    /// The Studio layout is on: its own cards, headers, buttons and spacing, not only its colours.
+    var isStudio: Bool { custom == nil && preset.isStudio }
     var activeTitle: String { custom?.name ?? preset.title }
     /// The app is light only for a light theme of the person's own.
     var isLight: Bool { !FestiveStore.shared.themeOn && custom?.isLight == true }
@@ -394,6 +439,8 @@ final class ThemeStore: @unchecked Sendable {
             return true
         }
         guard let p = ThemePreset(rawValue: id) ?? Self.otherNames[id] else { return false }
+        // A child's page never wears Studio.
+        if p.isStudio, Self.activeIsKid { return false }
         if custom != nil || p != preset { select(p) }
         return true
     }
@@ -449,6 +496,21 @@ final class ThemeStore: @unchecked Sendable {
     /// True when the accent picker is overriding the theme's own accent.
     @MainActor var accentIsOverridden: Bool {
         (custom != nil || preset != .harbor) && AppSettings.shared.accent.rawValue != accentBaseline
+    }
+
+    /// The picked accent for other phones, empty when the theme's own is on.
+    @MainActor var pickedAccent: String {
+        get { AppSettings.shared.accent.rawValue == accentBaseline ? "" : AppSettings.shared.accent.rawValue }
+        set {
+            guard newValue != pickedAccent else { return }
+            guard let accent = AccentPreset(rawValue: newValue) else { if newValue.isEmpty { useThemeAccent() }; return }
+            AppSettings.shared.accent = accent
+            if accentBaseline == newValue {
+                accentBaseline = ""
+                space.defaults.set("", forKey: Self.baselineKey)
+            }
+            changed()
+        }
     }
 
     /// Drops the accent override so the theme's own accent shows again.

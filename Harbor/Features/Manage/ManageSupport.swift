@@ -281,9 +281,9 @@ struct AccentButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 52)
             .padding(.horizontal, 18)
             .background(quiet ? AnyShapeStyle(Color.elevated) : AnyShapeStyle(Color.accent),
-                        in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
-                .strokeBorder(quiet ? Color.edgeSoft : Color.clear, lineWidth: 1))
+                        in: RoundedRectangle(cornerRadius: Studio.on ? 26 : Radius.lg, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Studio.on ? 26 : Radius.lg, style: .continuous)
+                .strokeBorder(quiet && !Studio.on ? Color.edgeSoft : Color.clear, lineWidth: 1))
             .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.harbor(0.2), value: configuration.isPressed)
@@ -296,8 +296,71 @@ extension View {
     /// Grouped list / form on Harbor's canvas with the live accent as tint.
     func harborList() -> some View {
         scrollContentBackground(.hidden)
+            .listSectionSpacing(Studio.on ? 26 : 18)
+            .environment(\.defaultMinListRowHeight, 48)
             .harborBackground()
             .tint(Color.accent)
+            .modifier(StudioToggles())
+    }
+
+    /// Harbor's settings rows, as on the desktop and server: straight on the page, a faint line between them,
+    /// no iOS box behind the group.
+    func harborRows() -> some View {
+        // Studio groups its rows on a flat card, the classic look puts them straight on the page.
+        listRowBackground(Studio.on ? Color.surface : Color.clear)
+            .listRowSeparatorTint(Studio.on ? Color.edgeSoft : Color.ink.opacity(0.08))
+            .modifier(StudioToggles())
+    }
+
+    /// For the groups that keep the system's grey box in the classic look.
+    @ViewBuilder func studioRows() -> some View { if Studio.on { harborRows() } else { self } }
+}
+
+/// Harbor's small-caps group label ("ACCOUNT", "WATCHING"), like `.harbor-settings-label` on desktop.
+struct SettingsHeader: View {
+    private let key: LocalizedStringKey
+    init(_ key: LocalizedStringKey) { self.key = key }
+
+    var body: some View {
+        Text(key)
+            .textCase(Studio.on ? nil : .uppercase)
+            .font(.system(size: Studio.on ? 17 : 12, weight: Studio.on ? .semibold : .heavy))
+            .tracking(Studio.on ? 0 : 0.9)
+            .foregroundStyle(Studio.on ? Color.ink : Color.inkSubtle)
+            .padding(.top, 6).padding(.bottom, Studio.on ? 4 : 0)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The small rounded tile in front of a settings row: one size and one colour for every row.
+struct SettingsIcon: View {
+    var symbol: String
+    var tint: Color = .ink
+    var round = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: round ? 15 : 8, style: .continuous)
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .semibold))
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(tint)
+            .frame(width: 30, height: 30)
+            .background(Color.elevated, in: shape)
+            .overlay(shape.strokeBorder(Studio.on ? .clear : Color.edgeSoft, lineWidth: 1))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Title and one-line explanation of a settings row that opens another page.
+struct SettingsRowText: View {
+    var title: String
+    var detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink)
+            Text(detail).font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(1)
+        }
     }
 }
 
@@ -317,5 +380,23 @@ struct ThirdPartyNotice: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .harborCard(radius: Radius.md, fill: .surface)
+    }
+}
+
+/// A one-line settings row label with the shared icon tile in front.
+struct SettingsTileLabel: View {
+    var title: String
+    var symbol: String
+
+    init(_ title: String, symbol: String) {
+        self.title = title
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            SettingsIcon(symbol: symbol)
+            Text(title).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink)
+        }
     }
 }

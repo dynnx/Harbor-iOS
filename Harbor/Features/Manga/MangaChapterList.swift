@@ -12,6 +12,8 @@ struct MangaChapterList<Language: View>: View {
     @ViewBuilder var language: Language
 
     @AppStorage("manga.newestFirst") private var newestFirst = true
+    /// Pages three across, in place of the list.
+    @AppStorage("manga.chapterGrid") private var isGrid = false
     @State private var unreadOnly = false
     @State private var searching = false
     @State private var query = ""
@@ -40,8 +42,8 @@ struct MangaChapterList<Language: View>: View {
     var body: some View {
         let news = Set(MangaUpdates.shared.unread.first { $0.id == manga.id }?.chapters.map(\.id) ?? [])
         let shown = rows
-        LazyVStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
+        LazyVStack(alignment: .leading, spacing: Studio.on ? 0 : 4) {
+            if Studio.on { tools } else { HStack(spacing: 4) {
                 Text("Chapters").font(.display(21, weight: .medium)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                 Spacer()
                 language
@@ -55,15 +57,20 @@ struct MangaChapterList<Language: View>: View {
                 icon(unreadOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle", "Unread only", on: unreadOnly) { unreadOnly.toggle() }
                 icon(newestFirst ? "arrow.down" : "arrow.up", newestFirst ? "Newest first" : "Oldest first", on: false) { newestFirst.toggle() }
             }
-            .padding(.horizontal, Spacing.page)
+            .padding(.horizontal, Spacing.page) }
             if searching {
-                TextField("Chapter number or name", text: $query)
-                    .focused($focused)
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                    .modifier(HarborFieldModifier())
-                    .padding(.horizontal, Spacing.page)
-                    .padding(.bottom, 6)
+                if Studio.on {
+                    ReadingSearchField(prompt: "Chapter number or name", text: $query, opensKeyboard: true)
+                        .padding(.horizontal, Spacing.page).padding(.vertical, 8)
+                } else {
+                    TextField("Chapter number or name", text: $query)
+                        .focused($focused)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .modifier(HarborFieldModifier())
+                        .padding(.horizontal, Spacing.page)
+                        .padding(.bottom, 6)
+                }
             } else if isLong, !unreadOnly {
                 parts
             }
@@ -72,11 +79,53 @@ struct MangaChapterList<Language: View>: View {
                     .font(.system(size: 15)).foregroundStyle(Color.inkMuted)
                     .frame(maxWidth: .infinity).padding(.vertical, 30)
             }
-            ForEach(shown) { chapter in
-                MangaChapterRow(manga: manga, chapter: chapter, inProgress: inProgress?.chapterId == chapter.id ? inProgress : nil,
-                                isNew: news.contains(chapter.id), all: chapters) { open(chapter) }
+            if Studio.on, isGrid {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], alignment: .leading, spacing: 18) {
+                    ForEach(shown) { row($0, news) }
+                }
+                .padding(.horizontal, Spacing.page).padding(.top, 4)
+            } else {
+                ForEach(shown) { row($0, news) }
+            }
+            if Studio.on, let credits { Text(credits).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).padding(.horizontal, Spacing.page).padding(.top, 18) }
+        }
+    }
+
+    private func row(_ chapter: MangaChapter, _ news: Set<String>) -> some View {
+        MangaChapterRow(manga: manga, chapter: chapter, inProgress: inProgress?.chapterId == chapter.id ? inProgress : nil,
+                        isNew: news.contains(chapter.id), all: chapters, isGrid: isGrid) { open(chapter) }
+    }
+
+    /// Who made these chapters, once for the whole list; each chapter's own menu names its group.
+    private var credits: String? {
+        var count: [String: Int] = [:]
+        for c in chapters { if let g = c.group?.nilIfEmpty { count[g, default: 0] += 1 } }
+        let names = count.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.map(\.key)
+        guard !names.isEmpty else { return nil }
+        return "Chapters by " + (names.count > 4 ? names.prefix(3).joined(separator: ", ") + " and \(names.count - 3) others" : names.formatted(.list(type: .and)))
+    }
+
+    /// All or unread on the left; the language, the search and the order on the right.
+    private var tools: some View {
+        HStack(spacing: 4) {
+            StudioSegments(options: [(false, "All"), (true, "Unread")], selection: $unreadOnly)
+            Spacer(minLength: 4)
+            language
+            StudioIconButton(symbol: isGrid ? "list.bullet" : "square.grid.2x2", label: isGrid ? "Show as a list" : "Show as a grid", size: 36) {
+                withAnimation(.studioBase) { isGrid.toggle() }
+            }
+            if chapters.count > 12 {
+                StudioIconButton(symbol: "magnifyingglass", label: "Find a chapter", size: 36, isOn: searching) {
+                    withAnimation(.studioBase) { searching.toggle() }
+                    query = ""
+                }
+            }
+            StudioIconButton(symbol: newestFirst ? "arrow.down" : "arrow.up", label: newestFirst ? "Newest first" : "Oldest first", size: 36) {
+                withAnimation(.studioBase) { newestFirst.toggle() }
             }
         }
+        .padding(.leading, Spacing.page).padding(.trailing, Spacing.page - 4)
+        .padding(.bottom, 6)
     }
 
     private func icon(_ symbol: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -136,6 +185,8 @@ struct MangaAboutSection: View {
         } else if failed || listing == nil {
             EmptyStateView(symbol: "info.circle", title: "Nothing more to show", message: listing == nil ? "AniList has no page for this title." : "AniList isn't answering. Pull down to try again.")
                 .padding(.top, 10)
+        } else if Studio.on {
+            ReadingRowsSkeleton(count: 5)
         } else {
             ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
         }
@@ -148,17 +199,22 @@ struct MangaAboutSection: View {
         if let r = x.popularRank { lines.append(("Popularity", "#\(r) of all time")) }
         if let n = listing?.total { lines.append(("Length", "\(n) chapters")) }
         return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(lines, id: \.0) { line in
-                    HStack(alignment: .top) {
-                        Text(line.0).foregroundStyle(Color.inkSubtle).frame(width: 92, alignment: .leading)
-                        Text(line.1).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
+            if Studio.on {
+                if !lines.isEmpty { ReadingFacts(lines: lines) }
+                if !x.tags.isEmpty { Text(x.tags.joined(separator: ", ")).font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted).lineSpacing(2) }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(lines, id: \.0) { line in
+                        HStack(alignment: .top) {
+                            Text(line.0).foregroundStyle(Color.inkSubtle).frame(width: 92, alignment: .leading)
+                            Text(line.1).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.system(size: 15))
+                        .accessibilityElement(children: .combine)
                     }
-                    .font(.system(size: 15))
-                    .accessibilityElement(children: .combine)
                 }
+                if !x.tags.isEmpty { FlowLayout(spacing: 6) { ForEach(x.tags, id: \.self) { Badge(text: $0) } } }
             }
-            if !x.tags.isEmpty { FlowLayout(spacing: 6) { ForEach(x.tags, id: \.self) { Badge(text: $0) } } }
         }
         .padding(.horizontal, Spacing.page)
     }

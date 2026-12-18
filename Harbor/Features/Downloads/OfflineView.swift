@@ -20,7 +20,7 @@ struct OfflineView: View {
         let titles = ParentalStore.shared.hidesAnime ? [] : manga.titles
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.section) {
-                OfflineBanner()
+                if Studio.on, part == .everything { OfflineHeader(count: movies.count + shows.count + titles.count) } else { OfflineBanner() }
                 if ready.isEmpty, titles.isEmpty {
                     EmptyStateView(symbol: "arrow.down.circle", title: "Nothing saved yet", message: part == .manga
                                    ? "When you're back online, use the download button on a manga's page to read it anywhere."
@@ -47,7 +47,7 @@ struct OfflineView: View {
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 12) {
             SectionHeader(title: title)
             LazyVGrid(columns: columns, alignment: .leading, spacing: 18, content: content).padding(.horizontal, Spacing.page)
         }
@@ -87,11 +87,55 @@ struct OfflineView: View {
     }
 }
 
+/// The same news as the banner, as the page's title in Studio.
+private struct OfflineHeader: View {
+    let count: Int
+    private let offline = OfflineMode.shared
+
+    var body: some View {
+        StudioPageHeader(title: offline.hasConnection ? "Offline mode" : "You're offline", count: count, caption: "Showing what's saved on this device.") {
+            if offline.isForced, offline.hasConnection {
+                Button("Go online") {
+                    Haptics.tap()
+                    withAnimation(.studioPage) { offline.isForced = false }
+                }
+                .buttonStyle(.studio(.primary, size: .small))
+            }
+        }
+    }
+}
+
 /// Says why the app looks different, and offers the way back when that is the user's own doing.
 struct OfflineBanner: View {
     private let offline = OfflineMode.shared
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 12) {
+            Image(systemName: offline.hasConnection ? "airplane" : "wifi.slash")
+                .font(.system(size: 16)).foregroundStyle(Color.inkMuted).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(offline.hasConnection ? "Offline mode is on" : "You're offline").font(.studio(Studio.bodySize, .medium)).foregroundStyle(Color.ink)
+                Text("Showing what's saved on this device.").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
+            }
+            Spacer(minLength: 4)
+            if offline.isForced, offline.hasConnection {
+                Button("Go online") {
+                    Haptics.tap()
+                    withAnimation(.studioPage) { offline.isForced = false }
+                }
+                .buttonStyle(.studio(.secondary, size: .small))
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .studioGroup(radius: 12)
+        .padding(.horizontal, Spacing.page)
+    }
+
+    private var classic: some View {
         HStack(spacing: 12) {
             Image(systemName: offline.hasConnection ? "airplane" : "wifi.slash")
                 .font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.accent)
@@ -124,6 +168,30 @@ private struct OfflineCard: View {
     let symbol: String
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Color.surface
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay {
+                    RemoteImage(url: poster, maxPoints: 240) {
+                        Image(systemName: symbol).font(.system(size: 22)).foregroundStyle(Color.inkSubtle)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if fraction > 0.01, fraction < 1 { StudioProgressLine(fraction: fraction).padding(.horizontal, 6).padding(.bottom, 5) }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Radius.art, style: .continuous))
+            StudioCardText(title: title, detail: caption)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(caption)")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 7) {
             Color.elevated
                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
@@ -170,14 +238,16 @@ struct OfflineShowView: View {
                 Button { OfflinePlay.start(item) } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(item.displayTitle).font(.system(size: 15.5, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(2)
+                            Text(item.displayTitle).font(Studio.on ? .studio(Studio.bodySize, .medium) : .system(size: 15.5, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(2)
                             Text([item.quality, item.bytesTotal.byteString].compactMap { $0 }.joined(separator: " · "))
-                                .font(.system(size: 12.5)).foregroundStyle(Color.inkMuted)
-                            if fraction > 0.01, fraction < 1 { ProgressBar(fraction: fraction, track: Color.elevated) }
+                                .font(Studio.on ? .studio(Studio.metaSize) : .system(size: 12.5)).foregroundStyle(Color.inkMuted)
+                            if fraction > 0.01, fraction < 1 {
+                                if Studio.on { StudioProgressLine(fraction: fraction) } else { ProgressBar(fraction: fraction, track: Color.elevated) }
+                            }
                         }
                         Spacer(minLength: 8)
-                        Image(systemName: fraction >= 1 ? "checkmark.circle.fill" : "play.circle.fill")
-                            .font(.system(size: 22)).foregroundStyle(fraction >= 1 ? Color.inkSubtle : Color.accent)
+                        Image(systemName: Studio.on ? (fraction >= 1 ? "checkmark" : "play.fill") : fraction >= 1 ? "checkmark.circle.fill" : "play.circle.fill")
+                            .font(.system(size: Studio.on ? 14 : 22)).foregroundStyle(fraction >= 1 ? Color.inkSubtle : Studio.on ? Color.ink : Color.accent)
                             .accessibilityLabel(fraction >= 1 ? "Watched" : "Play")
                     }
                     .frame(minHeight: 48).contentShape(Rectangle())
@@ -185,7 +255,7 @@ struct OfflineShowView: View {
                 .buttonStyle(.plain)
                 .swipeActions { Button("Delete", role: .destructive) { store.delete(item.id) } }
             }
-            .listRowBackground(Color.surface)
+            .harborRows()
         }
         .harborList()
         .harborBackground()
@@ -213,7 +283,7 @@ struct OfflineMangaView: View {
                     HStack(alignment: .top, spacing: 14) {
                         MangaCover(url: downloads.cover(of: manga), title: manga.title).frame(width: 84, height: 126)
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(manga.title).font(.display(20, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(3)
+                            Text(manga.title).font(Studio.on ? .studio(21, .semibold) : .display(20, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(3)
                             if let next {
                                 Button { read(manga, next) } label: { Text(store.progressEntry(mangaId) == nil ? "Start reading" : "Continue · \(next.label)").lineLimit(1).minimumScaleFactor(0.8) }
                                     .buttonStyle(PrimaryPillStyle())
@@ -241,7 +311,7 @@ struct OfflineMangaView: View {
                         .swipeActions { Button("Delete", role: .destructive) { downloads.remove(c.id) } }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .harborRows()
             }
         }
         .harborList()
@@ -289,11 +359,11 @@ private struct OfflineNotice: ViewModifier {
             .overlay(alignment: .top) {
                 if let text {
                     Label(text, systemImage: offline.isOn ? "wifi.slash" : "wifi")
-                        .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Color.ink)
+                        .font(Studio.on ? .studio(Studio.labelSize, .medium) : .system(size: 14.5, weight: .semibold)).foregroundStyle(Color.ink)
                         .padding(.horizontal, 16).frame(minHeight: 42)
                         .background(Color.raised, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.edge, lineWidth: 1))
-                        .shadow(color: .black.opacity(0.35), radius: 12, y: 5)
+                        .overlay(Capsule().strokeBorder(Studio.on ? .clear : Color.edge, lineWidth: 1))
+                        .shadow(color: .black.opacity(Studio.on ? 0 : 0.35), radius: 12, y: 5)
                         .padding(.top, 4)
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .accessibilityAddTraits(.isStaticText)

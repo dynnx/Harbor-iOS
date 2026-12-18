@@ -51,6 +51,7 @@ final class TrackerHub {
     /// Called once shortly after launch: refreshes what the trackers know.
     func appLaunched() {
         Task { await trakt.syncIfStale() }
+        Task { await simkl.syncIfStale() }
         Task { await AniListLibrary.shared.refreshIfStale() }
     }
 

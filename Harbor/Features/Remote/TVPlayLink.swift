@@ -35,7 +35,7 @@ struct TVCastSwitch: View {
         .tint(Color.accent)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: Studio.on ? 12 : Radius.lg, style: .continuous))
     }
 }
 
@@ -59,8 +59,9 @@ struct TVTitleLink: View {
                 }
                 .foregroundStyle(Color.ink)
                 .padding(.horizontal, 16)
+                .transformEnvironment(\.font) { if Studio.on { $0 = .studio(Studio.bodySize) } }
                 .frame(minHeight: 52)
-                .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: Studio.on ? 12 : Radius.lg, style: .continuous))
             }
             .buttonStyle(.pressScale)
         }

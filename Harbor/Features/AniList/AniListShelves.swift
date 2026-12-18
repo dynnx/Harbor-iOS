@@ -52,7 +52,7 @@ extension AniListEntry {
     var nextLabel: String {
         if kind == .anime, format == "MOVIE" { return "Film" }
         var s = "\(kind == .anime ? "Episode" : "Chapter") \(nextNumber)"
-        if let behind, behind > 1 { s += " · \(behind) to watch" }
+        if let behind, behind > 1 { s += "\(Studio.on ? ", " : " · ")\(behind) to watch" }
         return s
     }
     /// "in 3 days", "in 5 hr."
@@ -65,6 +65,15 @@ struct AniListContinueCard: View {
     let entry: AniListEntry
 
     var body: some View {
+        if Studio.on {
+            HomeArtCard(meta: entry.meta, picture: (entry.banner ?? entry.cover).flatMap(URL.init(string:)), line: HomeWords.line(entry.nextLabel, "Up next"))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([entry.title, entry.nextLabel, "Up next", "AniList"].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityAddTraits(.isButton)
+        } else { classic }
+    }
+
+    private var classic: some View {
         ContinueCardFrame(title: entry.title, subtitle: entry.nextLabel, status: "Up next",
                           backdrop: (entry.banner ?? entry.cover).flatMap(URL.init(string:)), fraction: nil, source: "AniList")
     }
@@ -112,7 +121,7 @@ struct AniListRail: View {
     @State private var editing: AniListEntry?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
             SectionHeader(title: title, subtitle: subtitle)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Spacing.rail) {
@@ -212,8 +221,8 @@ struct ContinueReadingRail: View {
     var body: some View {
         let items = Array(ReadingItem.current().prefix(MangaStore.continueLimit))
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Continue Reading")
+            VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
+                SectionHeader(title: HomeRailsStore.shared.title(.reading, Studio.on ? "Continue reading" : "Continue Reading"), subtitle: Studio.on ? "Manga, books and light novels" : nil)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Spacing.rail) {
                         ForEach(items) { item in
@@ -238,9 +247,15 @@ struct ContinueReadingRail: View {
         }
     }
 
+    private func caption(_ e: MangaProgressEntry) -> String {
+        let pages = max(e.totalPages, e.page)
+        if Studio.on { return e.completed == true ? "\(e.chapterLabel), read" : "\(e.chapterLabel), page \(e.page) of \(pages)" }
+        return e.completed == true ? "\(e.chapterLabel) · read" : "\(e.chapterLabel) · p. \(e.page)/\(pages)"
+    }
+
     private func local(_ e: MangaProgressEntry) -> some View {
         let card = MangaCard(manga: e.summary, width: 118,
-                             caption: e.completed == true ? "\(e.chapterLabel) · read" : "\(e.chapterLabel) · p. \(e.page)/\(max(e.totalPages, e.page))",
+                             caption: caption(e),
                              fraction: e.fraction)
         return Group {
             if TVMangaLink.needsSource(e.id) {

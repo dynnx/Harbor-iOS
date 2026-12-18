@@ -23,8 +23,8 @@ struct SportsSkatingView: View {
         let coming = all.filter { $0.state(at: now) == .upcoming }
         let over = all.filter { $0.state(at: now) == .over }
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                header
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 28 : 20) {
+                if Studio.on { StudioPageHeader(title: sport.title, caption: sport.blurb + " Tap the bell to hear on the morning an event starts.").padding(.bottom, -12) } else { header }
                 chips
                 if !live.isEmpty {
                     section("On now") { ForEach(live) { SportsSkatingRow(event: $0, isLive: true) } }
@@ -52,7 +52,7 @@ struct SportsSkatingView: View {
                     }
                     .buttonStyle(.plain)
                     if showsEarlier {
-                        VStack(spacing: 10) { ForEach(over.reversed()) { resultRow($0) } }
+                        VStack(spacing: Studio.on ? 8 : 10) { ForEach(over.reversed()) { resultRow($0) } }
                             .padding(.horizontal, Spacing.page)
                     }
                 }
@@ -62,7 +62,7 @@ struct SportsSkatingView: View {
             .padding(.top, 6).padding(.bottom, 40)
         }
         .harborBackground()
-        .navigationTitle(sport.title)
+        .sportsBarTitle(sport.title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $podiumEvent) { SportsSkatingPodiumView(event: $0, podiums: results.podiums(for: $0)) }
         .task { if sport == .ice { await results.load() } }
@@ -81,7 +81,7 @@ struct SportsSkatingView: View {
     }
 
     private func section<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: SportsGap.heading) {
             Text(title).font(.display(19)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
             rows()
         }
@@ -134,10 +134,56 @@ struct SportsSkatingRow: View {
     @State private var reminders = SportsReminders.shared
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 12) {
+            VStack(spacing: 1) {
+                Text(event.startDate(), format: .dateTime.month(.abbreviated)).font(.studio(Studio.microSize)).foregroundStyle(Color.inkSubtle)
+                Text(event.startDate(), format: .dateTime.day()).font(.studio(19, .semibold)).monospacedDigit().foregroundStyle(isOver ? Color.inkMuted : Color.ink)
+            }
+            .frame(width: 48, height: 52)
+            .background(Color.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    if isLive { SportsLivePill(text: "On now") }
+                    Text(event.name).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(isOver ? Color.inkMuted : Color.ink).lineLimit(2)
+                    if event.major, !isOver { Image(systemName: "trophy.fill").font(.system(size: 11)).foregroundStyle(Color.inkSubtle).accessibilityLabel("Major event") }
+                }
+                Text("\(event.city), \(event.dates)").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(1)
+                Text([event.discipline.name, event.junior ? "Juniors" : nil, event.detail].compactMap { $0 }.joined(separator: ", "))
+                    .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle).lineLimit(2)
+                ForEach(winners, id: \.category) { podium in
+                    if let gold = podium.places.first {
+                        Text("\(podium.category): \(gold.name), \(gold.nation)").font(.studio(Studio.metaSize)).foregroundStyle(Color.ink).lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 4)
+            if !winners.isEmpty {
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.inkSubtle)
+            } else if event.state() == .upcoming {
+                let on = reminders.isSet(event)
+                Button { Task { await reminders.toggle(event) } } label: {
+                    Image(systemName: on ? "bell.fill" : "bell").font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(on ? Color.ink : Color.inkMuted).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(on ? "Reminder set for \(event.name)" : "Remind me when \(event.name) starts")
+            }
+        }
+        .padding(12)
+        .studioGroup()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var classic: some View {
         HStack(spacing: 12) {
             VStack(spacing: 0) {
-                Text(event.startDate(), format: .dateTime.month(.abbreviated)).font(.system(size: 11, weight: .bold)).textCase(.uppercase)
-                Text(event.startDate(), format: .dateTime.day()).font(.system(size: 22, weight: .semibold, design: .rounded))
+                Text(event.startDate(), format: .dateTime.month(.abbreviated)).font(.system(size: 11, weight: .sportsBold)).textCase(.uppercase)
+                Text(event.startDate(), format: .dateTime.day()).font(.system(size: 22, weight: .semibold, design: .sportsRounded))
             }
             .foregroundStyle(isOver ? Color.inkSubtle : event.discipline.color)
             .frame(width: 52, height: 56)
@@ -146,7 +192,7 @@ struct SportsSkatingRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if isLive {
-                        Text("ON NOW").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
+                        Text("ON NOW").font(.system(size: 10, weight: .sportsHeavy)).foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2).background(Color.danger, in: Capsule())
                     }
                     Text(event.name).font(.system(size: 15.5, weight: .semibold)).foregroundStyle(isOver ? Color.inkMuted : Color.ink).lineLimit(2)
@@ -175,7 +221,7 @@ struct SportsSkatingRow: View {
             }
         }
         .padding(10)
-        .harborCard(fill: isLive ? Color.elevated : Color.surface)
+        .sportsCard(fill: isLive ? Color.elevated : Color.surface)
         .opacity(isOver && winners.isEmpty ? 0.75 : 1)
         .accessibilityElement(children: .combine)
     }
@@ -190,6 +236,40 @@ struct SportsSkatingCard: View {
     var sport: SportsCalendarSport = .ice
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let now = Date(), spot = SportsSkating.spotlight(sport, at: now)
+        return VStack(alignment: .leading, spacing: Studio.headerGap) {
+            SportsSectionTitle(title: sport.title, note: spot.isEmpty ? nil : spot[0].state(at: now) == .live ? "On now" : countdown(spot[0], now).replacingOccurrences(of: " · in", with: " in"), route: sport.route)
+            if spot.isEmpty {
+                Text("The season is over. \(sport.nextSeason)").font(.studio(Studio.labelSize)).foregroundStyle(Color.inkMuted).padding(.horizontal, Spacing.page)
+            } else {
+                NavigationLink(value: sport.route) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(spot) { event in
+                            HStack(spacing: 12) {
+                                Image(systemName: event.discipline.symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.inkMuted).frame(width: 24)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(event.fullName).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(Color.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                                    Text("\(event.city), \(event.dates)").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).lineLimit(1)
+                                }
+                                .multilineTextAlignment(.leading)
+                                Spacer(minLength: 4)
+                                if event.state(at: now) == .live { SportsLivePill(text: "On now") }
+                            }
+                        }
+                    }
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading).studioGroup()
+                }
+                .buttonStyle(.pressScale).padding(.horizontal, Spacing.page)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         let now = Date(), spot = SportsSkating.spotlight(sport, at: now)
         NavigationLink(value: sport.route) {
             VStack(alignment: .leading, spacing: 10) {
@@ -217,7 +297,7 @@ struct SportsSkatingCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .harborCard()
+            .sportsCard()
         }
         .buttonStyle(.pressScale)
         .padding(.horizontal, Spacing.page)
@@ -236,24 +316,29 @@ struct SportsSkatingOffer: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: sport.symbol).font(.system(size: 22)).foregroundStyle(Color.accent).frame(width: 36, height: 36)
-                .background(Color.accentSoft, in: Circle())
+            Image(systemName: sport.symbol).font(.system(size: Studio.on ? 18 : 22)).foregroundStyle(Studio.on ? Color.inkMuted : Color.accent).frame(width: Studio.on ? 24 : 36, height: Studio.on ? 22 : 36)
+                .background(Studio.on ? Color.clear : Color.accentSoft, in: Circle())
             VStack(alignment: .leading, spacing: 8) {
                 Text("New: \(sport.title.lowercased())").font(.system(size: 15.5, weight: .semibold)).foregroundStyle(Color.ink)
                 Text(sport.blurb + " Every event of the season, with reminders.")
                     .font(.system(size: 13.5)).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
+                if Studio.on {
+                    HStack(spacing: 10) {
+                        Button("Add it") { Haptics.success(); withAnimation(.studioBase) { favorites.setWatches(sport, true) } }.buttonStyle(.studio(.secondary))
+                        Button("No thanks") { withAnimation(.studioBase) { favorites.setWatches(sport, false) } }.buttonStyle(.studio(.quiet))
+                    }
+                } else { HStack(spacing: 10) {
                     Button("Add it") { Haptics.success(); withAnimation(.harbor()) { favorites.setWatches(sport, true) } }
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.onAccent)
                         .padding(.horizontal, 16).frame(minHeight: 36).background(Color.accent, in: Capsule())
                     Button("No thanks") { withAnimation(.harbor()) { favorites.setWatches(sport, false) } }
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.inkMuted).frame(minHeight: 36)
-                }
+                } }
             }
             Spacer(minLength: 0)
         }
         .padding(14)
-        .harborCard()
+        .sportsCard()
         .padding(.horizontal, Spacing.page)
     }
 }

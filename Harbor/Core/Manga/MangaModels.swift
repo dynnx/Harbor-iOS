@@ -37,10 +37,13 @@ struct MangaChapter: Codable, Hashable, Identifiable {
     var externalURL: String?
     var volume: String?
 
+    private static let publishers = ["mangaplus.shueisha.co.jp": "MANGA Plus", "viz.com": "VIZ", "kmanga.kodansha.com": "K MANGA", "comikey.com": "Comikey",
+                                     "bookwalker.jp": "BookWalker", "webtoons.com": "WEBTOON", "tapas.io": "Tapas", "azuki.co": "Azuki", "j-novel.club": "J-Novel Club"]
     /// The whole chapter number trackers count in: 12 for "12.5", nil for unnumbered extras.
     var trackedNumber: Int? { chapter.flatMap(Double.init).map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } }
     var externalSite: String? {
-        externalURL.flatMap { URL(string: $0)?.host }?.replacingOccurrences(of: "www.", with: "")
+        guard let host = externalURL.flatMap({ URL(string: $0)?.host })?.replacingOccurrences(of: "www.", with: "") else { return nil }
+        return Self.publishers.first { host == $0.key || host.hasSuffix("." + $0.key) }?.value ?? host
     }
 
     /// What the source lacks between the last chapter read and this one: "Chapters 1001–1147 aren't on this source."
