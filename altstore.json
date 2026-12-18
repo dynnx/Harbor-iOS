@@ -26,6 +26,16 @@
       ],
       "versions": [
         {
+          "version": "1.3.2",
+          "buildVersion": "6",
+          "marketingVersion": "1.3.2",
+          "date": "2026-12-18",
+          "localizedDescription": "**Fixed**\n- A broken add-on's error message (like \"[❌] Flix-Streams, 404\") no longer shows up as a movie or a source. Harbor skips it and asks the next add-on.\n- Movies that were found but had no sources: when an add-on doesn't know a title by one of its ids, Harbor now tries the other one.\n- \"Add a TMDB key\" in Discover opened a page with no place for the TMDB key. Now it's the first box.\n\n**Also new**\n- Discover is a simple catalog again, without the big banner. Books, Live TV, Sports, Kids, Awards and Lists are buttons at the top, and your daily picks moved to \"For you\".\n- Settings icons have their colors back.\n- Manga: zoom the whole strip with a pinch or a double tap, and a double tap on a tall page fills the width.",
+          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.3.2/Harbor-iOS.ipa",
+          "size": 34401525,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.3.1",
           "buildVersion": "5",
           "marketingVersion": "1.3.1",
