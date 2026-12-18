@@ -4,9 +4,9 @@
 
 # Harbor for iPhone and iPad
 
-Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, in a native app.
+Movies, shows, anime, manga, books, sports and live TV from the Stremio addons you choose, in a native app.
 
-[**Install**](#install) · [**Harbor for Apple TV**](https://github.com/dynnx/HarborTV) · [**Harbor for Google TV**](https://github.com/dynnx/HarborGoogleTV) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
+[**Install**](#install) · [**Harbor for Apple TV**](https://github.com/dynnx/HarborTV) · [**Harbor for Google TV**](https://github.com/dynnx/HarborGoogleTV) · [**Harbor Plus for Mac**](https://github.com/dynnx/HarborMac) · [**Harbor Server**](https://github.com/dynnx/HarborServer)
 
 <img src="docs/images/home.jpg" width="23%" alt="Home"> <img src="docs/images/discover.jpg" width="23%" alt="Discover"> <img src="docs/images/manga.jpg" width="23%" alt="Manga"> <img src="docs/images/detail.jpg" width="23%" alt="A movie page">
 
@@ -20,9 +20,11 @@ Movies, shows, anime, manga, sports and live TV from the Stremio addons you choo
 | Device | App | Get it |
 | --- | --- | --- |
 | iPhone, iPad | **Harbor for iPhone and iPad** (you are here) | [Install](#install) |
+| Mac | [Harbor Plus for Mac](https://github.com/dynnx/HarborMac) | [Install](https://github.com/dynnx/HarborMac#install) |
 | Apple TV | [Harbor for Apple TV](https://github.com/dynnx/HarborTV) | [Install](https://github.com/dynnx/HarborTV#install) |
 | Google TV, Android TV | [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) | [Install](https://github.com/dynnx/HarborGoogleTV#install) |
-| Mac, Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
+| Any browser, from your own computer | [Harbor Server](https://github.com/dynnx/HarborServer) | [Install](https://github.com/dynnx/HarborServer#install) |
+| Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
 
 Have Harbor on a TV too? Your iPhone becomes the [remote for it](#use-it-as-your-tv-remote).
 
@@ -88,13 +90,15 @@ Every step is optional.
 - **Player:** mpv, so nearly every format plays. Picture in picture, skip intro, subtitles and gestures.
 - **Discover:** genres, awards, a swipeable queue and Surprise Me.
 - **Manga:** MangaDex, your own Suwayomi server, or Seanime manga extensions you add by link.
-- **Live TV:** your M3U or Xtream playlists with a programme guide and multiview.
-- **Sports:** live scores, game and team pages and esports, for the teams and sports you pick.
+- **Books:** one library over free sources such as Project Gutenberg and the Internet Archive, plus audiobooks and your own book servers.
+- **Live TV:** your M3U or Xtream playlists with a programme guide and multiview, and free channel lists you can choose to add.
+- **Sports:** live scores, game and team pages and esports, for the teams and sports you pick, with a widget and Lock Screen scores.
 - **Offline:** download movies, episodes and manga. Without a connection, Harbor shows what's saved. Only direct video files can be downloaded, such as debrid links.
-- **Casting** to Chromecast and DLNA.
+- **Casting** to AirPlay, Chromecast, Roku, DLNA and other Harbor apps, from one list.
+- **The same on every device:** sign in with GitHub and your profiles, themes, teams and settings follow you. With a passphrase only you know, keys, sign-ins, addons and extensions come along too, encrypted.
 - **Together:** watch in sync with friends.
 - **Your servers and lists:** Plex, Jellyfin, Emby, Trakt, Simkl, AniList and MyAnimeList.
-- **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on.
+- **Language learning:** [Subling](https://github.com/dynnx/Subling)'s dual subtitles and word look-up, off until you turn it on.
 
 ## Use it as your TV remote
 

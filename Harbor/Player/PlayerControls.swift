@@ -233,11 +233,8 @@ struct PlayerControls: View {
                     }
                     .accessibilityLabel("Playback speed")
                 }
-                PlayerPillButton(symbol: "captions.bubble", title: titles ? "Audio & Subtitles" : "Tracks",
-                                 showsTitle: titles) {
-                    vm.open(.tracks)
-                }
-                .accessibilityLabel("Audio and subtitles")
+                PlayerPillButton(symbol: "waveform", title: "Audio", showsTitle: titles) { vm.open(.audio) }
+                PlayerPillButton(symbol: "captions.bubble", title: "Subtitles", showsTitle: titles) { vm.open(.subtitles) }
                 if !vm.sources.isEmpty {
                     PlayerPillButton(symbol: "square.stack.3d.up", title: "Sources", showsTitle: titles) {
                         vm.open(.sources)
@@ -273,7 +270,7 @@ struct PlayerControls: View {
 // MARK: - Studio
 
 /// Studio's controls: a back arrow and the title at the top left, one thin line at the bottom, and under it the
-/// time, play with a skip either side in the middle, and the volume at the right.
+/// time, play with a skip either side in the middle, and the menus at the right. The phone has its own volume buttons.
 private struct StudioPlayerControls: View {
     let vm: PlayerViewModel
     let close: () -> Void
@@ -427,10 +424,7 @@ private struct StudioPlayerControls: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     transport
-                    HStack(spacing: 2) {
-                        streamTools(stretch: false)
-                        StudioPlayerVolume(vm: vm)
-                    }
+                    HStack(spacing: 2) { streamTools(stretch: false) }
                     .padding(.trailing, -10)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
@@ -438,9 +432,7 @@ private struct StudioPlayerControls: View {
                     HStack(spacing: 0) {
                         StudioPlayerTime(vm: vm)
                         Spacer(minLength: 8)
-                        StudioPlayerVolume(vm: vm).padding(.trailing, -10)
                     }
-                    .zIndex(1)
                     transport
                     HStack(spacing: 0) { pictureTools(stretch: true); streamTools(stretch: true) }.padding(.horizontal, -10)
                 }
@@ -469,7 +461,8 @@ private struct StudioPlayerControls: View {
         if vm.request.episodes.count > 1 {
             PlayerGlyphButton(symbol: "list.number", label: "Episodes", stretches: stretch) { vm.open(.episodes) }
         }
-        PlayerGlyphButton(symbol: "captions.bubble", label: "Audio and subtitles", stretches: stretch) { vm.open(.tracks) }
+        PlayerGlyphButton(symbol: "waveform", label: "Audio", stretches: stretch) { vm.open(.audio) }
+        PlayerGlyphButton(symbol: "captions.bubble", label: "Subtitles", stretches: stretch) { vm.open(.subtitles) }
         PlayerGlyphButton(symbol: "ellipsis", label: "More", stretches: stretch) { vm.open(.more) }
     }
 
@@ -484,40 +477,6 @@ private struct StudioPlayerControls: View {
             PlayerOrientation.setLocked(vm.rotationLocked)
             vm.showToast(vm.rotationLocked ? "Rotation locked" : "Rotation unlocked")
             vm.scheduleHide()
-        }
-    }
-}
-
-/// The speaker at the bottom right. A tap puts a slider over it; its own speaker mutes.
-private struct StudioPlayerVolume: View {
-    let vm: PlayerViewModel
-    @State private var open = false
-
-    private var level: Double { vm.isMuted ? 0 : vm.volume }
-    private var symbol: String { level <= 0 ? "speaker.slash" : (level < 50 ? "speaker.wave.1" : "speaker.wave.2") }
-
-    var body: some View {
-        PlayerGlyphButton(symbol: symbol, label: "Volume", value: "\(Int(level.rounded())) percent", isOn: open) {
-            withAnimation(.easeOut(duration: 0.15)) { open.toggle() }
-            vm.scheduleHide()
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if open {
-                HStack(spacing: 4) {
-                    PlayerGlyphButton(symbol: symbol, label: vm.isMuted ? "Unmute" : "Mute") {
-                        vm.toggleMute(showHUD: false)
-                        vm.scheduleHide()
-                    }
-                    Slider(value: Binding(get: { level }, set: { vm.setVolume($0, showHUD: false); vm.scheduleHide() }), in: 0...100)
-                        .tint(Color.ink).frame(width: 170)
-                        .accessibilityLabel("Volume")
-                }
-                .padding(.leading, 4).padding(.trailing, 18)
-                .frame(height: 52)
-                .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .offset(y: -74)
-                .transition(.opacity)
-            }
         }
     }
 }

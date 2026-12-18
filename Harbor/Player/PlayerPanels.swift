@@ -73,7 +73,8 @@ private struct PlayerPanel: View {
 
     private var title: String {
         switch panel {
-        case .tracks: "Audio & Subtitles"
+        case .audio: "Audio"
+        case .subtitles: "Subtitles"
         case .sources: "Sources"
         case .speed: "Playback speed"
         case .more: "More"
@@ -122,7 +123,8 @@ private struct PlayerPanel: View {
 
     @ViewBuilder private var content: some View {
         switch panel {
-        case .tracks: TracksPanel(vm: vm)
+        case .audio: AudioPanel(vm: vm)
+        case .subtitles: SubtitlesPanel(vm: vm)
         case .sources: SourcesPanel(vm: vm)
         case .speed: SpeedPanel(vm: vm)
         case .more: MorePanel(vm: vm)
@@ -175,12 +177,45 @@ private struct PlayerPanel: View {
 
 // MARK: Audio & subtitles
 
-private struct TracksPanel: View {
+private struct AudioPanel: View {
+    let vm: PlayerViewModel
+
+    var body: some View {
+        if vm.audioTracks.isEmpty {
+            EmptyPanelNote(text: "No audio tracks")
+        }
+        ForEach(vm.audioTracks) { track in
+            PlayerPanelRow(title: track.title ?? track.languageName, detail: track.panelDetail,
+                           isSelected: track.isSelected) {
+                vm.selectAudio(track)
+            }
+        }
+        PlayerSectionHeader(title: "Sync")
+        PlayerStepperRow(title: "Audio delay", value: vm.audioDelay.delayString,
+                         decrement: { vm.nudgeAudioDelay(-0.05) }, increment: { vm.nudgeAudioDelay(0.05) },
+                         reset: vm.audioDelay == 0 ? nil : { vm.nudgeAudioDelay(-vm.audioDelay) })
+    }
+}
+
+private extension PlayerTrack {
+    var panelDetail: String {
+        var parts: [String] = []
+        if title != nil { parts.append(languageName) }
+        if let codec = codecLabel { parts.append(codec) }
+        if kind == .audio, let channels = channelLabel { parts.append(channels) }
+        if isDefault { parts.append("Default") }
+        if isForced { parts.append("Forced") }
+        if isExternal { parts.append("External") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+private struct SubtitlesPanel: View {
     let vm: PlayerViewModel
     @State private var tab = Tab.subtitles
 
     enum Tab: String, CaseIterable, Identifiable {
-        case audio = "Audio", subtitles = "Subtitles", style = "Style"
+        case subtitles = "Subtitles", style = "Style"
         var id: String { rawValue }
     }
 
@@ -197,26 +232,9 @@ private struct TracksPanel: View {
         }
 
         switch tab {
-        case .audio: audio
         case .subtitles: subtitles
         case .style: style
         }
-    }
-
-    @ViewBuilder private var audio: some View {
-        if vm.audioTracks.isEmpty {
-            EmptyPanelNote(text: "No audio tracks")
-        }
-        ForEach(vm.audioTracks) { track in
-            PlayerPanelRow(title: track.title ?? track.languageName, detail: detail(for: track),
-                           isSelected: track.isSelected) {
-                vm.selectAudio(track)
-            }
-        }
-        PlayerSectionHeader(title: "Sync")
-        PlayerStepperRow(title: "Audio delay", value: vm.audioDelay.delayString,
-                         decrement: { vm.nudgeAudioDelay(-0.05) }, increment: { vm.nudgeAudioDelay(0.05) },
-                         reset: vm.audioDelay == 0 ? nil : { vm.nudgeAudioDelay(-vm.audioDelay) })
     }
 
     @ViewBuilder private var subtitles: some View {
@@ -226,7 +244,7 @@ private struct TracksPanel: View {
         if !vm.embeddedSubtitles.isEmpty {
             PlayerSectionHeader(title: "In this file")
             ForEach(vm.embeddedSubtitles) { track in
-                PlayerPanelRow(title: track.title ?? track.languageName, detail: detail(for: track),
+                PlayerPanelRow(title: track.title ?? track.languageName, detail: track.panelDetail,
                                isSelected: track.isSelected) {
                     vm.selectSubtitle(track)
                 }
@@ -256,7 +274,7 @@ private struct TracksPanel: View {
                 vm.selectSecondarySubtitle(nil)
             }
             ForEach(vm.subtitleTracks.filter { !$0.isSelected }) { track in
-                PlayerPanelRow(title: track.title ?? track.languageName, detail: detail(for: track),
+                PlayerPanelRow(title: track.title ?? track.languageName, detail: track.panelDetail,
                                isSelected: vm.secondarySubtitleID == track.id) {
                     vm.selectSecondarySubtitle(track)
                 }
@@ -282,17 +300,6 @@ private struct TracksPanel: View {
         .tint(Color.accent)
         .padding(.horizontal, 14)
         .frame(minHeight: 52)
-    }
-
-    private func detail(for track: PlayerTrack) -> String {
-        var parts: [String] = []
-        if track.title != nil { parts.append(track.languageName) }
-        if let codec = track.codecLabel { parts.append(codec) }
-        if track.kind == .audio, let channels = track.channelLabel { parts.append(channels) }
-        if track.isDefault { parts.append("Default") }
-        if track.isForced { parts.append("Forced") }
-        if track.isExternal { parts.append("External") }
-        return parts.joined(separator: " · ")
     }
 }
 

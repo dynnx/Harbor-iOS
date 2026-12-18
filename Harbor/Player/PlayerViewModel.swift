@@ -15,7 +15,7 @@ final class PlayerViewModel {
     }
 
     enum Panel: String, Identifiable {
-        case tracks, sources, speed, more, channels, picture, episodes, harbors
+        case audio, subtitles, sources, speed, more, channels, picture, episodes, harbors
         var id: String { rawValue }
     }
 
