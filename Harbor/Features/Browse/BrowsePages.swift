@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pages Discover and a title's own page lead to.
 enum BrowseRoute: Hashable {
-    case moods, collections, franchises, lists, keys
+    case forYou, moods, collections, franchises, lists, keys
     case brands(BrowseBrandKind)
     case brand(BrowseBrandKind, id: Int, name: String)
     case service(String)
@@ -12,6 +12,7 @@ enum BrowseRoute: Hashable {
 
     @MainActor @ViewBuilder var destination: some View {
         switch self {
+        case .forYou: DiscoverForYou()
         case .moods: BrowseMoodsView()
         case .collections: BrowseCollectionsView()
         case .franchises: BrowseFranchisesView()
@@ -27,6 +28,8 @@ enum BrowseRoute: Hashable {
     #if DEBUG
     init?(debug parts: [String]) {
         switch parts.first {
+        case "foryou": self = .forYou
+        case "keys": self = .keys
         case "moods": self = .moods
         case "collections": self = .collections
         case "franchises": self = .franchises

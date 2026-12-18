@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Discover tab: pick a type, a catalog and (optionally) a genre, then scroll an endless poster grid.
+/// Discover tab: the other pages as buttons, then a type, a catalog and (optionally) a genre over an endless poster grid.
+/// No banner here: Home already has one.
 struct DiscoverView: View {
     @AppStorage("discover.type") private var storedType = ""
     @AppStorage("discover.catalog") private var storedCatalog = ""
     @AppStorage("discover.genre") private var storedGenre = ""
     @AppStorage("discover.genresExpanded") private var genresExpanded = true
-    @AppStorage("discover.page") private var page = "foryou"
 
     // Everything below is derived from the stored selection and validated against the installed
     // addons, so removing an addon never leaves the screen pointing at a catalog that is gone.
@@ -35,28 +35,16 @@ struct DiscoverView: View {
 
     // MARK: Studio
 
-    private static let panes = [("foryou", "For you"), ("catalogs", "Catalogs")]
-
-    /// The title and the two panes, on the artwork or on the page.
-    private func studioHeader(onArt: Bool) -> some View {
-        StudioPageHeader(title: "Discover") { StudioSegments(options: Self.panes, selection: $page, onArt: onArt) }
-    }
-
     private var studio: some View {
-        GeometryReader { geo in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if page == "foryou" {
-                        DiscoverForYou(links: AnyView(studioLinks), header: { AnyView(studioHeader(onArt: $0)) }, topInset: geo.safeAreaInsets.top)
-                    } else {
-                        studioHeader(onArt: false).padding(.bottom, 10)
-                        catalogBrowser
-                    }
-                }
-                .padding(.bottom, 28)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                StudioPageHeader(title: "Discover") { EmptyView() }
+                studioLinks.padding(.top, 10).padding(.bottom, 14)
+                catalogBrowser
             }
-            .studioBarTitle("Discover")
+            .padding(.bottom, 28)
         }
+        .studioBarTitle("Discover")
     }
 
     /// The other pages as an even set of tiles, then the ways to filter titles as one row of smaller ones.
@@ -70,22 +58,19 @@ struct DiscoverView: View {
                 NavigationLink(value: SportsRoute.hub) { DiscoverPageButton(title: "Sports", symbol: "sportscourt") }
                 NavigationLink(value: KidsRoute()) { DiscoverPageButton(title: "Kids", symbol: "teddybear") }
                 NavigationLink(value: AwardsRoute()) { DiscoverPageButton(title: "Awards", symbol: "trophy") }
-                if !VideoSites.shared.usable.isEmpty {
-                    NavigationLink(value: VideoSitesRoute.hub) { DiscoverPageButton(title: "Video sites", symbol: "play.rectangle.on.rectangle") }
-                } else {
-                    NavigationLink(value: BrowseRoute.lists) { DiscoverPageButton(title: "Lists", symbol: "list.number") }
-                }
+                NavigationLink(value: BrowseRoute.lists) { DiscoverPageButton(title: "Lists", symbol: "list.number") }
             }
             .padding(.horizontal, Spacing.page)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    NavigationLink(value: BrowseRoute.forYou) { DiscoverTile(title: "For you", symbol: "sparkles") }
+                    if !VideoSites.shared.usable.isEmpty {
+                        NavigationLink(value: VideoSitesRoute.hub) { DiscoverTile(title: "Video sites", symbol: "play.rectangle.on.rectangle") }
+                    }
                     NavigationLink(value: BrowseRoute.moods) { DiscoverTile(title: "Moods", symbol: "theatermasks") }
                     NavigationLink(value: BrowseRoute.collections) { DiscoverTile(title: "Collections", symbol: "square.stack") }
                     NavigationLink(value: BrowseRoute.brands(.studio)) { DiscoverTile(title: "Studios", symbol: "building.2") }
                     NavigationLink(value: BrowseRoute.brands(.network)) { DiscoverTile(title: "Networks", symbol: "antenna.radiowaves.left.and.right") }
-                    if !VideoSites.shared.usable.isEmpty {
-                        NavigationLink(value: BrowseRoute.lists) { DiscoverTile(title: "Curated lists", symbol: "list.number") }
-                    }
                     DiscoverQuickActions()
                 }
                 .padding(.horizontal, Spacing.page)
@@ -100,52 +85,50 @@ struct DiscoverView: View {
     private var classic: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HarborSegments("Discover", selection: $page, options: Self.panes)
-                    .padding(.horizontal, Spacing.page).padding(.vertical, 8)
-                if page == "foryou" { DiscoverForYou(links: AnyView(links)) } else { catalogBrowser }
+                classicLinks.padding(.top, 8).padding(.bottom, 14)
+                catalogBrowser
             }
             .padding(.bottom, 28)
         }
     }
 
-    private var links: some View {
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    NavigationLink(value: SportsRoute.hub) {
-                        Label("Sports", systemImage: "sportscourt.fill").font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-                    }
-                    if !ParentalStore.shared.hidesLiveTV {
-                        NavigationLink(value: LiveTVRoute()) {
-                            Label("Live TV", systemImage: "tv.fill").font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 46)
-                                .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-                        }
-                    }
-                    NavigationLink(value: AwardsRoute()) {
-                        Label("Awards", systemImage: "trophy.fill").font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-                    }
+    private var classicLinks: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DiscoverPages {
+                NavigationLink(value: BooksRoute()) { classicPage("Books", "books.vertical.fill") }
+                if !ParentalStore.shared.hidesLiveTV {
+                    NavigationLink(value: LiveTVRoute()) { classicPage("Live TV", "tv.fill") }
                 }
-                HStack(spacing: 10) {
-                    NavigationLink(value: BooksRoute()) {
-                        Label("Books", systemImage: "books.vertical.fill").font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-                    }
-                    if !VideoSites.shared.usable.isEmpty {
-                        NavigationLink(value: VideoSitesRoute.hub) {
-                            Label("Video sites", systemImage: "play.rectangle.on.rectangle.fill").font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 46)
-                                .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-                        }
-                    }
-                }
+                NavigationLink(value: SportsRoute.hub) { classicPage("Sports", "sportscourt.fill") }
+                NavigationLink(value: KidsRoute()) { classicPage("Kids", "teddybear.fill") }
+                NavigationLink(value: AwardsRoute()) { classicPage("Awards", "trophy.fill") }
+                NavigationLink(value: BrowseRoute.lists) { classicPage("Lists", "list.number") }
             }
             .foregroundStyle(Color.ink)
             .padding(.horizontal, Spacing.page)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    NavigationLink(value: BrowseRoute.forYou) { PlaceLabel(title: "For you", symbol: "sparkles") }
+                    if !VideoSites.shared.usable.isEmpty {
+                        NavigationLink(value: VideoSitesRoute.hub) { PlaceLabel(title: "Video sites", symbol: "play.rectangle.on.rectangle") }
+                    }
+                    NavigationLink(value: BrowseRoute.moods) { PlaceLabel(title: "Moods", symbol: "theatermasks") }
+                    NavigationLink(value: BrowseRoute.collections) { PlaceLabel(title: "Collections", symbol: "square.stack.3d.up") }
+                    NavigationLink(value: BrowseRoute.brands(.studio)) { PlaceLabel(title: "Studios", symbol: "building.2") }
+                    NavigationLink(value: BrowseRoute.brands(.network)) { PlaceLabel(title: "Networks", symbol: "antenna.radiowaves.left.and.right") }
+                    DiscoverQuickActions()
+                }
+                .padding(.horizontal, Spacing.page)
+            }
+            .scrollClipDisabled()
+        }
+        .buttonStyle(.pressScale)
+    }
+
+    private func classicPage(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
     }
 
     @ViewBuilder private var catalogBrowser: some View {
@@ -314,7 +297,7 @@ struct DiscoverTile: View {
     }
 }
 
-/// The pages in rows of three equal tiles, two with very large text. Lists fills the sixth place when there are no video sites.
+/// The pages in rows of three equal tiles, two with very large text.
 private struct DiscoverPages<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.dynamicTypeSize) private var typeSize
