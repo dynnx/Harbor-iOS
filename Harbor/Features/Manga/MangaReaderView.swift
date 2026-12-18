@@ -613,8 +613,11 @@ extension View { func mangaPageLook() -> some View { modifier(MangaPageLookModif
 
 // MARK: - Vertical strip
 
-/// Desktop's "long" mode: every page stacked in one scroll, chapter after chapter. Pinch (or double-tap) widens
-/// the strip, which then also scrolls sideways.
+/// Desktop's "long" mode: every page stacked in one scroll, chapter after chapter. Pinch (or double-tap) zooms in on
+/// the spot under the fingers, and the strip then also moves sideways.
+///
+/// The pages keep their laid-out size while zoomed: the whole scroll view is drawn larger and made shorter to match, so
+/// the strip never has to work out its thousands of points of height again and the place being read stays put.
 struct MangaLongStrip: View {
     let model: MangaReaderModel
     let pixelWidth: Int
@@ -625,20 +628,18 @@ struct MangaLongStrip: View {
     /// False until the page to resume at was asked for; what shows before that isn't being read.
     @State private var settled = false
     @State private var front: MangaPageRef?
-    @State private var zoom: CGFloat = 1
-    @State private var zoomBase: CGFloat = 1
+    @State private var zoom = MangaStripZoom()
     private let store = MangaStore.shared
 
     var body: some View {
         GeometryReader { geo in
             // Sideways, a strip as wide as the screen shows a sliver of each page.
             let base = min(geo.size.width, max(geo.size.height * 0.95, 500))
-            let width = base * zoom
-            ScrollView([.vertical, .horizontal]) {
+            ScrollView(.vertical) {
                 LazyVStack(spacing: 0) {
                     ForEach(model.sections) { section in
                         ForEach(Array(section.pages.enumerated()), id: \.offset) { i, url in
-                            MangaStripPage(model: model, url: url, width: width, pixelWidth: pixelWidth)
+                            MangaStripPage(model: model, url: url, width: base, pixelWidth: pixelWidth)
                                 .padding(.bottom, store.prefs.pageGap ? 14 : 0)
                                 .id(MangaPageRef(section: section.id, page: i))
                         }
@@ -650,24 +651,29 @@ struct MangaLongStrip: View {
                             .onAppear { model.show(MangaPageRef(section: section.id, page: -1)) }
                     }
                 }
-                .frame(width: max(width, geo.size.width))
+                .frame(width: geo.size.width)
                 .scrollTargetLayout()
-                .background(alignment: .top) { MangaAutoScroller(isOn: model.autoScroll, speed: store.prefs.scrollSpeed) { model.autoScroll = false }.frame(width: 1, height: 1) }
+                .background(alignment: .top) {
+                    MangaAutoScroller(isOn: model.autoScroll, speed: store.prefs.scrollSpeed / zoom.scale) { model.autoScroll = false }.frame(width: 1, height: 1)
+                    MangaStripGestures(zoom: zoom).frame(width: 1, height: 1)
+                }
             }
             .scrollPosition(id: $position, anchor: .top)
             .onScrollTargetVisibilityChange(idType: MangaPageRef.self, threshold: 0.001) { arrived($0) }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .scrollIndicators(.hidden)
-            .simultaneousGesture(
-                MagnifyGesture()
-                    .onChanged { v in zoom = min(3, max(1, zoomBase * v.magnification)) }
-                    .onEnded { _ in zoomBase = zoom }
-            )
-            .onTapGesture(count: 2) {
-                withAnimation(.harbor(0.3)) { zoom = zoom > 1.01 ? 1 : 2 }
-                zoomBase = zoom
-            }
+            .frame(width: geo.size.width, height: geo.size.height / zoom.scale)
+            .scaleEffect(zoom.scale)
+            .offset(x: zoom.x)
+            .frame(width: geo.size.width, height: geo.size.height)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2, coordinateSpace: .local) { zoom.toggle(at: $0) }
             .onTapGesture { onTap() }
+            .onAppear {
+                zoom.fit(geo.size, pages: base)
+                // A strip held to a page would be pulled back to it.
+                zoom.letGo = { position = nil }
+            }
+            .onChange(of: geo.size) { zoom.fit(geo.size, pages: base) }
             .onChange(of: model.sections.count) { if let front { prefetch(front) } }
             .onChange(of: model.jumpTick) {
                 position = model.jump
@@ -712,6 +718,197 @@ struct MangaLongStrip: View {
     private func prefetch(_ p: MangaPageRef) {
         MangaImageLoader.shared.prefetch(model.upcoming(after: p, 4), widthPx: pixelWidth, crop: model.crops)
     }
+}
+
+/// How far the strip is zoomed in and moved sideways, and the sums that keep the spot under the fingers where it is.
+@MainActor @Observable
+final class MangaStripZoom {
+    private(set) var scale: CGFloat = 1
+    /// How far the middle of the strip is from the middle of the screen.
+    private(set) var x: CGFloat = 0
+    @ObservationIgnored weak var scroll: UIScrollView?
+    @ObservationIgnored var letGo: () -> Void = {}
+    @ObservationIgnored private var size = CGSize.zero
+    @ObservationIgnored private var pages: CGFloat = 0
+    @ObservationIgnored private var link: CADisplayLink?
+    @ObservationIgnored private var onFrame: ((Double) -> Bool)?
+    static let most: CGFloat = 4
+
+    func fit(_ size: CGSize, pages: CGFloat) {
+        self.size = size
+        self.pages = pages
+        x = held(x, at: scale)
+    }
+
+    /// The furthest the strip may go sideways: no further than its own edge.
+    private func held(_ x: CGFloat, at scale: CGFloat) -> CGFloat {
+        let room = max(0, (pages * scale - size.width) / 2)
+        return min(room, max(-room, x))
+    }
+
+    /// Zooms so that what was under `from` is now under `to`, both on the screen.
+    func set(_ wanted: CGFloat, from: CGPoint, to: CGPoint) {
+        guard size.width > 0 else { return }
+        let old = scale, new = min(Self.most * 1.25, max(0.8, wanted))
+        let middle = size.width / 2
+        x = held(to.x - middle - (from.x - middle - x) / old * new, at: new)
+        scale = new
+        if let scroll { scroll.contentOffset.y += from.y / old - to.y / new }
+    }
+
+    func move(sideways by: CGFloat) { x = held(x + by, at: scale) }
+
+    func toggle(at point: CGPoint) {
+        letGo()
+        ease(to: scale > 1.01 ? 1 : 2.2, at: point)
+    }
+
+    /// Back inside the limits after a pinch that went past them, and back inside the strip.
+    func settle(at point: CGPoint) {
+        let end = min(Self.most, scale < 1.06 ? 1 : scale)
+        if abs(end - scale) > 0.001 { ease(to: end, at: point) } else { keepInside() }
+    }
+
+    private func keepInside() {
+        guard let scroll else { return }
+        let top = -scroll.adjustedContentInset.top
+        let bottom = max(top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - size.height / scale)
+        let y = min(bottom, max(top, scroll.contentOffset.y))
+        if abs(y - scroll.contentOffset.y) > 0.5 { scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: true) }
+    }
+
+    private func ease(to end: CGFloat, at point: CGPoint) {
+        let start = scale, length = UIAccessibility.isReduceMotionEnabled ? 0.01 : 0.26
+        run { [weak self] time in
+            guard let self else { return false }
+            let t = min(1, time / length), eased = 1 - pow(1 - t, 3)
+            self.set(start + (end - start) * eased, from: point, to: point)
+            if t >= 1 { self.keepInside() }
+            return t < 1
+        }
+    }
+
+    /// Goes on sideways after a flick, slowing down like a scroll view does.
+    func fling(_ speed: CGFloat) {
+        guard scale > 1.01, abs(speed) > 80 else { return }
+        var last = 0.0, v = speed
+        run { [weak self] time in
+            guard let self else { return false }
+            let dt = time - last
+            last = time
+            self.move(sideways: v * dt)
+            v *= pow(0.998, dt * 1000)
+            return abs(v) > 12
+        }
+    }
+
+    func stop() { link?.invalidate(); link = nil; onFrame = nil }
+
+    private func run(_ frame: @escaping (Double) -> Bool) {
+        stop()
+        onFrame = frame
+        let ticker = Ticker { [weak self] time in if self?.onFrame?(time) != true { self?.stop() } }
+        link = CADisplayLink(target: ticker, selector: #selector(Ticker.tick))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    private final class Ticker: NSObject {
+        private var began: CFTimeInterval?
+        private let frame: (Double) -> Void
+        init(_ frame: @escaping (Double) -> Void) { self.frame = frame }
+        @MainActor @objc func tick(_ link: CADisplayLink) {
+            let start = began ?? link.timestamp
+            began = start
+            frame(link.targetTimestamp - start)
+        }
+    }
+}
+
+/// Puts the pinch and the sideways drag on the strip's own scroll view, so they work together with its scrolling.
+private struct MangaStripGestures: UIViewRepresentable {
+    let zoom: MangaStripZoom
+
+    final class Hook: UIView, UIGestureRecognizerDelegate {
+        var zoom: MangaStripZoom?
+        private weak var host: UIScrollView?
+        private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        private lazy var drag = UIPanGestureRecognizer(target: self, action: #selector(dragged))
+        private var last = CGPoint.zero
+        private var lastScale: CGFloat = 1
+        private var raw: CGFloat = 1
+        private var fingers = 0
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { detach(); return }
+            var v = superview
+            while let here = v, !(here is UIScrollView) { v = here.superview }
+            guard let s = v as? UIScrollView, s !== host else { return }
+            detach()
+            host = s
+            zoom?.scroll = s
+            for g in [pinch, drag] { g.delegate = self; s.addGestureRecognizer(g) }
+            drag.maximumNumberOfTouches = 1
+        }
+
+        private func detach() {
+            zoom?.stop()
+            host?.removeGestureRecognizer(pinch)
+            host?.removeGestureRecognizer(drag)
+            host = nil
+        }
+
+        /// Where the fingers are on the screen, whatever the strip is zoomed to.
+        private func place(_ g: UIGestureRecognizer) -> CGPoint { g.location(in: nil) }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other === host?.panGestureRecognizer || other === pinch || other === drag
+        }
+
+        override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g !== drag || (zoom?.scale ?? 1) > 1.01 }
+
+        @objc private func pinched(_ g: UIPinchGestureRecognizer) {
+            guard let zoom, let host else { return }
+            switch g.state {
+            case .began:
+                zoom.stop()
+                zoom.letGo()
+                // The pinch moves the strip by itself until the fingers lift.
+                host.panGestureRecognizer.isEnabled = false
+                last = place(g); lastScale = g.scale; raw = zoom.scale; fingers = g.numberOfTouches
+            case .changed:
+                let here = place(g)
+                // A finger that comes or goes moves the middle between them; that is not a move of the strip.
+                if g.numberOfTouches != fingers { fingers = g.numberOfTouches; last = here }
+                guard fingers > 1 else { return }
+                raw *= g.scale / lastScale
+                lastScale = g.scale
+                let most = MangaStripZoom.most
+                zoom.set(raw > most ? most + (raw - most) * 0.3 : raw < 1 ? 1 - (1 - raw) * 0.4 : raw, from: last, to: here)
+                last = here
+            case .ended, .cancelled, .failed:
+                host.panGestureRecognizer.isEnabled = true
+                zoom.settle(at: last)
+            default: break
+            }
+        }
+
+        @objc private func dragged(_ g: UIPanGestureRecognizer) {
+            guard let zoom, pinch.state != .began, pinch.state != .changed else { g.setTranslation(.zero, in: nil); return }
+            switch g.state {
+            case .began: zoom.stop()
+            case .changed: zoom.move(sideways: g.translation(in: nil).x)
+            case .ended:
+                let v = g.velocity(in: nil)
+                if abs(v.x) > abs(v.y) * 0.5 { zoom.fling(v.x) }
+            default: break
+            }
+            g.setTranslation(.zero, in: nil)
+        }
+    }
+
+    func makeUIView(context: Context) -> Hook { let v = Hook(); v.isUserInteractionEnabled = false; v.zoom = zoom; return v }
+    func updateUIView(_ v: Hook, context: Context) { v.zoom = zoom }
 }
 
 /// Moves the strip up at a steady pace. SwiftUI has no continuous scroll, so it drives the scroll view it sits in.
@@ -1012,7 +1209,8 @@ struct MangaZoomPage: View {
     }
 }
 
-/// Pages inside a zooming scroll view: pinch up to 4×, double-tap to zoom in on a spot and back out.
+/// Pages inside a zooming scroll view: pinch up to 4× (further on a tall page, until it is well past the width of the screen),
+/// double-tap to zoom in on a spot and back out.
 /// At rest it does not scroll, so sideways swipes pass through to the pager around it.
 struct MangaZoomableImage: UIViewRepresentable {
     let images: [UIImage]
@@ -1043,6 +1241,24 @@ struct MangaZoomableImage: UIViewRepresentable {
                 view.frame = CGRect(x: x, y: (bounds.height - h) / 2, width: h * shape, height: h)
                 x += h * shape
             }
+            let across = h * total
+            closeUp = max(2.5, min(8, bounds.width / max(1, across)))
+            maximumZoomScale = max(4, closeUp * 2)
+            page = CGRect(x: (bounds.width - across) / 2, y: (bounds.height - h) / 2, width: across, height: h)
+            holdToPage()
+        }
+
+        /// What a double tap zooms to: a tall page at least fills the width.
+        private(set) var closeUp: CGFloat = 2.5
+        /// Where the pages are on the canvas, without the empty space around them.
+        private var page = CGRect.zero
+
+        /// Stops at the edges of the pages, and centres them while they are smaller than the screen.
+        func holdToPage() {
+            guard page.width > 0 else { return }
+            let w = max(0, (bounds.width - page.width * zoomScale) / 2), h = max(0, (bounds.height - page.height * zoomScale) / 2)
+            contentInset = UIEdgeInsets(top: h - page.minY * zoomScale, left: w - page.minX * zoomScale,
+                                        bottom: h - (bounds.height - page.maxY) * zoomScale, right: w - (bounds.width - page.maxX) * zoomScale)
         }
     }
 
@@ -1051,6 +1267,7 @@ struct MangaZoomableImage: UIViewRepresentable {
         init(onTap: @escaping (CGFloat) -> Void) { self.onTap = onTap }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { (scrollView as? ZoomView)?.canvas }
+        func scrollViewDidZoom(_ scrollView: UIScrollView) { (scrollView as? ZoomView)?.holdToPage() }
 
         @objc func singleTap(_ g: UITapGestureRecognizer) {
             guard let v = g.view, v.bounds.width > 0 else { return }
@@ -1062,7 +1279,7 @@ struct MangaZoomableImage: UIViewRepresentable {
             if v.zoomScale > v.minimumZoomScale + 0.01 {
                 v.setZoomScale(v.minimumZoomScale, animated: true)
             } else {
-                let scale: CGFloat = 2.5
+                let scale = v.closeUp
                 let p = g.location(in: v.canvas)
                 let size = CGSize(width: v.bounds.width / scale, height: v.bounds.height / scale)
                 v.zoom(to: CGRect(x: p.x - size.width / 2, y: p.y - size.height / 2, width: size.width, height: size.height),

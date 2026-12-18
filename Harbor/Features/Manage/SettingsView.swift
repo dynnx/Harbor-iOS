@@ -260,7 +260,7 @@ struct SettingsView: View {
 
 // MARK: - Pages
 
-/// What a row that opens a page looks like: its icon, its name and a line under it. In Studio the icon is a plain line symbol and a short
+/// What a row that opens a page looks like: its icon, its name and a line under it. In Studio the icon is a plain coloured symbol and a short
 /// `value` can stand on the right.
 struct SettingsLinkLabel: View {
     var title: String
@@ -282,14 +282,33 @@ struct SettingsLinkLabel: View {
     }
 }
 
-/// One quiet line symbol, the same width on every row.
+/// One symbol in its own colour, the same width on every row.
 struct SettingsStudioSymbol: View {
     var symbol: String
     @ScaledMetric(relativeTo: .body) private var width: CGFloat = 26
 
+    private var name: String { symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol }
+
+    /// The system's colours, which get darker by themselves on a light theme.
+    private var color: Color {
+        switch name {
+        case "bell", "arrow.down.circle", "externaldrive": .green
+        case "paintpalette", "sparkles.rectangle.stack": .pink
+        case "play.circle", "bell.badge", "lock": .red
+        case "captions.bubble", "books.vertical": .orange
+        case "line.3.horizontal.decrease.circle", "server.rack": .teal
+        case "tv", "person", "av.remote": .indigo
+        case "character.bubble", "puzzlepiece.extension": .purple
+        case "film.stack", "bolt": .yellow
+        case "arrow.trianglehead.2.clockwise", "tv.badge.wifi": .cyan
+        case "person.2", "person.crop.circle", "square.grid.2x2": .blue
+        default: Color.accent
+        }
+    }
+
     var body: some View {
-        Image(systemName: symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol)
-            .font(.system(size: 17)).foregroundStyle(Color.inkMuted)
+        Image(systemName: name).symbolVariant(.fill)
+            .font(.system(size: 18)).foregroundStyle(color)
             .frame(width: width).accessibilityHidden(true)
     }
 }
