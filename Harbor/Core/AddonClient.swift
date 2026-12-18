@@ -67,7 +67,7 @@ enum AddonClient {
 
     static func catalog(_ addon: Addon, type: String, id: String, extra: [(String, String)] = []) async throws -> [MetaItem] {
         guard let url = resourceURL(addon, "catalog", type, id, extra: extra) else { throw HTTPError.badURL }
-        return try await HTTP.json(CatalogResponse.self, url).metas.filter { !$0.id.isEmpty }
+        return try await HTTP.json(CatalogResponse.self, url).metas.filter { !$0.id.isEmpty && !$0.isErrorCard }
     }
 
     static func meta(_ addon: Addon, type: String, id: String) async throws -> MetaItem? {
@@ -77,7 +77,26 @@ enum AddonClient {
 
     static func streams(_ addon: Addon, type: String, id: String, timeout: TimeInterval = 25) async throws -> [AddonStream] {
         guard let url = resourceURL(addon, "stream", type, id) else { throw HTTPError.badURL }
-        return try await HTTP.json(StreamResponse.self, url, timeout: timeout).streams
+        let rows = try await HTTP.json(StreamResponse.self, url, timeout: timeout).streams
+        let kept = rows.filter { !$0.isErrorRow }
+        if kept.count < rows.count, !kept.contains(where: \.isSource) { throw HTTPError.addonError }
+        return kept
+    }
+
+    /// Asks with each id in turn until one brings a source. An addon that answers one id with an error may still know the
+    /// next; one that never answered would only time out again.
+    static func streams(_ addon: Addon, type: String, ids: [String], timeout: TimeInterval = 25) async throws -> [AddonStream] {
+        var first: Result<[AddonStream], Error>?
+        for id in ids {
+            do {
+                let rows = try await streams(addon, type: type, id: id, timeout: timeout)
+                if rows.contains(where: \.isSource) { return rows }
+                if first == nil { first = .success(rows) }
+            } catch let error as HTTPError {
+                if first == nil { first = .failure(error) }
+            }
+        }
+        return try first?.get() ?? []
     }
 
     static func subtitles(_ addon: Addon, type: String, id: String, extra: [(String, String)] = []) async throws -> [SubtitleTrack] {

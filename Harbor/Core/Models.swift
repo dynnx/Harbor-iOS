@@ -414,6 +414,17 @@ struct MetaItem: Codable, Hashable, Identifiable {
     }
     enum HintKeys: String, CodingKey { case defaultVideoId }
 
+    /// A failure an addon dressed up as a title. AIOStreams answers "[❌] Flix-Streams" with "404 - Not Found" under it when an
+    /// addon it wraps knows nothing, and that must never stand in for the title that was asked about.
+    var isErrorCard: Bool {
+        if id.lowercased().hasPrefix("aiostreamserror") { return true }
+        let start = name.trimmingCharacters(in: .whitespaces)
+        if addonErrorMarks.contains(where: start.hasPrefix) { return true }
+        // "404 - Not Found", "HTTP 502: Bad Gateway" and nothing else known about it.
+        guard videos?.isEmpty != false, releaseInfo == nil, let text = description, text.count < 200 else { return false }
+        return text.range(of: #"^\s*(HTTP |Error:? )?[45]\d\d\s*[-:–]\s*\p{L}"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     init(id: String, type: String, name: String, poster: String? = nil, background: String? = nil,
          logo: String? = nil, description: String? = nil, releaseInfo: String? = nil, imdbRating: String? = nil,
          genres: [String]? = nil) {
@@ -600,6 +611,9 @@ struct StreamBehaviorHints: Codable, Hashable {
 }
 
 /// A stream exactly as an addon returned it, tagged with the addon it came from.
+/// How AIOStreams starts the name of a title or stream that is really an error.
+private let addonErrorMarks = ["[❌]", "[⚠️]", "[⚠]", "[🚫]"]
+
 struct AddonStream: Codable, Hashable, Identifiable {
     var name: String?
     var title: String?
@@ -618,6 +632,20 @@ struct AddonStream: Codable, Hashable, Identifiable {
     var addonName: String = ""
     var addonPriority: Int = 0
     var addonReturnIdx: Int = 0
+    /// AIOStreams' note on what a row is: "error", "statistic" or a kind of stream.
+    var rowType: String?
+
+    private struct RowData: Decodable { let type: String? }
+    private enum RowKeys: String, CodingKey { case streamData }
+    private var isPlayableRow: Bool { [url, infoHash, ytId].contains { $0?.isEmpty == false } }
+    /// A failure sent as a row ("[❌] Flix-Streams"), with nothing behind it to play.
+    var isErrorRow: Bool {
+        guard !isPlayableRow else { return false }
+        let start = (name ?? "").trimmingCharacters(in: .whitespaces)
+        return rowType == "error" || addonErrorMarks.contains(where: start.hasPrefix)
+    }
+    /// A row worth picking, as opposed to an error or AIOStreams' scrape statistics.
+    var isSource: Bool { isPlayableRow || (!isErrorRow && rowType != "statistic") }
 
     enum CodingKeys: String, CodingKey {
         case name, title, description, url, infoHash, fileIdx, ytId, externalUrl, subtitles, behaviorHints, sources
@@ -647,6 +675,7 @@ struct AddonStream: Codable, Hashable, Identifiable {
         addonName = c.lossyString(.addonName) ?? ""
         addonPriority = c.lossyInt(.addonPriority) ?? 0
         addonReturnIdx = c.lossyInt(.addonReturnIdx) ?? 0
+        rowType = (try? decoder.container(keyedBy: RowKeys.self).decode(RowData.self, forKey: .streamData))?.type
     }
 
     /// Stable identity across reloads.

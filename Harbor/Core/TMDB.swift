@@ -98,11 +98,20 @@ enum TMDB {
         return (found?[series ? "tv_results" : "movie_results"] as? [[String: Any]])?.first?["id"] as? Int
     }
 
-    /// Resolves a "tmdb:123" meta to its IMDb id so Cinemeta and stream addons can be used.
+    /// The title with its IMDb id filled in when it is only known by a TMDB one.
+    @MainActor
+    static func withIMDb(_ meta: MetaItem) async -> MetaItem {
+        guard meta.imdb == nil, let imdb = await imdbId(for: meta) else { return meta }
+        var meta = meta
+        meta.imdbId = imdb
+        return meta
+    }
+
+    /// Resolves a "tmdb:123" or "tmdb:movie:123" meta to its IMDb id so Cinemeta and stream addons can be used.
     @MainActor
     static func imdbId(for meta: MetaItem) async -> String? {
         let k = key
-        guard !k.isEmpty, meta.id.hasPrefix("tmdb:"), let id = Int(meta.id.dropFirst(5)) else { return nil }
+        guard !k.isEmpty, meta.id.hasPrefix("tmdb:"), let id = meta.id.split(separator: ":").last.flatMap({ Int($0) }) else { return nil }
         let kind = meta.type == "movie" ? "movie" : "tv"
         guard let json = try? await get("/\(kind)/\(id)/external_ids", key: k) else { return nil }
         return (json["imdb_id"] as? String)?.nilIfEmpty

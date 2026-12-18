@@ -35,11 +35,13 @@ enum HTTPError: LocalizedError {
     case badURL
     case status(Int)
     case empty
+    case addonError
     var errorDescription: String? {
         switch self {
         case .badURL: "That address isn't valid."
         case .status(let code): "The server answered with an error (\(code))."
         case .empty: "The server sent nothing back."
+        case .addonError: "It answered with an error."
         }
     }
 }

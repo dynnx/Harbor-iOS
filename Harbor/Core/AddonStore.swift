@@ -337,7 +337,7 @@ final class AddonStore {
             candidates.append(cinemeta)
         }
         for addon in candidates {
-            if var m = try? await AddonClient.meta(addon, type: type, id: id), !m.id.isEmpty, !m.name.isEmpty {
+            if var m = try? await AddonClient.meta(addon, type: type, id: id), !m.id.isEmpty, !m.name.isEmpty, !m.isErrorCard {
                 if Self.isAnimeId(m.id), m.isMovie, m.videos?.count == 1, m.videos?.first?.streams == nil { m.videos = nil }
                 metaCache[type + "/" + id] = m
                 metaCache["*/" + id] = m
@@ -348,7 +348,7 @@ final class AddonStore {
         // Anime ids open without the Kitsu addon installed: its public endpoint answers kitsu:, mal:, anilist: and anidb:.
         if Self.isAnimeId(id), let addon = Self.kitsuLookup, !candidates.contains(where: { $0.manifest.id == addon.manifest.id }) {
             for kind in type == "movie" ? ["movie", "series"] : ["series", "movie"] {
-                guard var m = try? await AddonClient.meta(addon, type: kind, id: id), !m.id.isEmpty, !m.name.isEmpty else { continue }
+                guard var m = try? await AddonClient.meta(addon, type: kind, id: id), !m.id.isEmpty, !m.name.isEmpty, !m.isErrorCard else { continue }
                 // Kitsu lists a film as a one-episode season.
                 if m.isMovie, m.videos?.count == 1 { m.videos = nil }
                 metaCache[type + "/" + id] = m
@@ -382,36 +382,44 @@ final class AddonStore {
 
     // MARK: Streams
 
-    func streamAddons(type: String, id: String) -> [Addon] {
-        active.filter { streamId(for: $0, type: type, id: id) != nil }
+    /// The same title or episode by its IMDb id. Most stream addons know nothing else, so a title listed under a TMDB or
+    /// anime id finds no sources without it.
+    private func imdbAlternate(id: String, meta: MetaItem, video: Video?) -> String? {
+        if let known = imdbAlternates[id] ?? video?.imdbStreamId { return known }
+        guard id.hasPrefix("tmdb:"), let imdb = meta.imdb else { return nil }
+        guard let video else { return meta.isSeries ? nil : imdb }
+        guard let season = video.season, let episode = video.episode else { return nil }
+        return "\(imdb):\(season):\(episode)"
     }
 
-    /// The id to ask an addon with: the title's own, or its IMDb form when an anime id is all the addon doesn't know.
-    private func streamId(for addon: Addon, type: String, id: String) -> String? {
-        if addon.accepts(resource: "stream", type: type, id: id) { return id }
-        if let alt = imdbAlternates[id], addon.accepts(resource: "stream", type: type, id: alt) { return alt }
-        return nil
+    /// The ids to ask an addon with, best first: the title's own, then its IMDb form. Anime ids keep to the first an addon
+    /// takes, since the two count episodes differently.
+    private func streamIds(for addon: Addon, type: String, id: String, alternate: String?) -> [String] {
+        let ids = [id, alternate].compactMap { $0 }.filter { addon.accepts(resource: "stream", type: type, id: $0) }
+        return Self.isAnimeId(id) ? Array(ids.prefix(1)) : ids
     }
     /// An addon, or an extension from another app, that could bring streams.
     var hasAnyStreamAddon: Bool { active.contains { $0.provides("stream") } || ForeignStreams.hasAny }
 
     /// How many answers `streams` will give.
     func streamSourceCount(type: String, id: String, meta: MetaItem, video: Video?) -> Int {
-        streamAddons(type: type, id: id).count + ForeignStreams.jobs(foreignTitle(id: id, meta: meta, video: video)).count
+        let alternate = imdbAlternate(id: id, meta: meta, video: video)
+        return active.filter { !streamIds(for: $0, type: type, id: id, alternate: alternate).isEmpty }.count + ForeignStreams.jobs(foreignTitle(id: id, meta: meta, video: video)).count
     }
     private func foreignTitle(id: String, meta: MetaItem, video: Video?) -> ForeignStreams.Title {
         var ids = [id]
-        for other in [imdbAlternates[id], video?.imdbStreamId] { if let other, !ids.contains(other) { ids.append(other) } }
+        for other in [imdbAlternate(id: id, meta: meta, video: video), video?.imdbStreamId] { if let other, !ids.contains(other) { ids.append(other) } }
         return ForeignStreams.Title(meta: meta, video: video, ids: ids)
     }
 
     /// Asks every matching addon in parallel and yields each addon's answer as it arrives. Extensions from other apps are
     /// asked at the same time; they search by what the title is called, so they need `meta` and `video`.
     func streams(type: String, id: String, meta: MetaItem, video: Video?) -> AsyncStream<AddonStreamBatch> {
-        let targets = streamAddons(type: type, id: id)
+        let alternate = imdbAlternate(id: id, meta: meta, video: video)
+        let ids = Dictionary(active.map { ($0.id, streamIds(for: $0, type: type, id: id, alternate: alternate)) }) { a, _ in a }
+        let targets = active.filter { ids[$0.id]?.isEmpty == false }
         let order = Dictionary(uniqueKeysWithValues: targets.enumerated().map { ($1.id, $0) })
         let timeout = TimeInterval(AppSettings.shared.addonTimeout)
-        let ids = Dictionary(targets.map { ($0.id, streamId(for: $0, type: type, id: id) ?? id) }) { a, _ in a }
         let title = foreignTitle(id: id, meta: meta, video: video), jobs = ForeignStreams.jobs(title)
         let about = jobs.isEmpty ? nil : Task { await ForeignStreams.request(title) }
         return AsyncStream { continuation in
@@ -420,7 +428,7 @@ final class AddonStore {
                     for addon in targets {
                         group.addTask {
                             do {
-                                var list = try await AddonClient.streams(addon, type: type, id: ids[addon.id] ?? id, timeout: timeout)
+                                var list = try await AddonClient.streams(addon, type: type, ids: ids[addon.id] ?? [id], timeout: timeout)
                                 for i in list.indices {
                                     list[i].addonId = addon.manifest.id
                                     list[i].addonName = addon.manifest.name

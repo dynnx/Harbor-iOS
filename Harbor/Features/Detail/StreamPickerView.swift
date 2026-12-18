@@ -24,6 +24,7 @@ final class StreamPickerModel {
         guard !isLoading else { return }
         isLoading = true
         failures = []; answered = 0
+        let meta = await TMDB.withIMDb(meta)
         let target = PlaybackBuilder.streamTarget(meta: meta, video: video)
         total = AddonStore.shared.streamSourceCount(type: target.type, id: target.id, meta: meta, video: video)
         raw = PlaybackBuilder.embeddedStreams(meta: meta, video: video)

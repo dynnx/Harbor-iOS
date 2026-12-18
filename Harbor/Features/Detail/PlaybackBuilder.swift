@@ -75,6 +75,7 @@ enum PlaybackBuilder {
 
     /// Fetches from every addon and ranks; used for next-episode chaining where no UI is watching.
     static func loadRanked(meta: MetaItem, video: Video?) async -> RankedStreams {
+        let meta = await TMDB.withIMDb(meta)
         let target = streamTarget(meta: meta, video: video)
         var all: [AddonStream] = embeddedStreams(meta: meta, video: video)
         for await batch in AddonStore.shared.streams(type: target.type, id: target.id, meta: meta, video: video) { all += batch.streams }
