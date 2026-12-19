@@ -93,6 +93,7 @@ Every step is optional.
 - **Books:** one library over free sources such as Project Gutenberg and the Internet Archive, plus audiobooks and your own book servers.
 - **Live TV:** your M3U or Xtream playlists with a programme guide and multiview, and free channel lists you can choose to add.
 - **Sports:** live scores, game and team pages and esports, for the teams and sports you pick, with a widget and Lock Screen scores.
+- **Your own layout:** choose what is in the menu (**Customize menu** in Discover) and on Home (**Customize Home**, at the bottom of Home).
 - **Offline:** download movies, episodes and manga. Without a connection, Pier shows what's saved. Only direct video files can be downloaded, such as debrid links.
 - **Casting** to AirPlay, Chromecast, Roku, DLNA and other Pier apps, from one list.
 - **The same on every device:** sign in with GitHub and your profiles, themes, teams and settings follow you. With a passphrase only you know, keys, sign-ins, addons and extensions come along too, encrypted.
