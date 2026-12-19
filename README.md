@@ -6,7 +6,7 @@
 
 Movies, shows, anime, manga, books, sports and live TV from the Stremio addons you choose, in a native app.
 
-[**Install**](#install) · [**Pier for Apple TV**](https://github.com/dynnx/pier-apple-tv) · [**Pier for Google TV**](https://github.com/dynnx/pier-google-tv) · [**Pier for Mac**](https://github.com/dynnx/pier-mac) · [**Pier Server**](https://github.com/dynnx/pier-server)
+[**Install**](#install) · [**Pier for Apple TV**](https://github.com/dynnx/pier-apple-tv) · [**Pier for Google TV**](https://github.com/dynnx/pier-google-tv) · [**Pier for Mac**](https://github.com/dynnx/pier-mac) · [**Pier Server**](https://github.com/dynnx/pier-server) · [**Discord**](https://discord.gg/XyCFpTjRcE)
 
 <img src="docs/images/home.jpg" width="23%" alt="Home"> <img src="docs/images/discover.jpg" width="23%" alt="Discover"> <img src="docs/images/manga.jpg" width="23%" alt="Manga"> <img src="docs/images/detail.jpg" width="23%" alt="A movie page">
 
@@ -120,7 +120,7 @@ While Pier plays on an Apple TV, the iPhone shows it on the Lock Screen and in C
 | A title has no streams | Add an addon that has it. Pier comes without any sources |
 | `install.sh` stops | It says what to fix. The full log is in `build/install.log` |
 
-Still stuck? [Open an issue](https://github.com/dynnx/pier-ios/issues).
+Still stuck? Ask in [PIER Community on Discord](https://discord.gg/XyCFpTjRcE) or [open an issue](https://github.com/dynnx/pier-ios/issues).
 
 ## For developers
 

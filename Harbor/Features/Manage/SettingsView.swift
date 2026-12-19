@@ -761,6 +761,15 @@ struct SettingsAboutSection: View {
         Section {
             LabeledContent("Version", value: version)
             Button("Show the welcome steps again") { withAnimation(.harbor(0.45)) { AppSettings.shared.hasOnboarded = false } }
+            Link(destination: URL(string: "https://discord.gg/XyCFpTjRcE")!) {
+                HStack {
+                    Label("PIER Community on Discord", systemImage: "bubble.left.and.bubble.right")
+                    Spacer()
+                    Image(systemName: "arrow.up.right").font(.footnote).foregroundStyle(Color.inkSubtle)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityHint("Opens the Discord invite")
             Link(destination: URL(string: "https://github.com/HarborCommunity/Harbor")!) {
                 HStack {
                     Label("Harbor on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
