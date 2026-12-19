@@ -26,6 +26,16 @@
       ],
       "versions": [
         {
+          "version": "1.4.1",
+          "buildVersion": "8",
+          "marketingVersion": "1.4.1",
+          "date": "2026-12-18",
+          "localizedDescription": "- **Choose what is in the menu and on Home.** Customize menu is at the top right of Discover, Customize Home is at the bottom of Home. Both are in the settings too.\n- **Auto select best source** now starts the video directly when you press Play or Resume. If the best source doesn't open, Pier tries the next one. Turn it off to choose from the list yourself, or hold an episode to choose a stream just for that one.\n- **The player stays open.** It could close after a few seconds and start again when a slow add-on answered late.\n- **Episode pictures** load more reliably, and the player's episode list has them too, with what you watched and how far you got.\n- **Your iPhone is a remote for the browser version** of Pier (Pier Server 1.4.1 or newer).\n\nQuestions, setups and news: https://discord.gg/XyCFpTjRcE",
+          "downloadURL": "https://github.com/dynnx/pier-ios/releases/download/v1.4.1/Pier-iOS.ipa",
+          "size": 34555936,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.4.0",
           "buildVersion": "7",
           "marketingVersion": "1.4.0",
