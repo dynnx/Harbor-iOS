@@ -86,6 +86,9 @@ final class NowPlayingController {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         info.removeAll()
+        // What a newer player shows there stays.
+        guard Self.holder == nil || Self.holder === self else { return }
+        Self.holder = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
     }

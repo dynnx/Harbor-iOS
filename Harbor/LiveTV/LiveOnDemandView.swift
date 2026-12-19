@@ -409,7 +409,8 @@ private struct LiveVodSeriesView: View {
     }
 
     private func studioRow(_ episode: LiveVodEpisode) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
+        HStack(alignment: showsPictures ? .center : .firstTextBaseline, spacing: 14) {
+            picture(episode)
             Text("\(episode.episode)").font(.studio(Studio.bodySize).monospacedDigit()).foregroundStyle(Color.inkSubtle).frame(minWidth: 22, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 Text(episode.title).font(.studio(Studio.bodySize, .medium)).foregroundStyle(Color.ink).lineLimit(2)
@@ -425,8 +426,22 @@ private struct LiveVodSeriesView: View {
         .contentShape(Rectangle())
     }
 
+    /// Only some providers send pictures of episodes; without any the rows stay text.
+    private var showsPictures: Bool { episodes?.contains { $0.imageURL != nil } == true }
+
+    @ViewBuilder private func picture(_ episode: LiveVodEpisode) -> some View {
+        if showsPictures {
+            Color.elevated
+                .overlay { RemoteImage(url: episode.imageURL, maxPoints: 190, lastResort: [series.backdrop, series.poster].compactMap { $0.flatMap(URL.init(string:)) }) }
+                .frame(width: 112, height: 63)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
+        }
+    }
+
     private func classicRow(_ episode: LiveVodEpisode) -> some View {
         HStack(spacing: 12) {
+            picture(episode)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(episode.episode). \(episode.title)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
                 if let plot = episode.plot { Text(plot).font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(2) }

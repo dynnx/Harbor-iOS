@@ -226,7 +226,7 @@ struct ContinueReadingRail: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
                 if showsTitle {
-                    SectionHeader(title: HomeRailsStore.shared.title(.reading, Studio.on ? "Continue reading" : "Continue Reading"), subtitle: Studio.on ? "Manga, books and light novels" : nil)
+                    SectionHeader(title: HomeRailsStore.shared.title(.reading), subtitle: Studio.on ? "Manga, books and light novels" : nil)
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Spacing.rail) {

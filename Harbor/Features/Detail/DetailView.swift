@@ -112,6 +112,10 @@ struct DetailView: View {
     @State private var hidesWatched = ProfileSpace.current.defaults.bool(forKey: "detail.hidesWatched")
     @State private var picksDownload = false
     @State private var startsOver = false
+    /// Opened to play: the title's art stays up until the video takes over, not this page.
+    @State private var isStarting: Bool
+    /// "Choose a source" was pressed while the page was still loading.
+    @State private var wantsList = false
     private let autoPlayVideoId: String?
     private let autoPlay: Bool
     @Environment(AppRouter.self) private var router
@@ -119,6 +123,7 @@ struct DetailView: View {
 
     init(meta: MetaItem, autoPlay: Bool = false, videoId: String? = nil) {
         _model = State(initialValue: DetailModel(meta: meta))
+        _isStarting = State(initialValue: autoPlay && AppSettings.shared.autoPlayBestStream && TVRemoteCasting.shared.tv == nil)
         self.autoPlay = autoPlay
         self.autoPlayVideoId = videoId
     }
@@ -141,12 +146,21 @@ struct DetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if !KidsGate.isActive, let imdb = meta.imdb, let url = URL(string: "https://www.imdb.com/title/\(imdb)/") {
+                if !KidsGate.isActive, !isStarting, let imdb = meta.imdb, let url = URL(string: "https://www.imdb.com/title/\(imdb)/") {
                     ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
                         .accessibilityLabel("Share")
                 }
             }
         }
+        .overlay {
+            if isStarting {
+                FindingSourceView(meta: meta, video: startingEpisode, status: "Finding the best source",
+                                  choose: { wantsList = true; stopStarting() }, cancel: { didAutoPlay = true; stopStarting() })
+                    .transition(.opacity)
+            }
+        }
+        // As soon as the episodes are known; ratings, cast and the rest may take their time.
+        .onChange(of: model.isLoading) { if !model.isLoading { startAutoPlayIfNeeded(library) } }
         .navigationDestination(item: $autoStream) { StreamPickerView(route: $0, startOver: startsOver) }
         .sportsWebPlayer($trailer)
         .sheet(item: $sheet) { sheet in
@@ -163,7 +177,6 @@ struct DetailView: View {
         .task {
             await model.load()
             if season == nil { season = model.nextUp(library: library)?.season ?? meta.seasons.first }
-            startAutoPlayIfNeeded(library)
             guard source == nil, !ParentalStore.shared.hidesAnime, let id = await AniListStore.shared.anime(for: meta) else { return }
             source = try? await AniListStore.shared.mangaSource(ofAnime: id)
         }
@@ -224,10 +237,25 @@ struct DetailView: View {
         didAutoPlay = true
         if meta.isSeries || !meta.seasons.isEmpty {
             let video = autoPlayVideoId.flatMap { HarborReceiverTitle.episode($0, in: meta) } ?? model.nextUp(library: library)
-            guard let video else { return }
-            start(StreamRoute(meta: meta, video: video, autoPlay: true))
+            guard let video else { return stopStarting() }
+            startAtOnce(StreamRoute(meta: meta, video: video, autoPlay: !wantsList))
         } else {
-            start(StreamRoute(meta: meta, video: nil, autoPlay: true))
+            startAtOnce(StreamRoute(meta: meta, video: nil, autoPlay: !wantsList))
+        }
+    }
+
+    private var startingEpisode: Video? { autoPlayVideoId.flatMap { HarborReceiverTitle.episode($0, in: meta) } }
+
+    private func stopStarting() { withAnimation(.harbor(0.3)) { isStarting = false } }
+
+    /// The next screen shows the same art, so it takes over without sliding in.
+    private func startAtOnce(_ route: StreamRoute) {
+        guard !wantsList else { return push(route) }
+        var quietly = Transaction()
+        quietly.disablesAnimations = isStarting
+        withTransaction(quietly) {
+            start(route)
+            isStarting = false
         }
     }
 
@@ -370,6 +398,9 @@ struct DetailView: View {
                     }
                 }
                 .buttonStyle(.pressScale)
+                .contextMenu {
+                    Button { push(StreamRoute(meta: meta, video: isEpisodic || meta.isSeries ? nextUp : nil)) } label: { Label("Choose a stream", systemImage: "list.bullet") }
+                }
                 DownloadButton(route: StreamRoute(meta: meta, video: isEpisodic || meta.isSeries ? nextUp : nil)) { status in
                     HStack(spacing: 8) {
                         Image(systemName: status.symbol).foregroundStyle(status.item == nil ? Color.ink : Color.accent)
@@ -1381,6 +1412,7 @@ struct EpisodeRow: View {
         .buttonStyle(.pressScale)
         .disabled(!aired)
         .contextMenu {
+            if aired { NavigationLink(value: StreamRoute(meta: meta, video: video)) { Label("Choose a stream", systemImage: "list.bullet") } }
             if aired, let tv = TVRemoteStore.shared.target {
                 Button {
                     router.sheet = .tvRemote
@@ -1414,11 +1446,18 @@ struct EpisodeRow: View {
         }
     }
 
+    /// Addons name a picture for every episode, also when there is none: then another source's, then the show's backdrop or poster.
+    private func still(_ maxPoints: CGFloat) -> some View {
+        RemoteImage(url: video.thumbnail.flatMap(URL.init(string:)), maxPoints: maxPoints,
+                    another: { [metaId = meta.id, video] in await EpisodeStills.shared.url(metaId: metaId, video: video) },
+                    lastResort: [fallbackArt, meta.posterURL].compactMap { $0 })
+    }
+
     private func classic(watched: Bool, fraction: Double, aired: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Color.elevated
                 .overlay {
-                    RemoteImage(url: video.thumbnail.flatMap(URL.init(string:)) ?? fallbackArt, maxPoints: 220)
+                    still(220)
                         .blur(radius: AppSettings.shared.blurUnwatchedEpisodes && !watched && fraction < 0.02 ? 14 : 0)
                 }
                 .overlay { if watched { Color.black.opacity(0.45) } }
@@ -1472,7 +1511,7 @@ struct EpisodeRow: View {
         HStack(alignment: .top, spacing: 14) {
             Color.elevated
                 .overlay {
-                    RemoteImage(url: video.thumbnail.flatMap(URL.init(string:)) ?? fallbackArt, maxPoints: 260)
+                    still(260)
                         .blur(radius: AppSettings.shared.blurUnwatchedEpisodes && !watched && fraction < 0.02 ? 14 : 0)
                 }
                 .overlay { if watched { Color.black.opacity(0.5) } }

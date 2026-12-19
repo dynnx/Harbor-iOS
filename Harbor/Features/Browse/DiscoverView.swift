@@ -3,6 +3,7 @@ import SwiftUI
 /// Discover tab: the other pages as buttons, then a type, a catalog and (optionally) a genre over an endless poster grid.
 /// No banner here: Home already has one.
 struct DiscoverView: View {
+    @Environment(AppRouter.self) private var router
     @AppStorage("discover.type") private var storedType = ""
     @AppStorage("discover.catalog") private var storedCatalog = ""
     @AppStorage("discover.genre") private var storedGenre = ""
@@ -27,6 +28,11 @@ struct DiscoverView: View {
         }
         .harborBackground()
         .navigationTitle("Discover")
+        .toolbar {
+            if !Studio.on {
+                ToolbarItem(placement: .topBarTrailing) { Button("Customize menu") { router.sheet = .customizeMenu } }
+            }
+        }
     }
 
     @ViewBuilder private var online: some View {
@@ -38,7 +44,12 @@ struct DiscoverView: View {
     private var studio: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                StudioPageHeader(title: "Discover") { EmptyView() }
+                StudioPageHeader(title: "Discover") {
+                    Button { router.sheet = .customizeMenu } label: {
+                        Text("Customize menu").font(.studio(Studio.labelSize, .medium)).foregroundStyle(Color.inkMuted).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressScale)
+                }
                 studioLinks.padding(.top, 10).padding(.bottom, 14)
                 catalogBrowser
             }
@@ -51,31 +62,12 @@ struct DiscoverView: View {
     private var studioLinks: some View {
         VStack(alignment: .leading, spacing: 6) {
             DiscoverPages {
-                NavigationLink(value: BooksRoute()) { DiscoverPageButton(title: "Books", symbol: "books.vertical") }
-                if !ParentalStore.shared.hidesLiveTV {
-                    NavigationLink(value: LiveTVRoute()) { DiscoverPageButton(title: "Live TV", symbol: "tv") }
+                ForEach(MenuStore.shared.onDiscover) { page in
+                    NavigationLink(value: page) { DiscoverPageButton(title: page.title, symbol: page.symbol) }
                 }
-                NavigationLink(value: SportsRoute.hub) { DiscoverPageButton(title: "Sports", symbol: "sportscourt") }
-                NavigationLink(value: KidsRoute()) { DiscoverPageButton(title: "Kids", symbol: "teddybear") }
-                NavigationLink(value: AwardsRoute()) { DiscoverPageButton(title: "Awards", symbol: "trophy") }
-                NavigationLink(value: BrowseRoute.lists) { DiscoverPageButton(title: "Lists", symbol: "list.number") }
             }
             .padding(.horizontal, Spacing.page)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    NavigationLink(value: BrowseRoute.forYou) { DiscoverTile(title: "For you", symbol: "sparkles") }
-                    if !VideoSites.shared.usable.isEmpty {
-                        NavigationLink(value: VideoSitesRoute.hub) { DiscoverTile(title: "Video sites", symbol: "play.rectangle.on.rectangle") }
-                    }
-                    NavigationLink(value: BrowseRoute.moods) { DiscoverTile(title: "Moods", symbol: "theatermasks") }
-                    NavigationLink(value: BrowseRoute.collections) { DiscoverTile(title: "Collections", symbol: "square.stack") }
-                    NavigationLink(value: BrowseRoute.brands(.studio)) { DiscoverTile(title: "Studios", symbol: "building.2") }
-                    NavigationLink(value: BrowseRoute.brands(.network)) { DiscoverTile(title: "Networks", symbol: "antenna.radiowaves.left.and.right") }
-                    DiscoverQuickActions()
-                }
-                .padding(.horizontal, Spacing.page)
-            }
-            .scrollClipDisabled()
+            shortcuts
         }
         .buttonStyle(.pressScale)
     }
@@ -95,34 +87,44 @@ struct DiscoverView: View {
     private var classicLinks: some View {
         VStack(alignment: .leading, spacing: 10) {
             DiscoverPages {
-                NavigationLink(value: BooksRoute()) { classicPage("Books", "books.vertical.fill") }
-                if !ParentalStore.shared.hidesLiveTV {
-                    NavigationLink(value: LiveTVRoute()) { classicPage("Live TV", "tv.fill") }
+                ForEach(MenuStore.shared.onDiscover) { page in
+                    NavigationLink(value: page) { classicPage(page.title, page.filledSymbol) }
                 }
-                NavigationLink(value: SportsRoute.hub) { classicPage("Sports", "sportscourt.fill") }
-                NavigationLink(value: KidsRoute()) { classicPage("Kids", "teddybear.fill") }
-                NavigationLink(value: AwardsRoute()) { classicPage("Awards", "trophy.fill") }
-                NavigationLink(value: BrowseRoute.lists) { classicPage("Lists", "list.number") }
             }
             .foregroundStyle(Color.ink)
             .padding(.horizontal, Spacing.page)
+            shortcuts
+        }
+        .buttonStyle(.pressScale)
+    }
+
+    /// The ways to filter titles, as one row of small tiles.
+    @ViewBuilder private var shortcuts: some View {
+        let tiles = MenuStore.shared.tiles
+        if !tiles.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    NavigationLink(value: BrowseRoute.forYou) { PlaceLabel(title: "For you", symbol: "sparkles") }
-                    if !VideoSites.shared.usable.isEmpty {
-                        NavigationLink(value: VideoSitesRoute.hub) { PlaceLabel(title: "Video sites", symbol: "play.rectangle.on.rectangle") }
+                    ForEach(tiles) { tile in
+                        switch tile {
+                        case .forYou: NavigationLink(value: BrowseRoute.forYou) { shortcut(tile, "sparkles") }
+                        case .videoSites: NavigationLink(value: VideoSitesRoute.hub) { shortcut(tile, "play.rectangle.on.rectangle") }
+                        case .moods: NavigationLink(value: BrowseRoute.moods) { shortcut(tile, "theatermasks") }
+                        case .collections: NavigationLink(value: BrowseRoute.collections) { shortcut(tile, Studio.on ? "square.stack" : "square.stack.3d.up") }
+                        case .studios: NavigationLink(value: BrowseRoute.brands(.studio)) { shortcut(tile, "building.2") }
+                        case .networks: NavigationLink(value: BrowseRoute.brands(.network)) { shortcut(tile, "antenna.radiowaves.left.and.right") }
+                        case .queue: DiscoveryQueueTile()
+                        case .surprise: SurpriseMeTile()
+                        }
                     }
-                    NavigationLink(value: BrowseRoute.moods) { PlaceLabel(title: "Moods", symbol: "theatermasks") }
-                    NavigationLink(value: BrowseRoute.collections) { PlaceLabel(title: "Collections", symbol: "square.stack.3d.up") }
-                    NavigationLink(value: BrowseRoute.brands(.studio)) { PlaceLabel(title: "Studios", symbol: "building.2") }
-                    NavigationLink(value: BrowseRoute.brands(.network)) { PlaceLabel(title: "Networks", symbol: "antenna.radiowaves.left.and.right") }
-                    DiscoverQuickActions()
                 }
                 .padding(.horizontal, Spacing.page)
             }
             .scrollClipDisabled()
         }
-        .buttonStyle(.pressScale)
+    }
+
+    @ViewBuilder private func shortcut(_ tile: DiscoverShortcut, _ symbol: String) -> some View {
+        if Studio.on { DiscoverTile(title: tile.title, symbol: symbol) } else { PlaceLabel(title: tile.title, symbol: symbol) }
     }
 
     private func classicPage(_ title: String, _ symbol: String) -> some View {

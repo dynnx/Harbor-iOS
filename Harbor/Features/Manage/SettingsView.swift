@@ -42,6 +42,8 @@ struct SettingsView: View {
 
             Section {
                 appearance
+                home
+                menu
                 notifications
                 parental
                 metadata
@@ -90,6 +92,8 @@ struct SettingsView: View {
     private var studioPreferences: some View {
         Section {
             appearance
+            home
+            menu
             playback
             subtitles
             sources
@@ -221,6 +225,18 @@ struct SettingsView: View {
         }
     }
 
+    private var home: some View {
+        SettingsScreenLink(title: "Customize Home", detail: "Move, hide and rename what is on Home", symbol: "house.fill") {
+            HomeCustomizeView()
+        }
+    }
+
+    private var menu: some View {
+        SettingsScreenLink(title: "Customize menu", detail: "Show, hide and sort the pages", symbol: "platter.filled.bottom.iphone") {
+            MenuCustomizeView()
+        }
+    }
+
     private var notifications: some View {
         SettingsScreenLink(title: "Notifications", detail: "New episode alerts", symbol: "bell.badge.fill") {
             NotificationsSettingsView()
@@ -295,12 +311,12 @@ struct SettingsStudioSymbol: View {
         case "bell", "arrow.down.circle", "externaldrive": .green
         case "paintpalette", "sparkles.rectangle.stack": .pink
         case "play.circle", "bell.badge", "lock": .red
-        case "captions.bubble", "books.vertical": .orange
+        case "captions.bubble", "books.vertical", "house": .orange
         case "line.3.horizontal.decrease.circle", "server.rack": .teal
         case "tv", "person", "av.remote": .indigo
         case "character.bubble", "puzzlepiece.extension": .purple
         case "film.stack", "bolt": .yellow
-        case "arrow.trianglehead.2.clockwise", "tv.badge.wifi": .cyan
+        case "arrow.trianglehead.2.clockwise", "tv.badge.wifi", "platter.filled.bottom.iphone": .cyan
         case "person.2", "person.crop.circle", "square.grid.2x2": .blue
         default: Color.accent
         }

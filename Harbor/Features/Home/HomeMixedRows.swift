@@ -584,7 +584,6 @@ struct HomeRowSkeleton: View {
 
 /// The Christmas films over one wide picture that fades into the page.
 struct HomeChristmasRow: View {
-    static let id = "christmas-picks"
     private let sceneHeight: CGFloat = 300
     @State private var width: CGFloat = 0
     private static let scene = URL(string: "https://images.metahub.space/background/medium/tt0338348/img")
@@ -592,7 +591,7 @@ struct HomeChristmasRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(HomeRailsStore.shared.layout.names[Self.id] ?? "Christmas picks").font(.studio(30, .semibold)).foregroundStyle(.white)
+                Text(HomeRailsStore.shared.title(.christmas)).font(.studio(30, .semibold)).foregroundStyle(.white)
                     .accessibilityAddTraits(.isHeader)
                 Text(countdown).font(.studio(Studio.labelSize)).foregroundStyle(.white.opacity(0.8))
             }

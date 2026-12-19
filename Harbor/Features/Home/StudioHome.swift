@@ -85,15 +85,16 @@ struct StudioHomeFilters: View {
 
 private struct StudioHomeActions: View {
     let item: StudioHeroItem
-    @State private var opened: Destination?
-
-    private enum Destination: Hashable { case play }
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         let library = LibraryStore.shared
         let isResume = item.id.hasPrefix("l:") || item.id.hasPrefix("a:")
         HStack(spacing: 2) {
-            StudioSplitButton(title: item.fraction == nil ? "Play" : "Resume", height: 36) { opened = .play } menu: {
+            StudioSplitButton(title: item.fraction == nil ? "Play" : "Resume", height: 36) {
+                // On the stack's own path: a page opened by a flag is made anew, and would play again, when it pushes another.
+                router.homePath.append(ResumeRoute(meta: item.meta, videoId: item.videoId))
+            } menu: {
                 NavigationLink(value: ResumeRoute(meta: item.meta, videoId: item.videoId)) { Label(item.fraction == nil ? "Play" : "Resume", systemImage: "play") }
                 NavigationLink(value: item.meta) { Label("Details", systemImage: "info.circle") }
                 Button { library.toggleWatchlist(item.meta); Haptics.success() } label: {
@@ -114,7 +115,6 @@ private struct StudioHomeActions: View {
             NavigationLink(value: item.meta) { StudioIcon(symbol: "info.circle", size: 36) }
                 .buttonStyle(.pressScale).accessibilityLabel("Details")
         }
-        .navigationDestination(item: $opened) { _ in DetailView(meta: item.meta, autoPlay: true, videoId: item.videoId) }
     }
 }
 

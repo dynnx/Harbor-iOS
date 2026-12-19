@@ -195,7 +195,7 @@ extension PlayerViewModel {
     /// state and loads the new URL.
     func replace(with next: PlaybackRequest) {
         reportEnded(finished: isFinished || position >= upNextTrigger || hasEnded)
-        for task in [segmentTask, sourceTask, upNextTask, subtitleLoadTask] { task?.cancel() }
+        for task in [segmentTask, sourceTask, upNextTask, subtitleLoadTask, laterSourcesTask] { task?.cancel() }
 
         request = next
         title = next.title
@@ -234,9 +234,24 @@ extension PlayerViewModel {
 
         updateMetadata()
         beginLoad(url: next.url, headers: next.headers, start: next.isLive ? nil : next.resumeAt)
+        takeLaterSources()
     }
 
     // MARK: Sources
+
+    /// Adds what slower addons found to the list of sources.
+    func takeLaterSources() {
+        guard let later = request.laterSources else { return }
+        laterSourcesTask = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled, !self.closed else { return }
+                let now = later()
+                if now.sources.count > self.sources.count { self.sources = now.sources }
+                if now.done { return }
+            }
+        }
+    }
 
     func switchSource(_ source: PlaybackSource) {
         guard source.id != currentSourceID || phase != .playing, switchingSourceID == nil else { return }

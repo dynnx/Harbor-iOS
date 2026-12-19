@@ -464,20 +464,25 @@ private struct QueueCard: View {
 
 // MARK: - Discover entry points
 
-/// The queue and the random pick, as the last two of Discover's small tiles. They sit straight in the row they are put in.
-struct DiscoverQuickActions: View {
+/// The queue, as one of Discover's small tiles.
+struct DiscoveryQueueTile: View {
+    var body: some View {
+        NavigationLink {
+            DiscoveryQueueView()
+        } label: {
+            if Studio.on { DiscoverTile(title: "Discovery Queue", symbol: "rectangle.stack") } else { PlaceLabel(title: "Discovery Queue", symbol: "rectangle.stack") }
+        }
+        .buttonStyle(.pressScale)
+    }
+}
+
+/// The random pick, as one of Discover's small tiles.
+struct SurpriseMeTile: View {
     @State private var surprising = false
     @State private var surprise: MetaItem?
     @State private var failed = false
 
     var body: some View {
-        NavigationLink {
-            DiscoveryQueueView()
-        } label: {
-            tile("Discovery Queue", "rectangle.stack")
-        }
-        .buttonStyle(.pressScale)
-
         Button {
             guard !surprising else { return }
             Haptics.tap()
@@ -489,7 +494,7 @@ struct DiscoverQuickActions: View {
                 if let pick { Haptics.success(); surprise = pick } else { Haptics.warn(); failed = true }
             }
         } label: {
-            tile(failed ? "None found. Try again" : "Surprise Me", "dice")
+            tile
                 .opacity(surprising ? 0.35 : 1)
                 .overlay { if surprising { ProgressView().controlSize(.small).tint(Color.ink) } }
         }
@@ -498,7 +503,8 @@ struct DiscoverQuickActions: View {
         .navigationDestination(item: $surprise) { DetailView(meta: $0) }
     }
 
-    @ViewBuilder private func tile(_ title: String, _ symbol: String) -> some View {
-        if Studio.on { DiscoverTile(title: title, symbol: symbol) } else { PlaceLabel(title: title, symbol: symbol) }
+    @ViewBuilder private var tile: some View {
+        let title = failed ? "None found. Try again" : "Surprise Me"
+        if Studio.on { DiscoverTile(title: title, symbol: "dice") } else { PlaceLabel(title: title, symbol: "dice") }
     }
 }

@@ -428,15 +428,23 @@ private struct UpNextCard: View {
 
     private var studio: some View {
         let remaining = vm.upNext?.remaining
-        return HStack(spacing: 6) {
-            StudioPromptPill(title: "Next episode", symbol: "forward.end.fill",
-                             note: remaining.map { "\(Int($0.rounded(.up)))" },
-                             progress: remaining.map { 1 - $0 / PlayerViewModel.UpNext.countdown } ?? 0,
-                             isLoading: vm.isLoadingNext) { vm.playNext() }
-                .accessibilityLabel("Play next episode")
-                .accessibilityValue(caption)
-            StudioIconButton(symbol: "xmark", label: "Stay on this episode", onArt: true) { vm.dismissUpNext() }
+        return VStack(alignment: .leading, spacing: 10) {
+            if let next { EpisodePicture(metaId: vm.request.media?.metaId ?? "", video: next.video, art: next.art, width: 152) }
+            HStack(spacing: 6) {
+                StudioPromptPill(title: "Next episode", symbol: "forward.end.fill",
+                                 note: remaining.map { "\(Int($0.rounded(.up)))" },
+                                 progress: remaining.map { 1 - $0 / PlayerViewModel.UpNext.countdown } ?? 0,
+                                 isLoading: vm.isLoadingNext) { vm.playNext() }
+                    .accessibilityLabel("Play next episode")
+                    .accessibilityValue(caption)
+                StudioIconButton(symbol: "xmark", label: "Stay on this episode", onArt: true) { vm.dismissUpNext() }
+            }
         }
+    }
+
+    private var next: (video: Video, art: [URL])? {
+        guard let episode = vm.request.episodes.first(where: { $0.id == vm.request.nextEpisodeId }), let video = episode.video else { return nil }
+        return (video, episode.art)
     }
 
     private var classic: some View {
@@ -445,6 +453,7 @@ private struct UpNextCard: View {
                 vm.playNext()
             } label: {
                 HStack(spacing: 12) {
+                    if let next { EpisodePicture(metaId: vm.request.media?.metaId ?? "", video: next.video, art: next.art, width: 96) }
                     ZStack {
                         Circle().stroke(Color.white.opacity(0.2), lineWidth: 3)
                         if let remaining = vm.upNext?.remaining {

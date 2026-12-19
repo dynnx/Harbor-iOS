@@ -14,6 +14,10 @@ final class StreamPickerModel {
     private(set) var failures: [String] = []
     private(set) var subtitles: [SubtitleTrack] = []
     private(set) var hasLoaded = false
+    /// Every addon has answered or given up; subtitles may still be on their way.
+    private(set) var hasAllAnswers = false
+    private(set) var hasSubtitles = false
+    @ObservationIgnored private(set) var answeredAddons: Set<String> = []
     @ObservationIgnored private var raw: [AddonStream] = []
 
     init(meta: MetaItem, video: Video?) { self.meta = meta; self.video = video }
@@ -23,16 +27,19 @@ final class StreamPickerModel {
     func load() async {
         guard !isLoading else { return }
         isLoading = true
-        failures = []; answered = 0
+        // Left half way (another tab, back): the next look starts over.
+        defer { isLoading = false }
+        failures = []; answered = 0; answeredAddons = []; hasAllAnswers = false; hasSubtitles = false
         let meta = await TMDB.withIMDb(meta)
         let target = PlaybackBuilder.streamTarget(meta: meta, video: video)
         total = AddonStore.shared.streamSourceCount(type: target.type, id: target.id, meta: meta, video: video)
         raw = PlaybackBuilder.embeddedStreams(meta: meta, video: video)
         if !raw.isEmpty { ranked = await PlaybackBuilder.rank(raw, meta: meta, video: video) }
 
-        async let subs = AddonStore.shared.subtitles(type: target.type, id: target.id)
+        async let subs: Void = loadSubtitles(type: target.type, id: target.id)
         for await batch in AddonStore.shared.streams(type: target.type, id: target.id, meta: meta, video: video) {
             answered += 1
+            answeredAddons.insert(batch.addon.manifest.id)
             if let e = batch.error { failures.append("\(batch.addon.manifest.name): \(e)") }
             guard !batch.streams.isEmpty else { continue }
             raw += batch.streams
@@ -40,9 +47,15 @@ final class StreamPickerModel {
             guard !Task.isCancelled else { return }
             withAnimation(.harbor(0.3)) { ranked = result }
         }
-        subtitles = await subs
-        isLoading = false
+        guard !Task.isCancelled else { return }
+        hasAllAnswers = true
+        await subs
         hasLoaded = true
+    }
+
+    private func loadSubtitles(type: String, id: String) async {
+        subtitles = await AddonStore.shared.subtitles(type: type, id: id)
+        hasSubtitles = true
     }
 }
 
@@ -53,18 +66,28 @@ struct StreamPickerView: View {
     @State private var showRejected = false
     @State private var resolvingId: String?
     @State private var alert: String?
+    /// Finding the best source and starting it, with the title's art instead of the list.
+    @State private var isFinding: Bool
+    @State private var findingStatus = "Finding the best source"
+    /// The video was started for the user, who hasn't seen the list.
     @State private var didAutoPlay = false
+    /// Why the list is shown although the best source should have started.
+    @State private var problem: String?
+    /// The stream the user picked, remembered for the show's other episodes once it has played.
+    @State private var picked: ScoredStream?
     @State private var startOver = false
     @State private var downloadNotice: StreamDownloadNotice?
     /// Studio: only streams of this addon.
     @State private var source: String?
     @Environment(\.openURL) private var openURL
     @Environment(AppRouter.self) private var router
+    @Environment(\.dismiss) private var dismiss
 
     init(route: StreamRoute, startOver: Bool = false) {
         self.route = route
         _model = State(initialValue: StreamPickerModel(meta: route.meta, video: route.video))
         _startOver = State(initialValue: startOver)
+        _isFinding = State(initialValue: route.autoPlay && AppSettings.shared.autoPlayBestStream)
     }
 
     private var visible: [ScoredStream] {
@@ -73,14 +96,23 @@ struct StreamPickerView: View {
     }
 
     var body: some View {
-        ScrollView {
-            if Studio.on { studio } else { classic }
+        Group {
+            if isFinding {
+                FindingSourceView(meta: route.meta, video: route.video, status: findingStatus,
+                                  choose: { showList() }, cancel: { dismiss() })
+            } else {
+                ScrollView {
+                    if Studio.on { studio } else { classic }
+                }
+                .transition(.opacity)
+            }
         }
         .harborBackground()
-        .navigationTitle("Streams")
+        .navigationTitle(isFinding ? "" : "Streams")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
-        .onChange(of: model.hasLoaded) { _, loaded in if loaded { autoPlayIfWanted() } }
+        .task(id: isFinding) { if isFinding { await findAndPlay() } }
+        .onChange(of: PlayerPresenter.shared.current?.id) { old, new in if old != nil, new == nil { playerClosed() } }
         .alert("Can't play this stream", isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {
             if alert?.contains("streaming server") == true {
                 Button("Open Settings") { router.sheet = .settings }
@@ -94,6 +126,7 @@ struct StreamPickerView: View {
         let store = AddonStore.shared
         return LazyVStack(alignment: .leading, spacing: 10) {
             header
+            problemLine
             if !store.hasAnyStreamAddon && model.ranked.all.isEmpty {
                 EmptyStateView(symbol: "puzzlepiece.extension", title: "No stream addons yet",
                                message: "Pier ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
@@ -152,6 +185,7 @@ struct StreamPickerView: View {
     private var studio: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             studioHeader
+            problemLine
             if !AddonStore.shared.hasAnyStreamAddon && model.ranked.all.isEmpty {
                 EmptyStateView(symbol: "puzzlepiece.extension", title: "No stream addons yet",
                                message: "Pier ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
@@ -374,14 +408,67 @@ struct StreamPickerView: View {
         return LibraryStore.shared.resumePoint(metaId: route.meta.id, videoId: media.videoId)?.position
     }
 
-    private func autoPlayIfWanted() {
-        guard route.autoPlay, AppSettings.shared.autoPlayBestStream, !didAutoPlay,
-              let best = model.ranked.primary, PlaybackBuilder.canPlay(best.stream) else { return }
-        didAutoPlay = true
-        play(best, automatic: true)
+    @ViewBuilder private var problemLine: some View {
+        if let problem {
+            Text(problem).font(Studio.on ? .studio(Studio.labelSize) : .system(size: 14)).foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 6)
+        }
     }
 
-    private func play(_ s: ScoredStream, automatic: Bool = false) {
+    // MARK: Playing the best source
+
+    private func showList(because problem: String? = nil) {
+        didAutoPlay = false
+        self.problem = problem
+        withAnimation(.harbor(0.3)) { isFinding = false }
+    }
+
+    /// Starts the best source, then the next good ones when it doesn't open. The list only comes up when none does.
+    private func findAndPlay() async {
+        // Back from the video, or something else plays already: never start it again.
+        guard !didAutoPlay else { return }
+        if PlayerPresenter.shared.current != nil { didAutoPlay = true; return }
+        let favorite = route.video == nil ? nil : PlaybackBuilder.favorite(of: route.meta.id)
+        var tried: Set<String> = []
+        while let pick = await model.autoPick(favorite: favorite, tried: tried) {
+            tried.insert(pick.id)
+            await model.waitForSubtitles()
+            do {
+                let request = try await PlaybackBuilder.request(meta: route.meta, video: route.video, pick: pick, ranked: model.ranked,
+                                                                subtitles: model.subtitles, startOver: startOver, from: model)
+                guard !Task.isCancelled, isFinding else { return }
+                didAutoPlay = true
+                // Nobody pressed anything for this one, so it never takes the place of a video that started meanwhile.
+                if PlayerPresenter.shared.current == nil { PlayerPresenter.shared.play(request, automatic: true) }
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                if !AppSettings.shared.tryNextSourceOnFail || tried.count >= 5 { break }
+                findingStatus = "Trying another source"
+            }
+        }
+        guard !Task.isCancelled, isFinding else { return }
+        showList(because: model.autoPlayProblem(tried: tried.count))
+    }
+
+    /// Goes back to where Play was pressed, unless the user was choosing from the list.
+    private func playerClosed() {
+        if let picked, route.video != nil, !PlayerPresenter.shared.lastFailed, AppSettings.shared.keepSameSource {
+            LibraryStore.shared.rememberSource(metaId: route.meta.id, bingeGroup: picked.stream.behaviorHints?.bingeGroup, addonId: picked.stream.addonId)
+        }
+        picked = nil
+        guard didAutoPlay else { return }
+        if PlayerPresenter.shared.lastFailed {
+            showList(because: "The video couldn't be played, so pick another source.")
+        } else {
+            var quietly = Transaction()
+            quietly.disablesAnimations = true
+            withTransaction(quietly) { dismiss() }
+        }
+    }
+
+    private func play(_ s: ScoredStream) {
         guard resolvingId == nil else { return }
         resolvingId = s.id
         Haptics.tap()
@@ -389,8 +476,9 @@ struct StreamPickerView: View {
             defer { resolvingId = nil }
             do {
                 let req = try await PlaybackBuilder.request(meta: route.meta, video: route.video, pick: s,
-                                                            ranked: model.ranked, subtitles: model.subtitles, automatic: automatic,
-                                                            startOver: startOver)
+                                                            ranked: model.ranked, subtitles: model.subtitles, startOver: startOver, from: model)
+                picked = s
+                problem = nil
                 PlayerPresenter.shared.play(req)
             } catch StreamResolveError.external(let url) {
                 openURL(url)

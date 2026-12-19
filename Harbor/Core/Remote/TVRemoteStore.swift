@@ -222,6 +222,53 @@ final class TVRemoteStore {
 
     // MARK: Pairing
 
+    /// What "Add by address" holds, also filled in by the code Pier shows in a browser.
+    var address = ""
+    private static let byAddress = "address"
+    var isLookingUpAddress: Bool { pairing == .contacting(Self.byAddress) }
+
+    /// Pier in a browser often can't be found by itself: its server may run in a container, which nothing is announced from.
+    func pair(address text: String) {
+        errorMessage = nil
+        guard let place = Self.homeAddress(text) else {
+            errorMessage = "Type the address Pier shows in the browser, like 192.168.1.5:8787."
+            return
+        }
+        guard let port = NWEndpoint.Port(rawValue: UInt16(place.port)) else { return }
+        pairing = .contacting(Self.byAddress)
+        Task {
+            let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(place.host), port: port)
+            var screen: Found?
+            if let at = await Self.resolve(endpoint), let info = try? await TVRemoteAPI(host: at.host, port: at.port).info(), info.app == "HarborTV" {
+                screen = Found(id: info.id, name: info.name, endpoint: endpoint, kind: info.kind)
+            }
+            guard isLookingUpAddress else { return }
+            pairing = .idle
+            if let screen { pair(with: screen) } else {
+                errorMessage = "Pier isn't answering at \(place.host):\(place.port). Check the address, and that this iPhone is on the same Wi-Fi."
+            }
+        }
+    }
+
+    /// Only an address at home: the remote's token goes there without encryption.
+    static func homeAddress(_ text: String) -> (host: String, port: Int)? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if text.hasPrefix("http://") { text.removeFirst(7) }
+        text = String(text.prefix { $0 != "/" })
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        guard let host = parts.first, !host.isEmpty, parts.count <= 2,
+              host.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }) else { return nil }
+        guard let port = parts.count == 2 ? Int(parts[1]) : 8787, (1...65535).contains(port) else { return nil }
+        let numbers = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        if host.allSatisfy({ $0.isNumber || $0 == "." }) {
+            guard numbers.count == 4, let a = numbers[0], let b = numbers[1], numbers[2] != nil, numbers[3] != nil else { return nil }
+            let isHome = a == 10 || a == 127 || (a == 172 && (16...31).contains(b)) || (a == 192 && b == 168) || (a == 169 && b == 254)
+            return isHome ? (host, port) : nil
+        }
+        let isLocalName = !host.contains(".") || [".local", ".lan", ".home", ".home.arpa"].contains { host.hasSuffix($0) }
+        return isLocalName ? (host, port) : nil
+    }
+
     func pair(with tv: Found) {
         errorMessage = nil
         pairing = .contacting(tv.id)
@@ -367,6 +414,8 @@ final class TVRemoteStore {
                     since = nil
                     failures += 1
                     self.connected = false
+                    // The server of a browser answers also when no page is open, and says so.
+                    if case .refused(let message) = error as? TVRemoteError { self.errorMessage = message }
                     self.updateBrowser()
                     if error as? TVRemoteError == .notPaired {
                         self.forgetRejected(target, error.localizedDescription)

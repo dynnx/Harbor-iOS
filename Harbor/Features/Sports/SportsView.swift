@@ -522,7 +522,7 @@ struct SportsHomeRail: View {
     var body: some View {
         if !favorites.teams.isEmpty {
             VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 10) {
-                SectionHeader(title: "Your teams", destination: SportsRoute.hub)
+                SectionHeader(title: HomeRailsStore.shared.title(.teams), destination: SportsRoute.hub)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Studio.on ? Studio.cardGap : Spacing.rail) {
                         ForEach(games, id: \.uid) { game in

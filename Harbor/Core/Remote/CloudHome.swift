@@ -120,6 +120,7 @@ enum CloudSettings {
             home("showNewEpisodes", \.showNewEpisodes, start: false),
             line("enabledServices", start: StreamingService.usual.sorted(), read: { rails.enabledServices.sorted() }, write: { rails.enabledServices = Set($0) }),
             line("homeLayout", start: HomeRailsStore.Layout(), read: { shared(rails.layout) }, write: { rails.layout = joined($0, rails.layout) }),
+            line("menu", start: MenuStore.Layout(), read: { MenuStore.shared.layout }, write: { MenuStore.shared.layout = $0 }, fits: \.isSensible),
             line("reduceMotion", start: false, read: { ProfileSpace.current.defaults.bool(forKey: "reduceMotion") },
                  write: { ProfileSpace.current.defaults.set($0, forKey: "reduceMotion") }),
             // Manga

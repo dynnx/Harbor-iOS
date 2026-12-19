@@ -102,6 +102,7 @@ final class ProfileStore {
         AppSettings.useActiveProfile()
         ThemeStore.useActiveProfile()
         HomeRailsStore.useActiveProfile()
+        MenuStore.useActiveProfile()
         AddonStore.useActiveProfile()
         StremioAccount.useActiveProfile()
         TraktStore.useActiveProfile()

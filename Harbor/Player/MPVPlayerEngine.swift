@@ -65,6 +65,9 @@ final class MPVPlayerEngine {
     /// Set before creating an engine to mirror mpv's log to the console (used by the test harness).
     static var verboseLogging = false
 
+    /// Engines that were told to stop and still hold the sound and the picture (main thread only).
+    private(set) static var closing = 0
+
     let layer: MPVVideoLayer
     /// Delivered on the main thread.
     var onEvent: ((MPVEvent) -> Void)?
@@ -217,7 +220,11 @@ final class MPVPlayerEngine {
     func shutdown(completion: (() -> Void)? = nil) {
         guard alive else { completion?(); return }
         onEvent = nil
-        teardown(fromDeinit: false, completion: completion)
+        Self.closing += 1
+        teardown(fromDeinit: false) {
+            Self.closing -= 1
+            completion?()
+        }
     }
 
     private func teardown(fromDeinit: Bool, completion: (() -> Void)?) {

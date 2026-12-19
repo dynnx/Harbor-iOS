@@ -1,37 +1,57 @@
 import SwiftUI
 
-/// Settings → Home → Arrange Home. Every row with its place, name and look.
+/// Everything on Home with its place, its switch, its name and its look. Opens from the bottom of Home and from Settings.
 struct HomeCustomizeView: View {
-    @State private var rows: [HomeRow] = []
-    @State private var renaming: HomeRow?
+    @State private var slots: [HomeRailsStore.Slot] = []
+    @State private var renaming: HomeRailsStore.Slot?
     @State private var name = ""
+    @Bindable private var settings = AppSettings.shared
     private var store: HomeRailsStore { .shared }
 
     var body: some View {
         List {
             Section {
-                ForEach(rows) { row in line(row) }
-                    .onMove { from, to in
-                        rows.move(fromOffsets: from, toOffset: to)
-                        store.layout.order = rows.map(\.id) + store.layout.order.filter { id in !rows.contains { $0.id == id } }
-                    }
+                line("Banner", isOn: store.showBanner) { store.showBanner.toggle() }
+                line("Continue watching", isOn: settings.showContinueWatching) { settings.showContinueWatching.toggle() }
+            } header: {
+                SettingsHeader("Always at the top")
+            }
+            .harborRows()
+            Section {
+                ForEach(slots) { slot in
+                    let isOn = isOn(slot)
+                    line(title(slot), note: isRanked(slot) ? "Top 10" : nil, isOn: isOn) { toggle(slot) } options: { options(slot) }
+                }
+                .onMove { from, to in
+                    slots.move(fromOffsets: from, toOffset: to)
+                    let ids = slots.map(\.id)
+                    store.layout.order = MenuStore.keeping(store.layout.order, in: ids, Set(ids))
+                }
+            } header: {
+                SettingsHeader("Rows")
             } footer: {
-                Text(Studio.on ? "Drag a row to move it. Continue watching always comes first. The streaming services share one row, at the place of the highest one."
-                     : "Drag a row to move it. Continue Watching and Continue Reading always come first.")
+                Text(Studio.on && slots.contains { $0.id.hasPrefix("svc-") } ? "Drag a row to move it, tap the eye to hide it or bring it back. The streaming services share one row, at the place of the highest one."
+                     : "Drag a row to move it, tap the eye to hide it or bring it back.")
             }
             .harborRows()
             Section {
                 Button("Put everything back") {
                     Haptics.tap()
-                    withAnimation(.harbor()) { store.layout = .init(); reload() }
+                    withAnimation(.harbor()) {
+                        store.layout = .init()
+                        store.showChristmas = true
+                        store.showNewEpisodes = false
+                        settings.showContinueWatching = true
+                        reload()
+                    }
                 }
-                .disabled(store.layout == .init())
+                .disabled(store.layout == .init() && settings.showContinueWatching && FestiveStore.shared.home)
             }
             .harborRows()
         }
         .harborList()
         .environment(\.editMode, .constant(.active))
-        .navigationTitle("Arrange Home").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Customize Home").navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: reload)
         .alert("Rename row", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $name)
@@ -40,32 +60,53 @@ struct HomeCustomizeView: View {
         } message: { Text("Leave it empty to get the old name back.") }
     }
 
-    private func line(_ row: HomeRow) -> some View {
-        let hidden = store.layout.hidden.contains(row.id)
-        return HStack(spacing: 12) {
+    private func line(_ title: String, note: String? = nil, isOn: Bool, toggle: @escaping () -> Void, @ViewBuilder options: () -> some View = { EmptyView() }) -> some View {
+        HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).foregroundStyle(hidden ? Color.inkSubtle : Color.ink).lineLimit(2)
-                if hidden || row.style == .rank {
-                    Text(hidden ? "Hidden" : "Top 10").font(.footnote).foregroundStyle(Color.inkSubtle)
+                Text(title).foregroundStyle(isOn ? Color.ink : Color.inkSubtle).lineLimit(2)
+                if !isOn || note != nil {
+                    Text(isOn ? note ?? "" : "Hidden").font(.footnote).foregroundStyle(Color.inkSubtle)
                 }
             }
             Spacer(minLength: 0)
-            Menu {
-                Button { toggle(\.hidden, row.id) } label: { Label(hidden ? "Show on Home" : "Hide from Home", systemImage: hidden ? "eye" : "eye.slash") }
-                Button { name = row.title; renaming = row } label: { Label("Rename", systemImage: "pencil") }
+            options()
+            EyeButton(title: title, isOn: isOn, action: toggle)
+        }
+        .padding(.vertical, -6)
+    }
+
+    private func options(_ slot: HomeRailsStore.Slot) -> some View {
+        Menu {
+            Button { name = title(slot); renaming = slot } label: { Label("Rename", systemImage: "pencil") }
+            if case .row(let row) = slot {
                 Button { number(row) } label: { Label(row.style == .rank ? "Show without numbers" : "Number as a Top 10", systemImage: "list.number") }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.system(size: 19)).foregroundStyle(Color.inkMuted).frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .accessibilityLabel("Options for \(row.title)")
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 17)).foregroundStyle(Color.inkMuted).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Options for \(title(slot))")
+    }
+
+    private func title(_ slot: HomeRailsStore.Slot) -> String {
+        switch slot {
+        case .own(let row): store.title(row)
+        case .row(let row): row.title
+        }
+    }
+    private func isRanked(_ slot: HomeRailsStore.Slot) -> Bool { if case .row(let row) = slot { row.style == .rank } else { false } }
+    private func isOn(_ slot: HomeRailsStore.Slot) -> Bool {
+        switch slot {
+        case .own(let row): store.isOn(row)
+        case .row(let row): !store.layout.hidden.contains(row.id)
         }
     }
 
-    private func toggle(_ list: WritableKeyPath<HomeRailsStore.Layout, [String]>, _ id: String) {
-        Haptics.select()
-        var layout = store.layout
-        if let i = layout[keyPath: list].firstIndex(of: id) { layout[keyPath: list].remove(at: i) } else { layout[keyPath: list].append(id) }
-        store.layout = layout
+    private func toggle(_ slot: HomeRailsStore.Slot) {
+        switch slot {
+        case .own(let row): store.turn(row, !store.isOn(row))
+        case .row(let row):
+            if let i = store.layout.hidden.firstIndex(of: row.id) { store.layout.hidden.remove(at: i) } else { store.layout.hidden.append(row.id) }
+        }
         reload()
     }
 
@@ -81,18 +122,40 @@ struct HomeCustomizeView: View {
     }
 
     private func rename() {
-        guard let row = renaming else { return }
-        store.layout.names[row.id] = name.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty.map { String($0.prefix(60)) }
+        guard let slot = renaming else { return }
+        store.layout.names[slot.id] = name.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty.map { String($0.prefix(60)) }
         renaming = nil
         reload()
     }
 
-    private func reload() { rows = store.arranged(HomeModel().outline(), includingHidden: true) }
+    private func reload() { slots = store.slots(HomeModel().outline(), includingHidden: true) }
+}
+
+/// Shows or hides the row it is in, with one tap.
+struct EyeButton: View {
+    let title: String
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.select()
+            withAnimation(.harbor()) { action() }
+        } label: {
+            Image(systemName: isOn ? "eye" : "eye.slash").font(.system(size: 17)).foregroundStyle(isOn ? Color.ink : Color.inkSubtle)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(isOn ? "Hide \(title)" : "Show \(title)")
+    }
 }
 
 /// Episodes from the last two weeks of shows someone has started and not seen yet.
 /// Home loads the calendar for it: while there is nothing to show this is an empty view, and those never appear.
 struct NewEpisodesRail: View {
+    /// Studio's other row: what comes next instead of what came out.
+    var isComing = false
     private var calendar: CalendarModel { .shared }
     private var rails: HomeRailsStore { .shared }
 
@@ -108,10 +171,10 @@ struct NewEpisodesRail: View {
         let items = fresh.filter { seen.insert($0.show.id).inserted }.sorted { $0.date > $1.date }
         Group {
             if Studio.on {
-                StudioEpisodeRails(fresh: rails.newEpisodesOn ? Array(items.prefix(20)) : [], coming: rails.comingUpOn ? coming(now) : [])
+                StudioEpisodeRails(fresh: isComing ? [] : Array(items.prefix(20)), coming: isComing ? coming(now) : [])
             } else if !items.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    SectionHeader(title: "New Episodes")
+                    SectionHeader(title: rails.title(.newEpisodes))
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: Spacing.rail) {
                             ForEach(items.prefix(20)) { e in
@@ -153,8 +216,8 @@ private struct StudioEpisodeRails: View {
     var body: some View {
         if !fresh.isEmpty || !coming.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.section) {
-                if !fresh.isEmpty { rail(rails.title(.newEpisodes, "New releases"), fresh, wide: true) }
-                if !coming.isEmpty { rail(rails.title(.comingUp, "Coming up"), coming, wide: false) }
+                if !fresh.isEmpty { rail(rails.title(.newEpisodes), fresh, wide: true) }
+                if !coming.isEmpty { rail(rails.title(.comingUp), coming, wide: false) }
             }
         }
     }

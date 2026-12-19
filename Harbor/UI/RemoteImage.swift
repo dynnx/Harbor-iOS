@@ -8,6 +8,8 @@ final class ImagePipeline: @unchecked Sendable {
     private let cache = NSCache<NSString, UIImage>()
     private let lock = NSLock()
     private var inflight: [String: Task<UIImage?, Never>] = [:]
+    /// Addresses that answered "not found", and when. Left alone for ten minutes, then asked again.
+    private var missing: [URL: Date] = [:]
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 400 << 20, diskPath: "harbor-images")
@@ -32,6 +34,15 @@ final class ImagePipeline: @unchecked Sendable {
         return result
     }
 
+    private func isMissing(_ url: URL) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return missing[url].map { Date().timeIntervalSince($0) < 600 } ?? false
+    }
+
+    private func noteMissing(_ url: URL) {
+        lock.lock(); missing[url] = Date(); lock.unlock()
+    }
+
     private func finish(_ k: String) {
         lock.lock(); inflight[k] = nil; lock.unlock()
     }
@@ -40,15 +51,42 @@ final class ImagePipeline: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let t = inflight[k] { return t }
-        let task = Task<UIImage?, Never>.detached(priority: .userInitiated) { [session, cache] in
-            guard let (data, resp) = try? await session.data(from: url),
-                  (resp as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-                  let img = Self.downsample(data, maxPixel: maxPixel) else { return nil }
+        let task = Task<UIImage?, Never>.detached(priority: .userInitiated) { [self] in
+            guard !isMissing(url), let img = await load(url, maxPixel: maxPixel) else { return nil }
             cache.setObject(img, forKey: k as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
             return img
         }
         inflight[k] = task
         return task
+    }
+
+    /// The disk cache keeps failed replies too, so only a kept picture is believed. A busy server or a dropped connection gets a second try.
+    private func load(_ url: URL, maxPixel: Int) async -> UIImage? {
+        var request = URLRequest(url: url)
+        let kept = session.configuration.urlCache?.cachedResponse(for: request)?.response
+        if let kept, !Self.isGood(kept) { request.cachePolicy = .reloadIgnoringLocalCacheData }
+        for attempt in 0..<2 {
+            if attempt > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+            }
+            do {
+                let (data, reply) = try await session.data(for: request)
+                if Self.isGood(reply) {
+                    if let img = Self.downsample(data, maxPixel: maxPixel) { return img }
+                } else if let code = (reply as? HTTPURLResponse)?.statusCode, (400..<500).contains(code), code != 408, code != 429 {
+                    noteMissing(url)
+                    return nil
+                }
+            } catch {
+                if let code = (error as? URLError)?.code, [.timedOut, .notConnectedToInternet, .cancelled].contains(code) { return nil }
+            }
+        }
+        return nil
+    }
+
+    private static func isGood(_ reply: URLResponse) -> Bool {
+        (reply as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? true
     }
 
     private static func downsample(_ data: Data, maxPixel: Int) -> UIImage? {
@@ -71,10 +109,16 @@ struct RemoteImage<Placeholder: View>: View {
     var maxPoints: CGFloat = 400
     /// Loaded when `url` fails (e.g. the normal poster behind an RPDB rating poster).
     var fallback: URL? = nil
+    /// Asked for another picture when `url` is missing or fails.
+    var another: (@Sendable () async -> URL?)? = nil
+    /// The first of these that loads is shown dimmed when nothing else does.
+    var lastResort: [URL] = []
     @ViewBuilder var placeholder: () -> Placeholder
 
     @State private var image: UIImage?
     @State private var failed = false
+    @State private var shownFor: URL?
+    @State private var dimmed = false
     @Environment(\.displayScale) private var scale
 
     private var maxPixel: Int { Int(maxPoints * min(scale, 3)) }
@@ -86,17 +130,23 @@ struct RemoteImage<Placeholder: View>: View {
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
                     .filling(contentMode == .fill)
+                    .opacity(dimmed ? 0.45 : 1)
                     .transition(.opacity)
             } else {
                 placeholder()
             }
         }
         .task(id: url) {
-            guard let url else { image = nil; return }
-            if let hit = ImagePipeline.shared.cached(url, maxPixel: maxPixel) { image = hit; return }
-            image = nil
+            if let url, let hit = ImagePipeline.shared.cached(url, maxPixel: maxPixel) { image = hit; shownFor = url; dimmed = false; return }
+            // A stand-in stays up while its row scrolls back in.
+            if shownFor != url { image = nil }
+            guard let url else {
+                if another != nil || !lastResort.isEmpty { await standIn() }
+                return
+            }
             var loaded = await ImagePipeline.shared.image(url, maxPixel: maxPixel)
             guard !Task.isCancelled else { return }
+            if loaded == nil, another != nil || !lastResort.isEmpty { await standIn(); return }
             if let fallback, fallback != url {
                 // Only rating posters carry a fallback; tell RPDB how it went so a bad key stops being retried.
                 if loaded != nil {
@@ -108,9 +158,25 @@ struct RemoteImage<Placeholder: View>: View {
                     if loaded != nil { await MainActor.run { RPDB.record(success: false) } }
                 }
             }
+            shownFor = url
+            dimmed = false
             withAnimation(.easeOut(duration: 0.22)) { image = loaded }
             failed = loaded == nil
         }
+    }
+
+    private func standIn() async {
+        var loaded: UIImage?, last = false
+        if let other = await another?() { loaded = await ImagePipeline.shared.image(other, maxPixel: maxPixel) }
+        for url in lastResort where loaded == nil {
+            loaded = await ImagePipeline.shared.image(url, maxPixel: maxPixel)
+            last = true
+        }
+        guard !Task.isCancelled else { return }
+        dimmed = last
+        shownFor = url
+        withAnimation(.easeOut(duration: 0.22)) { image = loaded }
+        failed = loaded == nil
     }
 }
 
@@ -123,8 +189,9 @@ extension View {
 }
 
 extension RemoteImage where Placeholder == Color {
-    init(url: URL?, contentMode: ContentMode = .fill, maxPoints: CGFloat = 400) {
-        self.init(url: url, contentMode: contentMode, maxPoints: maxPoints) { Color.elevated }
+    init(url: URL?, contentMode: ContentMode = .fill, maxPoints: CGFloat = 400,
+         another: (@Sendable () async -> URL?)? = nil, lastResort: [URL] = []) {
+        self.init(url: url, contentMode: contentMode, maxPoints: maxPoints, another: another, lastResort: lastResort) { Color.elevated }
     }
 }
 

@@ -185,12 +185,13 @@ enum ChristmasMovies {
 
 struct FestiveSettingsSection: View {
     @State private var festive = FestiveStore.shared
+    @State private var rails = HomeRailsStore.shared
 
     var body: some View {
         Section {
             Toggle("Christmas colours", isOn: ThemeStore.shared.isStudio ? $festive.studioTheme : $festive.theme)
             Toggle("Falling snow", isOn: $festive.snow)
-            Toggle("Countdown and Christmas films on Home", isOn: $festive.home)
+            Toggle("Countdown and Christmas films on Home", isOn: $rails.showChristmas)
         } header: {
             SettingsHeader("Christmas")
         } footer: {

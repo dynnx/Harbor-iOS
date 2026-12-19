@@ -1,8 +1,6 @@
 import SwiftUI
 import Observation
 
-enum AppTab: Hashable { case home, discover, manga, library, search }
-
 /// Live TV, opened from Discover.
 struct LiveTVRoute: Hashable {}
 
@@ -14,34 +12,29 @@ struct BooksRoute: Hashable {}
 @Observable
 final class AppRouter {
     enum Sheet: Identifiable {
-        case addons, settings, tvRemote, linked, install(String)
+        case addons, settings, tvRemote, linked, customizeHome, customizeMenu, install(String)
         var id: String {
             switch self {
             case .addons: "addons"
             case .settings: "settings"
             case .tvRemote: "tvRemote"
             case .linked: "linked"
+            case .customizeHome: "customizeHome"
+            case .customizeMenu: "customizeMenu"
             case .install(let url): "install:" + url
             }
         }
     }
-    var tab: AppTab
+    var tab = AppTab.home
+    /// What the tab bar holds. `MenuStore` decides; a change waits until nothing is playing.
+    var bar = MenuStore.shared.bar
     /// The manga open from a shelf. Shelves are in lazy lists, which would drop the reader along with the shelf when the phone turns.
     var reading: MangaReaderRequest?
     /// Holds Live TV when the app is set to open on it.
     var discoverPath = NavigationPath()
 
     init() {
-        let start = AppSettings.shared.startTab, limits = ParentalStore.shared
-        switch start {
-        case "discover": tab = .discover
-        case "library": tab = .library
-        case "manga" where !limits.hidesAnime: tab = .manga
-        case "live" where !limits.hidesLiveTV:
-            tab = .discover
-            discoverPath.append(LiveTVRoute())
-        default: tab = .home
-        }
+        if let start = AppTab(rawValue: AppSettings.shared.startTab), start.isAllowed { show(start) }
     }
     var sheet: Sheet?
     /// Something to tell the person, shown as an alert.
@@ -50,8 +43,8 @@ final class AppRouter {
     /// Back to the start, for the next person.
     func reset() {
         let fresh = AppRouter()
-        tab = fresh.tab; discoverPath = fresh.discoverPath
-        homePath = NavigationPath(); mangaPath = NavigationPath()
+        bar = fresh.bar; tab = fresh.tab; discoverPath = fresh.discoverPath
+        homePath = fresh.homePath; mangaPath = NavigationPath()
         reading = nil; sheet = nil; notice = nil
     }
     var homePath = NavigationPath()
@@ -70,8 +63,7 @@ final class AppRouter {
             discoverPath.append(SportsRoute.hub)
             SportsDebug.open(Array(parts.dropFirst())) { self.discoverPath.append($0) }
         case "tab":
-            if parts.last == "live" { tab = .discover; discoverPath.append(LiveTVRoute()); return }
-            tab = ["discover": .discover, "manga": .manga, "library": .library, "search": .search][parts.last ?? ""] ?? .home
+            show(AppTab(rawValue: parts.last ?? "") ?? .home)
         case "sheet":
             if parts.last == "tv" || parts.last == "link" { TVRemoteStore.shared.debugPair() }
             sheet = parts.last == "addons" ? .addons : parts.last == "tv" ? .tvRemote : parts.last == "link" ? .linked : .settings
@@ -187,6 +179,7 @@ struct HarborApp: App {
         WindowGroup {
             RootView()
                 .modifier(ProfilePickerGate())
+                .modifier(PlayerCover())
                 .appLockGated()
                 .environment(router)
                 .preferredColorScheme(ThemeStore.shared.colorScheme)
@@ -207,8 +200,16 @@ struct HarborApp: App {
                     if url.host == "mal" { _ = MALStore.shared.handleCallback(url); return }
                     // From the Home Screen widget and the lock screen score.
                     if scheme == "harbor", url.host == "sports" {
-                        router.tab = .discover
-                        if router.discoverPath.isEmpty { router.discoverPath.append(SportsRoute.hub) }
+                        router.show(.sports)
+                        return
+                    }
+                    // The code Pier shows in a browser. It only fills in the address; connecting takes a tap.
+                    if scheme == "harbor", url.host == "link" {
+                        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+                        guard let address = items?.first(where: { $0.name == "address" })?.value, TVRemoteStore.homeAddress(address) != nil else { return }
+                        TVRemoteStore.shared.address = address
+                        TVRemoteStore.shared.isAdding = true
+                        router.sheet = .tvRemote
                         return
                     }
                     if TogetherStore.shared.handleDeepLink(url) { return }
@@ -254,12 +255,24 @@ struct HarborApp: App {
     }
 }
 
+/// Shows the player over the app. It goes on the root, outside everything that is built anew when the profile changes:
+/// a cover on a view that is replaced closes with it and opens again.
+struct PlayerCover: ViewModifier {
+    func body(content: Content) -> some View {
+        @Bindable var presenter = PlayerPresenter.shared
+        content.fullScreenCover(item: $presenter.current) { request in
+            PlayerScreen(request: request).alwaysDark()
+                .defaultAppStorage(ProfileSpace.current.defaults)
+        }
+    }
+}
+
 struct RootView: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
         @Bindable var router = router
-        @Bindable var presenter = PlayerPresenter.shared
+        let presenter = PlayerPresenter.shared
         let settings = AppSettings.shared
 
         ZStack {
@@ -270,37 +283,16 @@ struct RootView: View {
             if ProfileStore.shared.active.isKid {
                 KidsRootView()
             } else if settings.hasOnboarded {
-                // Same order as the other apps' menus: Home, Manga, then Library, Discover.
-                TabView(selection: $router.tab) {
-                    Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                        NavigationStack(path: $router.homePath) { HomeView().harborDestinations() }
-                    }
-                    if !ParentalStore.shared.hidesAnime {
-                        Tab("Manga", systemImage: "book.pages.fill", value: AppTab.manga) {
-                            NavigationStack(path: $router.mangaPath) { MangaView().harborDestinations() }
-                        }
-                        .badge(MangaUpdates.shared.unread.count)
-                    }
-                    Tab("Library", systemImage: "bookmark.fill", value: AppTab.library) {
-                        NavigationStack { LibraryView().harborDestinations() }
-                    }
-                    Tab("Discover", systemImage: "safari.fill", value: AppTab.discover) {
-                        NavigationStack(path: $router.discoverPath) { DiscoverView().harborDestinations() }
-                    }
-                    Tab(value: AppTab.search, role: .search) {
-                        NavigationStack { SearchView().harborDestinations() }
-                    }
-                }
+                MainTabs()
                 .onChange(of: ParentalStore.shared.hidesLiveTV) { _, hidden in
-                    if hidden { router.discoverPath = NavigationPath() }
+                    if hidden, router.bar.contains(.discover) { router.discoverPath = NavigationPath() }
                 }
                 .onChange(of: NotificationsStore.shared.openedManga, initial: true) { _, manga in
                     guard let manga, !ParentalStore.shared.hidesAnime else { return }
                     NotificationsStore.shared.openedManga = nil
                     router.reading = nil
                     router.sheet = nil
-                    router.tab = .manga
-                    router.mangaPath = NavigationPath([manga])
+                    router.open(manga, in: .manga)
                 }
                 .onChange(of: ParentalStore.shared.hidesAnime) { _, hidden in
                     if hidden, router.tab == .manga { router.tab = .home }
@@ -354,14 +346,17 @@ struct RootView: View {
             case .linked:
                 NavigationStack { TVRemoteSettingsView().toolbar { DoneToolbar() } }
                     .presentationBackground(Color.canvas)
+            case .customizeHome:
+                NavigationStack { HomeCustomizeView().toolbar { DoneToolbar() }.pinGated("Unlock Settings", when: ParentalStore.shared.locksSettings) }
+                    .presentationBackground(Color.canvas)
+            case .customizeMenu:
+                NavigationStack { MenuCustomizeView().toolbar { DoneToolbar() }.pinGated("Unlock Settings", when: ParentalStore.shared.locksSettings) }
+                    .presentationBackground(Color.canvas)
             case .install(let url):
                 AddonInstallSheet(url: url)
                     .presentationDetents([.medium, .large])
                     .presentationBackground(Color.canvas)
             }
-        }
-        .fullScreenCover(item: $presenter.current) { request in
-            PlayerScreen(request: request).alwaysDark()
         }
         .alert("Pier", isPresented: Binding(get: { router.notice != nil }, set: { if !$0 { router.notice = nil } })) {
             Button("OK") { router.notice = nil }
@@ -413,6 +408,7 @@ private struct SettingsDebugPage: View {
         case "github": HarborAccountView()
         case "trackers": TrackersSettingsView()
         case "customize": HomeCustomizeView()
+        case "menu": MenuCustomizeView()
         case "year": YearInReviewView()
         case "sponsorblock": form { SponsorBlockSettingsSection() }
         case "theme": ThemeEditorView(draft: .fromCurrent())
@@ -442,6 +438,7 @@ extension View {
     /// Registers every route the tab stacks can push.
     func harborDestinations() -> some View {
         self
+            .navigationDestination(for: AppTab.self) { OpenedPage(page: $0) }
             .navigationDestination(for: MetaItem.self) { DetailView(meta: $0) }
             .navigationDestination(for: ResumeRoute.self) { DetailView(meta: $0.meta, autoPlay: true, videoId: $0.videoId) }
             .navigationDestination(for: CatalogRoute.self) { CatalogGridView(route: $0) }

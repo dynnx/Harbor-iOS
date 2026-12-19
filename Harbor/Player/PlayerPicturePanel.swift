@@ -194,12 +194,36 @@ struct EpisodesPanel: View {
     private var seasons: [Int] { Array(Set(vm.request.episodes.map(\.season))).sorted { ($0 == 0 ? .max : $0) < ($1 == 0 ? .max : $1) } }
 
     var body: some View {
+        // Long shows have hundreds of rows, each with a picture.
+        LazyVStack(spacing: 0) { list }
+    }
+
+    @ViewBuilder private var list: some View {
         ForEach(seasons, id: \.self) { season in
             if seasons.count > 1 { PlayerSectionHeader(title: season == 0 ? "Specials" : "Season \(season)") }
             ForEach(vm.request.episodes.filter { $0.season == season }) { episode in
-                PlayerPanelRow(title: episode.title, detail: episode.detail, isSelected: episode.isCurrent) {
+                PlayerPanelRow(title: episode.title, detail: episode.isCurrent ? "Playing now" : episode.detail, isSelected: episode.isCurrent) {
                     vm.playEpisode(episode)
+                } accessory: {
+                    if let video = episode.video, let metaId = vm.request.media?.metaId {
+                        EpisodePicture(metaId: metaId, video: video, art: episode.art, isCurrent: episode.isCurrent)
+                    }
                 }
+            }
+        }
+    }
+}
+
+/// Opens the episode list at the one playing.
+struct OpensAtCurrentEpisode: ViewModifier {
+    let vm: PlayerViewModel
+    let panel: PlayerViewModel.Panel
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.onAppear {
+                guard panel == .episodes, let current = vm.request.episodes.first(where: \.isCurrent) else { return }
+                proxy.scrollTo(current.id, anchor: .center)
             }
         }
     }

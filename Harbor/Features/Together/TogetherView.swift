@@ -1181,7 +1181,7 @@ private struct TogetherHostModifier: ViewModifier {
                     router.tab = .home
                     router.homePath.append(route)
                 case .tab(let tab):
-                    router.tab = tab
+                    router.show(tab)
                 case .addons:
                     router.sheet = .addons
                 }

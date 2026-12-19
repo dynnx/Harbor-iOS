@@ -204,8 +204,10 @@ final class PlayerViewModel {
     @ObservationIgnored var upNextTask: Task<Void, Never>?
     @ObservationIgnored var segmentTask: Task<Void, Never>?
     @ObservationIgnored var sourceTask: Task<Void, Never>?
+    @ObservationIgnored var laterSourcesTask: Task<Void, Never>?
     @ObservationIgnored var retryTask: Task<Void, Never>?
     @ObservationIgnored var subtitleLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var openTask: Task<Void, Never>?
 
     /// Volume survives from one player session to the next while the app runs.
     static var sessionVolume = 100.0
@@ -286,8 +288,31 @@ final class PlayerViewModel {
     func start() {
         guard !started, !closed else { return }
         started = true
+        if let other = Self.current, other !== self { other.close() }
         Self.current = self
+        takeLaterSources()
+        UIApplication.shared.isIdleTimerDisabled = true
+        guard MPVPlayerEngine.closing > 0 else { return open() }
+        // The sound of the last player is still being let go of; two at once leave the new one silent or stuck.
+        // A stream that won't let go holds nothing up for long.
+        openTask = Task { [weak self] in
+            let limit = Date().addingTimeInterval(3)
+            while MPVPlayerEngine.closing > 0, Date() < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
+            guard let self, !self.closed else { return }
+            self.open()
+        }
+    }
 
+    /// A fresh player for a request whose last one was closed, from where that one had got to.
+    func successor(for request: PlaybackRequest) -> PlayerViewModel {
+        var request = request
+        if !isLive, position > 1, self.request.media?.videoId == request.media?.videoId, currentURL == request.url { request.resumeAt = position }
+        return PlayerViewModel(request: request)
+    }
+
+    var hasFailed: Bool { if case .failed = phase { true } else { false } }
+
+    private func open() {
         var config = MPVPlayerEngine.Configuration()
         config.hardwareDecoding = settings.hardwareDecoding
         config.hdrPassthrough = settings.hdrPassthrough
@@ -340,7 +365,6 @@ final class PlayerViewModel {
         nowPlaying.setNextAvailable(hasNext)
         updateMetadata()
 
-        UIApplication.shared.isIdleTimerDisabled = true
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil,
                                             queue: .main) { [weak self] _ in
@@ -362,10 +386,11 @@ final class PlayerViewModel {
     func close() {
         guard !closed else { return }
         closed = true
+        openTask?.cancel()
         soundSync.stop()
         if started { reportEnded(finished: isFinished) }
         for task in [hideTask, hudTask, feedbackTask, toastTask, sleepTask, statsTask, upNextTask,
-                     segmentTask, sourceTask, retryTask, subtitleLoadTask] { task?.cancel() }
+                     segmentTask, sourceTask, retryTask, subtitleLoadTask, laterSourcesTask] { task?.cancel() }
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         surfaceRevealTask?.cancel()
@@ -374,7 +399,7 @@ final class PlayerViewModel {
         pip = nil
         pipLayer = nil
         nowPlaying.deactivate()
-        UIApplication.shared.isIdleTimerDisabled = false
+        if Self.current == nil || Self.current === self { UIApplication.shared.isIdleTimerDisabled = false }
         if let originalBrightness { Self.screen?.brightness = originalBrightness }
         if Self.current === self { Self.current = nil }
         if let overlay = subling {

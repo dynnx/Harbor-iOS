@@ -58,7 +58,9 @@ private struct TVPairingView: View {
         Form {
             switch store.pairing {
             case .code(let tv), .checking(let tv): codeSection(tv)
-            default: listSection
+            default:
+                listSection
+                addressSection
             }
         }
         .formStyle(.grouped)
@@ -92,6 +94,34 @@ private struct TVPairingView: View {
             Text("Open Pier on the TV or Mac and keep both on the same Wi-Fi. It shows a code to type here once.")
         }
         .harborRows()
+    }
+
+    private var addressSection: some View {
+        @Bindable var store = store
+        return Section {
+            HStack(spacing: 12) {
+                TextField("192.168.1.5:8787", text: $store.address)
+                    .keyboardType(.numbersAndPunctuation)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .onSubmit(connect)
+                    .accessibilityLabel("Address")
+                if store.isLookingUpAddress { ProgressView() } else {
+                    Button("Connect", action: connect).disabled(store.address.isEmpty || store.pairing != .idle)
+                }
+            }
+        } header: {
+            SettingsHeader("Add by address")
+        } footer: {
+            Text("For Pier in a browser. Its Settings, under Remotes, show the address.")
+        }
+        .harborRows()
+    }
+
+    private func connect() {
+        guard store.pairing == .idle, !store.address.isEmpty else { return }
+        store.pair(address: store.address)
     }
 
     private func codeSection(_ tv: TVRemoteStore.Found) -> some View {
@@ -228,7 +258,7 @@ private struct TVRemoteControls: View {
             Text(store.connected ? "Nothing is playing" : "Connecting…").font(Studio.on ? .studio(17, .semibold) : .display(22)).foregroundStyle(Color.ink)
             Text(store.connected
                  ? "Open a movie or show here and tap \(store.target?.brand ?? "Apple TV") to play it on \(store.target?.name ?? "the TV")."
-                 : "Open Pier on \(store.target?.name ?? "the TV") and keep both on the same Wi-Fi.")
+                 : "Open Pier \(store.target?.kind == "browser" ? "in the browser" : "on \(store.target?.name ?? "the TV")") and keep both on the same Wi-Fi.")
                 .font(Studio.on ? .studio(Studio.labelSize) : .subheadline)
                 .foregroundStyle(Color.inkMuted)
                 .multilineTextAlignment(.center)
@@ -555,7 +585,7 @@ struct TVRemoteSettingsView: View {
                     Label(store.target == nil ? "Pair a TV or Mac" : "Open Remote", systemImage: Studio.on ? "av.remote" : "av.remote.fill")
                 }
             } footer: {
-                Text("Controls Pier on an Apple TV, Google TV or Mac on your Wi-Fi. Nothing leaves your home network.")
+                Text("Controls Pier on an Apple TV, Google TV, Mac or in a browser on your Wi-Fi. Nothing leaves your home network.")
             }
             .harborRows()
             LinkedDevicesSection()

@@ -114,6 +114,7 @@ private struct PlayerPanel: View {
                     .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
+            .modifier(OpensAtCurrentEpisode(vm: vm, panel: panel))
         }
         .background(Color.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -167,6 +168,7 @@ private struct PlayerPanel: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
+            .modifier(OpensAtCurrentEpisode(vm: vm, panel: panel))
         }
         .background(Color.canvasBase.opacity(0.72))
         .clipShape(RoundedRectangle(cornerRadius: Radius.xxl, style: .continuous))

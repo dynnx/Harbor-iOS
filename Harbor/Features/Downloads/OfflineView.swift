@@ -228,6 +228,12 @@ struct OfflineShowView: View {
     private let store = DownloadStore.shared
     @Environment(\.dismiss) private var dismiss
 
+    /// With its picture when the show's page was open before.
+    private func video(of item: DownloadItem) -> Video {
+        AddonStore.shared.cachedMeta(type: item.media.type, id: metaId)?.videos?.first { $0.id == item.media.videoId }
+            ?? Video(id: item.media.videoId, season: item.media.season, episode: item.media.episode)
+    }
+
     var body: some View {
         let items = store.items.filter { $0.media.metaId == metaId && $0.media.isEpisode && store.fileURL(for: $0) != nil }
             .sorted { ($0.media.season ?? 0, $0.media.episode ?? 0) < ($1.media.season ?? 0, $1.media.episode ?? 0) }
@@ -237,6 +243,7 @@ struct OfflineShowView: View {
                 let fraction = library.fraction(metaId: metaId, videoId: item.media.videoId)
                 Button { OfflinePlay.start(item) } label: {
                     HStack(spacing: 12) {
+                        EpisodePicture(metaId: metaId, video: video(of: item), art: [store.poster(for: item)].compactMap { $0 })
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.displayTitle).font(Studio.on ? .studio(Studio.bodySize, .medium) : .system(size: 15.5, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(2)
                             Text([item.quality, item.bytesTotal.byteString].compactMap { $0 }.joined(separator: " · "))

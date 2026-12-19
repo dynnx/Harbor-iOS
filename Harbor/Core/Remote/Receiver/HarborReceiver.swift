@@ -403,9 +403,10 @@ enum HarborReceiverTitle {
             ?? (all.isEmpty ? Video(id: "\(meta.id):\(season):\(number)", season: season, episode: number) : nil)
     }
 
-    /// The player is presented by the root view, which can't do that while a sheet or another film is up.
+    /// The player is presented by the root view, which can't do that while a sheet is up.
     static func play(_ request: PlaybackRequest) async {
-        if PlayerPresenter.shared.current != nil { PlayerPresenter.shared.dismiss() }
+        // The player that is up goes on with it.
+        if PlayerPresenter.shared.current != nil { PlayerPresenter.shared.play(request); return }
         let root = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
             .first { $0.windowLevel == .normal }?.rootViewController
         for step in 0..<30 {

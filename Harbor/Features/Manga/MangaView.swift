@@ -235,7 +235,7 @@ struct MangaView: View {
                 let found = (try? await AniListStore.shared.mangaPage(f, page: page))?.entries.filter { !mine.contains($0.id) && $0.mediaStatus != "NOT_YET_RELEASED" } ?? []
                 if let pick = found.randomElement() {
                     Haptics.success()
-                    router.mangaPath.append(AniListMangaRoute(entry: pick))
+                    router.push(AniListMangaRoute(entry: pick))
                     return
                 }
             }
@@ -251,7 +251,7 @@ struct MangaView: View {
                     let n = model.filter.isCustom ? model.filter.customCount : 0
                     Chip(title: n > 0 ? "Filters · \(n)" : "Filters", systemImage: "slider.horizontal.3", isSelected: model.filter.isCustom) { showFilters = true }
                     Chip(title: isRolling ? "Picking…" : "Surprise me", systemImage: "dice", isSelected: false) { surprise() }.disabled(isRolling)
-                    Chip(title: "Collections", systemImage: "square.stack", isSelected: false) { router.mangaPath.append(MangaCollectionsRoute()) }
+                    Chip(title: "Collections", systemImage: "square.stack", isSelected: false) { router.push(MangaCollectionsRoute()) }
                     ForEach(MangaFilter.all) { f in
                         Chip(title: f.title, systemImage: Studio.on ? nil : f.symbol, isSelected: model.filter == f) { model.select(f) }
                     }

@@ -78,16 +78,95 @@ final class HomeRailsStore {
     /// MyAnimeList genre ids the anime picks lean towards.
     var animeGenres: [Int] { didSet { d.set(animeGenres, forKey: "homeRails.animeGenres") } }
 
-    /// Harbor's own rows at the top of Home, under the names every Harbor gives them. They keep their place here; whether they
-    /// show is part of `layout`, so switching one off on the Mac or the TV does it here too.
-    enum OwnRow: String, CaseIterable { case reading = "home-manga", newEpisodes = "new-episodes", comingUp = "coming-up" }
+    /// Harbor's own rows, under the names every Harbor gives them. Whether they show and where they stand is part of `layout`, so a
+    /// change on the Mac or the TV does it here too. Until someone moves one, it stands above the catalog rows.
+    enum OwnRow: String, CaseIterable {
+        case christmas = "christmas-picks", reading = "home-manga", newEpisodes = "new-episodes", comingUp = "coming-up", teams = "home-sports", trakt = "trakt-recommended"
+
+        @MainActor var usualTitle: String {
+            switch self {
+            case .christmas: "Christmas picks"
+            case .reading: Studio.on ? "Continue reading" : "Continue Reading"
+            case .newEpisodes: Studio.on ? "New releases" : "New Episodes"
+            case .comingUp: "Coming up"
+            case .teams: "Your teams"
+            case .trakt: "Recommended by Trakt"
+            }
+        }
+        /// Whether it could have anything to show here and now.
+        @MainActor var isPossible: Bool {
+            switch self {
+            case .christmas: FestiveStore.shared.isSeason
+            case .reading: !ParentalStore.shared.hidesAnime
+            case .newEpisodes: true
+            case .comingUp: Studio.on
+            case .teams: !SportsFavoritesStore.shared.teams.isEmpty
+            case .trakt: !TraktStore.shared.recommendations.isEmpty
+            }
+        }
+        /// The classic look has Christmas after what is being read and watched.
+        @MainActor static var usualOrder: [OwnRow] {
+            (Studio.on ? [.christmas, .reading, .newEpisodes, .comingUp, .teams, .trakt] : [.reading, .newEpisodes, .christmas, .teams, .trakt]).filter(\.isPossible)
+        }
+    }
+    func isOn(_ row: OwnRow) -> Bool {
+        switch row {
+        case .christmas: showChristmas
+        case .newEpisodes: newEpisodesOn
+        default: shows(row)
+        }
+    }
+    func turn(_ row: OwnRow, _ on: Bool) {
+        switch row {
+        case .christmas: showChristmas = on
+        case .newEpisodes: newEpisodesOn = on
+        default: show(row, on)
+        }
+    }
+    /// The big pictures at the top. Its switch is kept with the rows', under a name that is no row anywhere.
+    private static let banner = "home-banner"
+    var showBanner: Bool {
+        get { !layout.hidden.contains(Self.banner) }
+        set { if newValue { layout.hidden.removeAll { $0 == Self.banner } } else if showBanner { layout.hidden.append(Self.banner) } }
+    }
+    /// The phone's own switch and this person's row in one: both have to be on.
+    var showChristmas: Bool {
+        get { FestiveStore.shared.home && shows(.christmas) }
+        set { if newValue { FestiveStore.shared.home = true }; show(.christmas, newValue) }
+    }
+
+    /// Home under the banner and Continue watching.
+    enum Slot: Identifiable {
+        case own(OwnRow), row(HomeRow)
+        var id: String {
+            switch self {
+            case .own(let row): row.rawValue
+            case .row(let row): row.id
+            }
+        }
+    }
+    /// Harbor's own rows and `rows`, the way the person arranged them; hidden ones only when asked for.
+    func slots(_ rows: [HomeRow], includingHidden: Bool = false) -> [Slot] {
+        let place = Dictionary(layout.order.enumerated().map { ($1, $0) }) { a, _ in a }
+        var list = arranged(rows, includingHidden: includingHidden).map(Slot.row)
+        let own = OwnRow.usualOrder.filter { includingHidden || isOn($0) }
+        for row in own.filter({ place[$0.rawValue] != nil }).sorted(by: { place[$0.rawValue]! < place[$1.rawValue]! }) {
+            let before = list.lastIndex { place[$0.id].map { $0 < place[row.rawValue]! } ?? false }
+            list.insert(.own(row), at: before.map { $0 + 1 } ?? 0)
+        }
+        // Studio opens with its Streaming row.
+        let start = Studio.on ? list.firstIndex { !$0.id.hasPrefix("svc-") } ?? list.count : 0
+        list.insert(contentsOf: own.filter { place[$0.rawValue] == nil }.map(Slot.own), at: start)
+        return list
+    }
+
     func shows(_ row: OwnRow) -> Bool { !layout.hidden.contains(row.rawValue) }
     func show(_ row: OwnRow, _ on: Bool) {
         guard on != shows(row) else { return }
         if on { layout.hidden.removeAll { $0 == row.rawValue } } else { layout.hidden.append(row.rawValue) }
     }
     /// The name someone gave it, on this device or another.
-    func title(_ row: OwnRow, _ usual: String) -> String { layout.names[row.rawValue] ?? usual }
+    func title(_ row: OwnRow) -> String { layout.names[row.rawValue] ?? row.usualTitle }
 
     var showContinueReading: Bool { get { shows(.reading) } set { show(.reading, newValue) } }
     /// Fresh episodes of shows being watched. Off until someone turns it on.
@@ -288,7 +367,7 @@ struct HomeRailsSettingsSection: View {
         let hasTMDB = AppSettings.shared.hasTMDB
         Section {
             NavigationLink { HomeCustomizeView() } label: {
-                SettingLabel(title: "Arrange Home", detail: "Move, hide and rename rows, or number them as a Top 10.")
+                SettingLabel(title: "Customize Home", detail: "Move, hide and rename rows, or number them as a Top 10.")
             }
             if !ParentalStore.shared.hidesAnime {
                 NavigationLink { AnimeGenresView() } label: {

@@ -108,6 +108,8 @@ Every step is optional.
 
 The remote moves around Pier, types in Search and controls what is playing. Pier has to be open on the TV.
 
+For Pier in a browser, turn on **Use an iPhone as the remote** in its Settings, under Remotes. Then choose **Add by address** on the iPhone and type the address shown there.
+
 While Pier plays on an Apple TV, the iPhone shows it on the Lock Screen and in Control Center by itself, with pause, skip and the progress bar, because the Apple TV app reports what it plays to the system. Pier on the phone doesn't need to be open for that.
 
 ## If something goes wrong

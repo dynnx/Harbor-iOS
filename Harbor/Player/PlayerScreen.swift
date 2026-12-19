@@ -88,17 +88,21 @@ struct PlayerScreen: View {
         .focusEffectDisabled()
         .onKeyPress(action: handleKey)
         .onAppear {
+            // SwiftUI can bring back the same view after taking it away. Its player is closed by then and stays so.
+            if vm.closed, let request = PlayerPresenter.shared.current { vm = vm.successor(for: request) }
             PlayerOrientation.enter()
             vm.start()
             focused = true
         }
         .onDisappear {
             vm.close()
-            PlayerOrientation.leave()
+            // Another player that is coming up has already asked for its own orientation.
+            if PlayerPresenter.shared.current == nil { PlayerOrientation.leave() }
         }
     }
 
     private func close() {
+        if case .failed = vm.phase { PlayerPresenter.shared.lastFailed = true }
         vm.close()
         PlayerOrientation.leave()
         PlayerPresenter.shared.dismiss()

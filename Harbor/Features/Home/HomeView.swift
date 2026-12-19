@@ -70,6 +70,8 @@ struct HomeView: View {
                 } else {
                     if Studio.on {
                         EmptyView()
+                    } else if !showsBanner {
+                        EmptyView()
                     } else if !model.hero.isEmpty {
                         HeroCarousel(items: model.hero)
                     } else if model.isLoading {
@@ -83,6 +85,13 @@ struct HomeView: View {
                         if !items.isEmpty { ContinueWatchingRail(items: Array(items.prefix(20))) }
                     }
                     if Studio.on { studioRows } else { classicRows }
+                    if filter == .all {
+                        Button { router.sheet = .customizeHome } label: {
+                            if Studio.on { DiscoverTile(title: "Customize Home", symbol: "slider.horizontal.3") } else { PlaceLabel(title: "Customize Home", symbol: "slider.horizontal.3") }
+                        }
+                        .buttonStyle(.pressScale)
+                        .frame(maxWidth: .infinity)
+                    }
                 }
             }
             .padding(.bottom, 28)
@@ -103,72 +112,75 @@ struct HomeView: View {
         }
     }
 
-    /// Studio: Streaming and Christmas come right under what is being watched, unless someone moved Streaming down.
+    /// The streaming services share one row, at the place of the highest one.
     @ViewBuilder private var studioRows: some View {
-        let rows = filter == .all ? HomeRailsStore.shared.arranged(model.visibleRows) : model.visibleRows
-        let services = rows.filter(HomeStreamingRow.isService)
-        let leads = rows.first.map(HomeStreamingRow.isService) ?? false
-        let home = filter == .all
-        if leads { HomeStreamingRow(services: services, request: model.request) }
-        if home, FestiveStore.shared.homeOn, !HomeRailsStore.shared.layout.hidden.contains(HomeChristmasRow.id) { HomeChristmasRow() }
-        if home, !ParentalStore.shared.hidesAnime, HomeRailsStore.shared.showContinueReading { ContinueReadingRail() }
-        if home, wantsEpisodes { NewEpisodesRail() }
-        if home { SportsHomeRail() }
+        let slots = slots
+        let services = slots.compactMap { slot -> HomeRow? in if case .row(let row) = slot, HomeStreamingRow.isService(row) { row } else { nil } }
         if filter == .anime { AniListAnimeShelves() }
-        if home, !TraktStore.shared.recommendations.isEmpty {
-            HomeMixedRail(row: HomeRow(id: "trakt-recommended", title: "Recommended by Trakt", metas: Array(TraktStore.shared.recommendations.prefix(20))))
-        }
-        ForEach(rows.filter { !HomeStreamingRow.isService($0) || (!leads && $0.id == services.first?.id) }) { row in
-            if HomeStreamingRow.isService(row) {
-                HomeStreamingRow(services: services, request: model.request)
-            } else if row.isLoaded {
-                HomeMixedRail(row: row)
-            } else {
-                HomeRowSkeleton(style: row.style).onAppear { model.request(row.id) }
+        ForEach(slots.filter { slot in slot.id == services.first?.id || !services.contains { $0.id == slot.id } }) { slot in
+            switch slot {
+            case .own(.christmas): HomeChristmasRow()
+            case .own(.reading): ContinueReadingRail()
+            case .own(.newEpisodes): NewEpisodesRail()
+            case .own(.comingUp): NewEpisodesRail(isComing: true)
+            case .own(.teams): SportsHomeRail()
+            case .own(.trakt): HomeMixedRail(row: HomeRow(id: slot.id, title: HomeRailsStore.shared.title(.trakt), metas: Array(TraktStore.shared.recommendations.prefix(20))))
+            case .row(let row):
+                if HomeStreamingRow.isService(row) {
+                    HomeStreamingRow(services: services, request: model.request)
+                } else if row.isLoaded {
+                    HomeMixedRail(row: row)
+                } else {
+                    HomeRowSkeleton(style: row.style).onAppear { model.request(row.id) }
+                }
             }
         }
     }
 
     @ViewBuilder private var classicRows: some View {
-        if filter == .all, !ParentalStore.shared.hidesAnime, HomeRailsStore.shared.showContinueReading { ContinueReadingRail() }
-        if filter == .all, wantsEpisodes { NewEpisodesRail() }
-        if filter == .all, FestiveStore.shared.homeOn {
-            ChristmasBanner()
-            PosterRail<Int>(title: "Christmas films", metas: ChristmasMovies.metas, destination: nil)
-        }
-        if filter == .all { SportsHomeRail() }
         if filter == .anime { AniListAnimeShelves() }
-        if filter == .all, !TraktStore.shared.recommendations.isEmpty {
-            PosterRail<Int>(title: "Recommended by Trakt", metas: Array(TraktStore.shared.recommendations.prefix(20)), destination: nil)
-        }
-        ForEach(filter == .all ? HomeRailsStore.shared.arranged(model.visibleRows) : model.visibleRows) { row in
-            if !row.isLoaded {
-                RailSkeleton().onAppear { model.request(row.id) }
-            } else if row.style == .rank {
-                RankRail(title: row.title, metas: row.metas)
-            } else if let grid = row.tmdbRoute {
-                PosterRail(title: row.title, metas: row.metas, destination: grid)
-            } else if let grid = row.animeRoute {
-                PosterRail(title: row.title, metas: row.metas, destination: grid)
-            } else {
-                PosterRail(title: row.title, metas: row.metas, destination: row.route)
+        ForEach(slots) { slot in
+            switch slot {
+            case .own(.christmas):
+                ChristmasBanner()
+                PosterRail<Int>(title: HomeRailsStore.shared.layout.names[slot.id] ?? "Christmas films", metas: ChristmasMovies.metas, destination: nil)
+            case .own(.reading): ContinueReadingRail()
+            case .own(.newEpisodes): NewEpisodesRail()
+            case .own(.comingUp): EmptyView()
+            case .own(.teams): SportsHomeRail()
+            case .own(.trakt): PosterRail<Int>(title: HomeRailsStore.shared.title(.trakt), metas: Array(TraktStore.shared.recommendations.prefix(20)), destination: nil)
+            case .row(let row):
+                if !row.isLoaded {
+                    RailSkeleton().onAppear { model.request(row.id) }
+                } else if row.style == .rank {
+                    RankRail(title: row.title, metas: row.metas)
+                } else if let grid = row.tmdbRoute {
+                    PosterRail(title: row.title, metas: row.metas, destination: grid)
+                } else if let grid = row.animeRoute {
+                    PosterRail(title: row.title, metas: row.metas, destination: grid)
+                } else {
+                    PosterRail(title: row.title, metas: row.metas, destination: row.route)
+                }
             }
         }
     }
 
+    private var showsBanner: Bool { HomeRailsStore.shared.showBanner }
+    /// The rows of the filter in front. Only the whole of Home has Harbor's own ones and the person's arrangement.
+    private var slots: [HomeRailsStore.Slot] { filter == .all ? HomeRailsStore.shared.slots(model.visibleRows) : model.visibleRows.map(HomeRailsStore.Slot.row) }
     private var wantsEpisodes: Bool { HomeRailsStore.shared.newEpisodesOn || HomeRailsStore.shared.comingUpOn }
     private var filters: [HomeFilter] { HomeFilter.allCases.filter { $0 != .anime || !ParentalStore.shared.hidesAnime } }
 
     /// The big picture with the filter pills a little below it.
     @ViewBuilder private func studioTop(_ inset: CGFloat) -> some View {
-        if !model.hero.isEmpty, !model.failed {
+        if !model.hero.isEmpty, !model.failed, showsBanner {
             VStack(alignment: .leading, spacing: 14) {
                 StudioHomeHero(featured: model.hero, filter: filter, topInset: inset).studioFade()
                 StudioHomeFilters(filter: $filter, filters: filters)
             }
         } else {
             VStack(alignment: .leading, spacing: 28) {
-                if model.isLoading { StudioHeroSkeleton() }
+                if model.isLoading, showsBanner { StudioHeroSkeleton() }
                 StudioHomeFilters(filter: $filter, filters: filters)
             }
         }

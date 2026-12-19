@@ -324,7 +324,13 @@ struct StudioToggleStyle: ToggleStyle {
 /// Puts Studio's switches on everything below while Studio is on. A sheet starts again from the system's switches, so
 /// `harborList` and `harborRows` set them too.
 struct StudioToggles: ViewModifier {
-    @ViewBuilder func body(content: Content) -> some View {
-        if Studio.on { content.toggleStyle(StudioToggleStyle()) } else { content }
+    // Chosen in the style and not around the content: an `if` there builds the whole app anew when the look changes,
+    // which sync can do at any moment.
+    func body(content: Content) -> some View { content.toggleStyle(LookToggleStyle()) }
+}
+
+private struct LookToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        if Studio.on { StudioToggleStyle().makeBody(configuration: configuration) } else { Toggle(configuration) }
     }
 }

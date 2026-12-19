@@ -157,7 +157,7 @@ enum PlaybackBuilder {
     /// resolve, the next few ranked sources are tried before giving up.
     static func request(meta: MetaItem, video: Video?, pick first: ScoredStream, ranked: RankedStreams,
                         subtitles: [SubtitleTrack], automatic: Bool = false,
-                        startOver: Bool = false) async throws -> PlaybackRequest {
+                        startOver: Bool = false, from search: StreamPickerModel? = nil) async throws -> PlaybackRequest {
         var pick = first
         var resolvedPick: (url: URL, headers: [String: String])?
         do {
@@ -185,9 +185,12 @@ enum PlaybackBuilder {
         let known = Set(subs.map(\.url))
         subs += subtitles.filter { !known.contains($0.url) }
 
-        let alternates = ranked.all.filter { canPlay($0.stream) }.prefix(40).map { s in
-            PlaybackSource(id: s.id, title: s.headline, detail: s.detailLine, isCurrent: s.id == pick.id) {
-                try await resolve(s.stream, video: video)
+        let current = pick.id
+        func alternates(_ ranked: RankedStreams) -> [PlaybackSource] {
+            ranked.all.filter { canPlay($0.stream) }.prefix(40).map { s in
+                PlaybackSource(id: s.id, title: s.headline, detail: s.detailLine, isCurrent: s.id == current) {
+                    try await resolve(s.stream, video: video)
+                }
             }
         }
 
@@ -201,17 +204,23 @@ enum PlaybackBuilder {
         req.resumeAt = resume
         req.media = media
         req.externalSubtitles = subs
-        req.sources = Array(alternates)
-        if let video, meta.video(after: video.id) != nil {
+        req.sources = alternates(ranked)
+        if let search, !search.hasAllAnswers {
+            req.laterSources = { (alternates(search.ranked), search.hasAllAnswers || !search.isLoading) }
+        }
+        if let video, let next = meta.video(after: video.id) {
             let previous = pick.stream
+            req.nextEpisodeId = next.id
             req.nextEpisode = { await nextRequest(meta: meta, after: video, previous: previous) }
         }
         if let video, let all = meta.videos, all.count > 1 {
             let previous = pick.stream
+            let art = [meta.heroBackgroundURL, meta.posterURL].compactMap { $0 }
             req.episodes = all.filter { $0.episode != nil }.map { episode in
                 PlaybackEpisode(id: episode.id, season: episode.season ?? 1,
                                 title: [episode.episode.map { "\($0)." }, episode.title ?? "Episode"].compactMap { $0 }.joined(separator: " "),
-                                detail: episode.released.map { String($0.prefix(10)) }, isCurrent: episode.id == video.id) {
+                                detail: episode.released.map { String($0.prefix(10)) }, isCurrent: episode.id == video.id,
+                                video: episode, art: art) {
                     await self.request(meta: meta, episode: episode, previous: previous)
                 }
             }
@@ -227,18 +236,25 @@ enum PlaybackBuilder {
 
     /// Finds and prepares the stream for one episode, close to what was playing before.
     static func request(meta: MetaItem, episode next: Video, previous: AddonStream) async -> PlaybackRequest? {
-        async let rankedTask = loadRanked(meta: meta, video: next)
-        async let subsTask = AddonStore.shared.subtitles(type: meta.type, id: next.id)
-        let (ranked, subs) = await (rankedTask, subsTask)
-        let playable = ranked.all.filter { canPlay($0.stream) }
-        let group = previous.behaviorHints?.bingeGroup
-        let best = ranked.primary.flatMap { canPlay($0.stream) ? $0 : nil } ?? playable.first
-        let same = AppSettings.shared.keepSameSource
-            ? (playable.first { group != nil && $0.stream.behaviorHints?.bingeGroup == group }
-                ?? playable.first { $0.stream.addonId == previous.addonId && $0.isCached }
-                ?? playable.first { $0.stream.addonId == previous.addonId })
-            : nil
-        guard let pick = same ?? best else { return nil }
-        return try? await request(meta: meta, video: next, pick: pick, ranked: ranked, subtitles: subs, automatic: true)
+        let model = StreamPickerModel(meta: meta, video: next)
+        Task { await model.load() }
+        let favorite = StreamPickerModel.Favorite(group: previous.behaviorHints?.bingeGroup, addon: previous.addonId)
+        guard let pick = await model.autoPick(favorite: AppSettings.shared.keepSameSource ? favorite : nil) else { return nil }
+        await model.waitForSubtitles()
+        return try? await request(meta: meta, video: next, pick: pick, ranked: model.ranked, subtitles: model.subtitles, automatic: true, from: model)
+    }
+
+    /// The release a show was last watched in, else another one of the same addon.
+    static func same(as favorite: StreamPickerModel.Favorite?, in playable: [ScoredStream]) -> ScoredStream? {
+        guard let favorite else { return nil }
+        return playable.first { favorite.group != nil && $0.stream.behaviorHints?.bingeGroup == favorite.group }
+            ?? playable.first { $0.stream.addonId == favorite.addon && $0.isCached }
+            ?? playable.first { $0.stream.addonId == favorite.addon }
+    }
+
+    /// The source the user picked for a show, while "Keep the same source" is on.
+    static func favorite(of metaId: String) -> StreamPickerModel.Favorite? {
+        guard AppSettings.shared.keepSameSource, let entry = LibraryStore.shared.entry(metaId), let addon = entry.preferredAddonId else { return nil }
+        return StreamPickerModel.Favorite(group: entry.preferredBingeGroup, addon: addon)
     }
 }

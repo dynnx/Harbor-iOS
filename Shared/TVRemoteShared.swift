@@ -11,7 +11,7 @@ struct TVRemoteTarget: Codable, Equatable, Identifiable {
     var host: String
     var port: Int
     var token: String
-    /// "googletv" or "mac", or nothing for an Apple TV.
+    /// "googletv", "mac" or "browser", or nothing for an Apple TV.
     var kind: String?
     /// The screen's own key, shown while pairing. Without one no channel lists or keys are exchanged.
     var key: String?
@@ -30,6 +30,7 @@ struct TVRemoteTarget: Codable, Equatable, Identifiable {
         switch kind {
         case "googletv": "Google TV"
         case "mac": "Mac"
+        case "browser": "Browser"
         default: "Apple TV"
         }
     }
@@ -37,7 +38,7 @@ struct TVRemoteTarget: Codable, Equatable, Identifiable {
     static func symbol(_ kind: String?) -> String {
         switch kind {
         case "googletv": "tv"
-        case "mac": "desktopcomputer"
+        case "mac", "browser": "desktopcomputer"
         default: "appletv"
         }
     }
@@ -193,7 +194,7 @@ struct TVRemoteAPI: Sendable {
     }
 
     /// `sync` is missing on a screen that can't keep things in sync yet.
-    struct Info: Codable { var app: String; var api: Int; var id: String; var name: String; var sync: Int? }
+    struct Info: Codable { var app: String; var api: Int; var id: String; var name: String; var sync: Int?; var kind: String? }
 
     func info() async throws -> Info {
         guard let info = try? JSONDecoder().decode(Info.self, from: await call("/info")) else { throw TVRemoteError.unreachable }

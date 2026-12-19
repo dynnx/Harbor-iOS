@@ -11,7 +11,7 @@ import Observation
 struct HarborPeer: Identifiable, Equatable {
     var id: String
     var name: String
-    /// "googletv", "mac" or "iphone"; an Apple TV was first and says nothing.
+    /// "googletv", "mac", "browser" or "iphone"; an Apple TV was first and says nothing.
     var kind: String?
     var endpoint: NWEndpoint
 
@@ -19,6 +19,7 @@ struct HarborPeer: Identifiable, Equatable {
         switch kind {
         case "googletv": "Google TV"
         case "mac": "Computer"
+        case "browser": "Browser"
         case "iphone": "iPhone"
         default: "Apple TV"
         }
@@ -26,7 +27,7 @@ struct HarborPeer: Identifiable, Equatable {
     var symbol: String {
         switch kind {
         case "googletv": "tv"
-        case "mac": "desktopcomputer"
+        case "mac", "browser": "desktopcomputer"
         case "iphone": "iphone"
         default: "appletv"
         }
