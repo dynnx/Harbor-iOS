@@ -86,7 +86,7 @@ struct AddonConfigureView: View {
     private var hint: some View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.down.app").foregroundStyle(Studio.on ? Color.inkMuted : Color.accent).accessibilityHidden(true)
-            Text("Set it up, then tap the page's Install button. Harbor takes it from there.")
+            Text("Set it up, then tap the page's Install button. Pier takes it from there.")
                 .font(.footnote).foregroundStyle(Color.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

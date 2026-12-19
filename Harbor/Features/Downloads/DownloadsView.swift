@@ -570,7 +570,7 @@ struct DownloadsSettingsSection: View {
         } header: {
             SettingsHeader("Downloads")
         } footer: {
-            Text("Tap Download on a movie, an episode or a manga. Only direct video files can be saved, such as debrid links. Downloads carry on while Harbor is in the background.")
+            Text("Tap Download on a movie, an episode or a manga. Only direct video files can be saved, such as debrid links. Downloads carry on while Pier is in the background.")
         }
         .harborRows()
     }

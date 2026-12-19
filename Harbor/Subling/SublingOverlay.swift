@@ -209,7 +209,7 @@ final class SublingOverlay: NSObject, SublingTab {
             }
         case "audio":
             // Not ported: cutting a line's sound needs ffmpeg, which the iPhone app doesn't carry.
-            return ["error": "Cards made in Harbor on iPhone get the picture and the line, without the sound."]
+            return ["error": "Cards made in Pier on iPhone get the picture and the line, without the sound."]
         case "hit":
             let list = (m["rects"] as? [[NSNumber]]) ?? []
             view.rects = list.compactMap { r in

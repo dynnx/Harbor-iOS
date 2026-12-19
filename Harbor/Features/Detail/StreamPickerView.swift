@@ -96,7 +96,7 @@ struct StreamPickerView: View {
             header
             if !store.hasAnyStreamAddon && model.ranked.all.isEmpty {
                 EmptyStateView(symbol: "puzzlepiece.extension", title: "No stream addons yet",
-                               message: "Harbor ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
+                               message: "Pier ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
                                actionTitle: "Open Addons") { router.sheet = .addons }
                     .frame(minHeight: 380)
             } else if model.ranked.all.isEmpty && model.isLoading {
@@ -154,7 +154,7 @@ struct StreamPickerView: View {
             studioHeader
             if !AddonStore.shared.hasAnyStreamAddon && model.ranked.all.isEmpty {
                 EmptyStateView(symbol: "puzzlepiece.extension", title: "No stream addons yet",
-                               message: "Harbor ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
+                               message: "Pier ships no sources of its own. Install a stream addon you're authorized to use and its streams will show up here.",
                                actionTitle: "Open Addons") { router.sheet = .addons }
                     .frame(minHeight: 380)
             } else if model.ranked.all.isEmpty && model.isLoading {

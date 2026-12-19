@@ -136,7 +136,7 @@ struct SportsNextGameWidget: Widget {
             NextGameView(entry: entry)
         }
         .configurationDisplayName("Next game")
-        .description("The next game of the teams you follow in Harbor, with a countdown and the live score.")
+        .description("The next game of the teams you follow in Pier, with a countdown and the live score.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -167,7 +167,7 @@ struct NextGameView: View {
 
     private func message(_ problem: NextGameEntry.Problem) -> some View {
         let text = switch problem {
-        case .noTeams: "Follow a team in Harbor's Sports tab to see its next game here."
+        case .noTeams: "Follow a team in Pier's Sports tab to see its next game here."
         case .noGames: "No games coming up for the teams you follow."
         case .offline: "Can't reach the scores service right now."
         }

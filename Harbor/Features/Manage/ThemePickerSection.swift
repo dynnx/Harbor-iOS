@@ -28,7 +28,7 @@ struct ThemePickerSection: View {
         } header: {
             SettingsHeader("Theme")
         } footer: {
-            Text("Studio and Studio grey also have their own layout; Harbor classic is the look from before. Themes change the background, surfaces and text colours. Each comes with its own accent; choosing an accent colour below overrides it.")
+            Text("Studio and Studio grey also have their own layout; Pier classic is the look from before. Themes change the background, surfaces and text colours. Each comes with its own accent; choosing an accent colour below overrides it.")
         }
         .harborRows()
     }

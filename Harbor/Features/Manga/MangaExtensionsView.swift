@@ -15,7 +15,7 @@ struct MangaExtensionsView: View {
         List {
             if store.isBlocked {
                 Section {
-                    StatusLine(kind: .info, text: "Manga, novel and video site extensions are off while parental controls lock adult content, because Harbor can't check what they show.")
+                    StatusLine(kind: .info, text: "Manga, novel and video site extensions are off while parental controls lock adult content, because Pier can't check what they show.")
                 }
                 .readingRows()
             }
@@ -23,7 +23,7 @@ struct MangaExtensionsView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Add extensions made for other apps").font(.headline).foregroundStyle(Color.ink)
-                        Text("Paste the link to an extension, or to a list of them. Harbor runs its own book extensions and those for Seanime, Nuvio, Sora, Mangayomi, Aidoku, LNReader and Grayjay. They bring manga, books, novels, streams for films and shows, and video sites.")
+                        Text("Paste the link to an extension, or to a list of them. Pier runs its own book extensions and those for Seanime, Nuvio, Sora, Mangayomi, Aidoku, LNReader and Grayjay. They bring manga, books, novels, streams for films and shows, and video sites.")
                             .font(.subheadline).foregroundStyle(Color.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -83,7 +83,7 @@ struct MangaExtensionsView: View {
                     .disabled(isChecking)
                 }
             } footer: {
-                Text("Extensions are written by other people, not by Harbor or the apps they were made for. Each one runs on its own: it can load web pages, but it can't see your accounts, your files or your home network. Harbor's adult filter can't check their titles.")
+                Text("Extensions are written by other people, not by Pier or the apps they were made for. Each one runs on its own: it can load web pages, but it can't see your accounts, your files or your home network. Pier's adult filter can't check their titles.")
             }
             .readingRows()
             if let failure { Section { StatusLine(kind: .failure, text: failure) }.readingRows() }

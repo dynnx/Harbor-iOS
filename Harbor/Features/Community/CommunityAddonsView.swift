@@ -88,7 +88,7 @@ struct CommunityAddonsView: View {
         case .failed:
             Section {
                 EmptyStateView(symbol: "wifi.exclamationmark", title: "The store didn't load",
-                               message: "Harbor couldn't reach stremio-addons.net. Check your connection and try again. You can still add an addon by URL.",
+                               message: "Pier couldn't reach stremio-addons.net. Check your connection and try again. You can still add an addon by URL.",
                                actionTitle: "Try again") {
                     Task { await model.reload() }
                 }
@@ -121,7 +121,7 @@ struct CommunityAddonsView: View {
                             .accessibilityLabel("Loading more")
                     }
                 } footer: {
-                    Text("Listings and star counts come from stremio-addons.net, a community site. Harbor doesn't vet, host or endorse these addons or what they provide." + (model.allowsAdult ? "" : " Adult addons are hidden."))
+                    Text("Listings and star counts come from stremio-addons.net, a community site. Pier doesn't vet, host or endorse these addons or what they provide." + (model.allowsAdult ? "" : " Adult addons are hidden."))
                 }
             }
         }

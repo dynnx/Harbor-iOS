@@ -154,7 +154,7 @@ enum ManageError {
         if error is DecodingError {
             return addon
                 ? "That address didn't return a Stremio addon manifest. Paste the addon's install link; it usually ends in /manifest.json."
-                : "The server sent a response Harbor couldn't read."
+                : "The server sent a response Pier couldn't read."
         }
         if case HTTPError.status(let code) = error, addon {
             return code == 404
@@ -372,7 +372,7 @@ struct ThirdPartyNotice: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Color.harborGold)
                 .accessibilityHidden(true)
-            Text("Addons are made and run by third parties. Harbor doesn't vet, host or control what they provide. Only install addons you trust and sources you're authorised to use.")
+            Text("Addons are made and run by third parties. Pier doesn't vet, host or control what they provide. Only install addons you trust and sources you're authorised to use.")
                 .font(.footnote)
                 .foregroundStyle(Color.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)

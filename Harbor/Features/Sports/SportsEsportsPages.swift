@@ -576,7 +576,7 @@ struct SportsEsportsRankingView: View {
                     }
                     .sportsPlainList()
                 } else if store.rankingFailed.contains(title) {
-                    EmptyStateView(symbol: "wifi.exclamationmark", title: !title.hasRanking ? "No ranking for this game" : "Couldn't load the ranking", message: !title.hasRanking ? "Nobody publishes one Harbor can read yet." : "The site that publishes it did not answer.", actionTitle: "Try again") { Task { await store.loadRanking(title) } }.frame(minHeight: 320)
+                    EmptyStateView(symbol: "wifi.exclamationmark", title: !title.hasRanking ? "No ranking for this game" : "Couldn't load the ranking", message: !title.hasRanking ? "Nobody publishes one Pier can read yet." : "The site that publishes it did not answer.", actionTitle: "Try again") { Task { await store.loadRanking(title) } }.frame(minHeight: 320)
                 } else { ForEach(0..<8, id: \.self) { _ in Skeleton(radius: Studio.on ? 12 : Radius.art).frame(height: 52).padding(.horizontal, Spacing.page) } }
             }
             .padding(.top, 8).padding(.bottom, 40)

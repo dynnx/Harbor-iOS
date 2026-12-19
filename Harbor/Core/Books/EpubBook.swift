@@ -29,7 +29,7 @@ final class EpubBook: Sendable {
     private let index: [String: Int]
 
     init(file: URL) throws {
-        guard let zip = ZipArchive(file: file) else { throw Failure(message: "This file isn't a book Harbor can open.") }
+        guard let zip = ZipArchive(file: file) else { throw Failure(message: "This file isn't a book Pier can open.") }
         self.zip = zip
         guard let container = zip.name(like: "META-INF/container.xml").flatMap({ zip.data($0, limit: 1 << 20) }),
               let opfName = XMLTree.parse(container)?.first("rootfile")?.attributes["full-path"].flatMap({ zip.name(like: $0) }),

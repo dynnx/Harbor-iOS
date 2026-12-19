@@ -1,28 +1,28 @@
 {
-  "name": "Harbor",
-  "subtitle": "Harbor for iPhone and iPad",
-  "description": "Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose. An unofficial port of Harbor.",
-  "iconURL": "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/icon.png",
-  "website": "https://github.com/dynnx/Harbor-iOS",
+  "name": "Pier",
+  "subtitle": "Pier for iPhone and iPad",
+  "description": "Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose. Pier is based on Harbor by HarborCommunity (MIT license). It is not the official Harbor.",
+  "iconURL": "https://raw.githubusercontent.com/dynnx/pier-ios/main/docs/images/icon.png",
+  "website": "https://github.com/dynnx/pier-ios",
   "tintColor": "#F4A259",
   "featuredApps": [
     "io.github.dynnx.harbor"
   ],
   "apps": [
     {
-      "name": "Harbor",
+      "name": "Pier",
       "bundleIdentifier": "io.github.dynnx.harbor",
       "developerName": "Dynnx",
       "subtitle": "Your addons, one calm app",
-      "localizedDescription": "Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, in a native app.\n\nHarbor hosts no media and comes with no sources. It also works as the remote for Harbor on Apple TV.\n\nAn unofficial port of Harbor, the desktop app.",
-      "iconURL": "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/icon.png",
+      "localizedDescription": "Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, in a native app.\n\nPier hosts no media and comes with no sources. It also works as the remote for Pier on Apple TV.\n\nPier is based on Harbor by HarborCommunity (MIT license). It is not the official Harbor.",
+      "iconURL": "https://raw.githubusercontent.com/dynnx/pier-ios/main/docs/images/icon.png",
       "tintColor": "#F4A259",
       "category": "entertainment",
       "screenshots": [
-        "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/home.jpg",
-        "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/discover.jpg",
-        "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/manga.jpg",
-        "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/docs/images/detail.jpg"
+        "https://raw.githubusercontent.com/dynnx/pier-ios/main/docs/images/home.jpg",
+        "https://raw.githubusercontent.com/dynnx/pier-ios/main/docs/images/discover.jpg",
+        "https://raw.githubusercontent.com/dynnx/pier-ios/main/docs/images/manga.jpg",
+        "https://raw.githubusercontent.com/dynnx/pier-ios/main/docs/images/detail.jpg"
       ],
       "versions": [
         {
@@ -31,7 +31,7 @@
           "marketingVersion": "1.3.2",
           "date": "2026-12-18",
           "localizedDescription": "**Fixed**\n- A broken add-on's error message (like \"[❌] Flix-Streams, 404\") no longer shows up as a movie or a source. Harbor skips it and asks the next add-on.\n- Movies that were found but had no sources: when an add-on doesn't know a title by one of its ids, Harbor now tries the other one.\n- \"Add a TMDB key\" in Discover opened a page with no place for the TMDB key. Now it's the first box.\n\n**Also new**\n- Discover is a simple catalog again, without the big banner. Books, Live TV, Sports, Kids, Awards and Lists are buttons at the top, and your daily picks moved to \"For you\".\n- Settings icons have their colors back.\n- Manga: zoom the whole strip with a pinch or a double tap, and a double tap on a tall page fills the width.",
-          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.3.2/Harbor-iOS.ipa",
+          "downloadURL": "https://github.com/dynnx/pier-ios/releases/download/v1.3.2/Harbor-iOS.ipa",
           "size": 34401525,
           "minOSVersion": "26.0"
         },
@@ -41,7 +41,7 @@
           "marketingVersion": "1.3.0",
           "date": "2026-12-18",
           "localizedDescription": "**New look**\n- Home, Discover, Manga, Library and Search are redesigned in near black, with bigger buttons at the top. The classic look is still in Settings.\n- Home mixes movies, shows, anime and manga, with Home, Anime, Movies and Shows just below the banner.\n\n**Books and manga**\n- Books is one library that mixes every source you add, with read-aloud for many of them.\n- Manga chapters show as pictures, in a list or a grid, and pick up at the page you stopped on.\n- Extensions made for other apps: manga, novels, books, streams and video sites. Add them from Manga, options, Add extensions.\n\n**The same on every device**\n- Sign in with GitHub to keep profiles, choices, add-ons and extensions the same on your iPhone, Apple TV, Google TV and Mac. Keys and sign-ins only travel sealed with your own passphrase.\n- Cast to an Apple TV, Chromecast, Roku or another Harbor at home.\n\n**Also new**\n- Audiobooks, your own Komga, Kavita or OPDS server, more sports leagues, skipping sponsor segments, year in review, and a notice when a new version is out.",
-          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.3.0/Harbor-iOS.ipa",
+          "downloadURL": "https://github.com/dynnx/pier-ios/releases/download/v1.3.0/Harbor-iOS.ipa",
           "size": 34437587,
           "minOSVersion": "26.0"
         },
@@ -50,7 +50,7 @@
           "buildVersion": "3",
           "date": "2026-12-15",
           "localizedDescription": "Skating and snow sports calendars, Twitch and YouTube streams and trailers inside Harbor, alerts when a channel goes live, a Next game widget and the score on the Lock Screen. Leaving the app no longer jumps to the end of the video.",
-          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.2.0/Harbor-iOS.ipa",
+          "downloadURL": "https://github.com/dynnx/pier-ios/releases/download/v1.2.0/Harbor-iOS.ipa",
           "size": 24411522,
           "minOSVersion": "26.0"
         },
@@ -59,7 +59,7 @@
           "buildVersion": "2",
           "date": "2026-12-13",
           "localizedDescription": "Offline mode with movie, episode and manga downloads. Sports and esports for the teams you pick. A rebuilt manga reader, free live channels you can add, and a full remote for Harbor on Apple TV.",
-          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.1.0/Harbor-iOS.ipa",
+          "downloadURL": "https://github.com/dynnx/pier-ios/releases/download/v1.1.0/Harbor-iOS.ipa",
           "size": 24013083,
           "minOSVersion": "26.0"
         },
@@ -68,7 +68,7 @@
           "buildVersion": "1",
           "date": "2026-12-13",
           "localizedDescription": "The first public version.",
-          "downloadURL": "https://github.com/dynnx/Harbor-iOS/releases/download/v1.0.0/Harbor-iOS.ipa",
+          "downloadURL": "https://github.com/dynnx/pier-ios/releases/download/v1.0.0/Harbor-iOS.ipa",
           "size": 21392501,
           "minOSVersion": "26.0"
         }
@@ -76,9 +76,9 @@
       "appPermissions": {
         "entitlements": [],
         "privacy": {
-          "NSFaceIDUsageDescription": "Harbor uses Face ID to unlock the app and its parental controls.",
-          "NSLocalNetworkUsageDescription": "Harbor connects to streaming and media servers on your network, and finds TVs to cast to or control.",
-          "NSPhotoLibraryAddUsageDescription": "Harbor saves video frames you capture to your photo library."
+          "NSFaceIDUsageDescription": "Pier uses Face ID to unlock the app and its parental controls.",
+          "NSLocalNetworkUsageDescription": "Pier connects to streaming and media servers on your network, and finds TVs to cast to or control.",
+          "NSPhotoLibraryAddUsageDescription": "Pier saves video frames you capture to your photo library."
         }
       }
     }

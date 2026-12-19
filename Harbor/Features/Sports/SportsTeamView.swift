@@ -78,7 +78,7 @@ struct SportsTeamView: View {
     }
 
     private func load() async {
-        guard let league else { failure = "Harbor doesn't cover this league."; loaded = true; return }
+        guard let league else { failure = "Pier doesn't cover this league."; loaded = true; return }
         let client = SportsESPNClient.shared
         async let schedule = try? client.schedule(teamID: team.id, league: league)
         async let standings = try? client.standings(leagueTag: league.tag)

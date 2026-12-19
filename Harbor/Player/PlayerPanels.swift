@@ -80,7 +80,7 @@ private struct PlayerPanel: View {
         case .more: "More"
         case .channels: "Channels"
         case .picture: "Picture"
-        case .harbors: "Play on another Harbor"
+        case .harbors: "Play on another Pier"
         case .episodes: "Episodes"
         }
     }
@@ -446,7 +446,7 @@ private struct MorePanel: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 52)
         if vm.castTitle != nil {
-            PlayerPanelRow(title: "Play on another Harbor", detail: "Goes on from here on a TV, computer or iPhone", opens: true) { vm.open(.harbors) }
+            PlayerPanelRow(title: "Play on another Pier", detail: "Goes on from here on a TV, computer or iPhone", opens: true) { vm.open(.harbors) }
         }
         if vm.canOpenInSystemPlayer {
             PlayerPanelRow(title: "Open in system player", detail: "For AirPlay video") {

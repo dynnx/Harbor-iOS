@@ -35,7 +35,7 @@ struct PinEntryView: View {
 
             VStack(spacing: 6) {
                 Text(reason).font(Studio.on ? .studio(24, .semibold) : .display(24)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
-                Text(cooldown.map { "Too many tries. Wait \($0) seconds." } ?? message ?? "Enter your Harbor PIN")
+                Text(cooldown.map { "Too many tries. Wait \($0) seconds." } ?? message ?? "Enter your Pier PIN")
                     .font(.subheadline)
                     .foregroundStyle(cooldown != nil || message != nil ? Color.danger : Color.inkMuted)
                     .multilineTextAlignment(.center)
@@ -249,7 +249,7 @@ final class AppLockWindow {
 
 private struct AppLockScreen: View {
     var body: some View {
-        PinEntryView(reason: "Harbor is locked") {}
+        PinEntryView(reason: "Pier is locked") {}
             .background(Color.canvas.ignoresSafeArea())
             .tint(Color.accent)
             .preferredColorScheme(.dark)

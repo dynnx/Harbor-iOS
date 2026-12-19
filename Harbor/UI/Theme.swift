@@ -223,7 +223,7 @@ enum ThemePreset: String, CaseIterable, Identifiable {
         switch self {
         case .studio: "Studio"
         case .studioGrey: "Studio grey"
-        case .harbor: "Harbor classic"
+        case .harbor: "Pier classic"
         case .nord: "Nord"
         case .stremio: "Stremio"
         case .crunchy: "Crunchy"

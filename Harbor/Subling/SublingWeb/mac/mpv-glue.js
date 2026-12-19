@@ -39,12 +39,12 @@
   // ------------------------------------------------------------------ the site
   // One "site": the overlay page, whatever video Harbor plays. Its key (SL.pageKey) is the page's
   // ?m= part, set per video below, so bookmarks, progress and the recap belong to that video.
-  const SITE = { id: 'mpv', name: 'Harbor', host: /^$/, hide: [], dom: [] };
+  const SITE = { id: 'mpv', name: 'Pier', host: /^$/, hide: [], dom: [] };
   if (SL.sites) {
     SL.sites.SITES.unshift(SITE);
     SL.sites.detect = () => SITE;
   }
-  const VIDEO_HINT = 'Pick a subtitle track in Harbor (the CC button under the video), in the language you learn. Subling adds the translation.';
+  const VIDEO_HINT = 'Pick a subtitle track in Pier (the CC button under the video), in the language you learn. Subling adds the translation.';
   let hint = VIDEO_HINT;
   Object.defineProperty(SL, 'siteHint', {
     configurable: true,
@@ -264,7 +264,7 @@
   // are cut from the file Harbor plays (by the app, with the ffmpeg Harbor ships), so the video
   // never has to jump back and play the line again.
   SL.mediaHost = {
-    name: 'Harbor',
+    name: 'Pier',
     async frame(time, maxW) {
       const r = await post('frame', { time: Math.max(0, time), maxW: maxW || 640 });
       if (!r || !r.data) throw new Error((r && r.error) || 'no picture');
@@ -654,7 +654,7 @@
       st.w = m.w;
       st.h = m.h;
     }
-    document.title = m.title || 'Harbor';
+    document.title = m.title || 'Pier';
     if (!changed) return;
     wanted = new Map();
     live = null;

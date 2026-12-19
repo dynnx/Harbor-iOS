@@ -728,7 +728,7 @@ struct LiveTVSettingsSection: View {
         } header: {
             SettingsHeader("Live TV")
         } footer: {
-            Text("Channels refresh every 12 hours and the guide every 6 hours while Harbor is open.")
+            Text("Channels refresh every 12 hours and the guide every 6 hours while Pier is open.")
         }
     }
 

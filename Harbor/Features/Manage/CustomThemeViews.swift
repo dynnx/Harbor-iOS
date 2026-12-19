@@ -15,7 +15,7 @@ struct CustomThemesSection: View {
         @Bindable var store = store
         Section {
             if store.customThemes.isEmpty {
-                Text("None yet. Make one here, or add a theme file that Harbor on a Mac or PC exported.")
+                Text("None yet. Make one here, or add a theme file exported from Pier on a Mac or Harbor on a PC.")
                     .font(Studio.on ? .studio(Studio.labelSize) : .subheadline).foregroundStyle(Color.inkMuted)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], alignment: .leading, spacing: 10) {
@@ -88,12 +88,12 @@ enum ThemeImport {
     static func add(_ url: URL) async throws {
         let open = url.startAccessingSecurityScopedResource()
         defer { if open { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { throw ThemeFile.Failure(text: "Harbor couldn't open that file.") }
+        guard let data = try? Data(contentsOf: url) else { throw ThemeFile.Failure(text: "Pier couldn't open that file.") }
         var (theme, image) = try ThemeFile.read(data)
         var art: Data?
         if let image { art = await ThemeFile.picture(image).flatMap { ThemeArt.prepared($0, anyFormat: true) } }
         if art == nil { theme.background = nil }
-        guard ThemeStore.shared.save(theme, art: art) else { throw ThemeFile.Failure(text: "Harbor couldn't use that theme.") }
+        guard ThemeStore.shared.save(theme, art: art) else { throw ThemeFile.Failure(text: "Pier couldn't use that theme.") }
         Haptics.success()
         withAnimation(.harbor()) { _ = ThemeStore.shared.use(theme.id) }
     }
@@ -183,7 +183,7 @@ struct ThemeEditorView: View {
             } header: {
                 SettingsHeader("Colors")
             } footer: {
-                Text("Harbor works out the colors in between, and makes text lighter or darker where it would be hard to read.")
+                Text("Pier works out the colors in between, and makes text lighter or darker where it would be hard to read.")
             }
             .harborRows()
             Section {
@@ -235,7 +235,7 @@ private struct ThemePreview: View {
     var body: some View {
         let p = theme.palette
         VStack(alignment: .leading, spacing: 12) {
-            Text("Tonight on Harbor").font(.system(size: 24, weight: .medium, design: theme.serif ? .serif : .default)).foregroundStyle(p.ink)
+            Text("Tonight on Pier").font(.system(size: 24, weight: .medium, design: theme.serif ? .serif : .default)).foregroundStyle(p.ink)
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 8).fill(p.raised).frame(width: 52, height: 76)
                 VStack(alignment: .leading, spacing: 5) {

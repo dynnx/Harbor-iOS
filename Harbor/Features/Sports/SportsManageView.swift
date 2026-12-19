@@ -136,8 +136,8 @@ struct SportsManageView: View {
                         Toggle("Show prediction market odds", isOn: $settings.showsMarketOdds)
                     }
                 } footer: {
-                    Text(reminders.denied ? "Notifications are off for Harbor. You can allow them in the Settings app."
-                         : "A single game can have its own reminder time. Harbor queues the next two weeks each time you open Sports. Prediction market odds come from Polymarket and are for information only.")
+                    Text(reminders.denied ? "Notifications are off for Pier. You can allow them in the Settings app."
+                         : "A single game can have its own reminder time. Pier queues the next two weeks each time you open Sports. Prediction market odds come from Polymarket and are for information only.")
                 }
                 .harborRows()
                 if !favorites.teams.isEmpty {

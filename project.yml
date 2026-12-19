@@ -68,9 +68,9 @@ targets:
     info:
       path: Harbor/Resources/Info.plist
       properties:
-        CFBundleDisplayName: Harbor
+        CFBundleDisplayName: Pier
         HarborVersion: $(HARBOR_VERSION)
-        NSPhotoLibraryAddUsageDescription: Harbor saves video frames you capture to your photo library.
+        NSPhotoLibraryAddUsageDescription: Pier saves video frames you capture to your photo library.
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:
@@ -90,24 +90,24 @@ targets:
           - io.github.dynnx.harbor.sports-live
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: Harbor connects to streaming and media servers on your network, and finds TVs to cast to or control.
+        NSLocalNetworkUsageDescription: Pier connects to streaming and media servers on your network, and finds TVs to cast to or control.
         NSBonjourServices:
           - _googlecast._tcp
           - _harbor-link._tcp
         HarborSharedKeychainGroup: $(AppIdentifierPrefix)$(HARBOR_BUNDLE_ID).shared
-        NSFaceIDUsageDescription: Harbor uses Face ID to unlock the app and its parental controls.
+        NSFaceIDUsageDescription: Pier uses Face ID to unlock the app and its parental controls.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIStatusBarStyle: UIStatusBarStyleLightContent
         # A theme file from desktop Harbor, opened from Files or shared to the app.
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: app.harbor.style
-            UTTypeDescription: Harbor theme
+            UTTypeDescription: Pier theme
             UTTypeConformsTo: [public.text]
             UTTypeTagSpecification:
               public.filename-extension: [harborstyle]
         CFBundleDocumentTypes:
-          - CFBundleTypeName: Harbor theme
+          - CFBundleTypeName: Pier theme
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [app.harbor.style, public.json]
@@ -139,7 +139,7 @@ targets:
     info:
       path: HarborWidgets/Info.plist
       properties:
-        CFBundleDisplayName: Harbor
+        CFBundleDisplayName: Pier
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
         HarborSharedKeychainGroup: $(AppIdentifierPrefix)$(HARBOR_BUNDLE_ID).shared

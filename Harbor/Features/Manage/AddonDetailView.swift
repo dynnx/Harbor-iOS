@@ -63,7 +63,7 @@ struct AddonDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its catalogs and sources disappear from Harbor. You can install it again at any time.")
+            Text("Its catalogs and sources disappear from Pier. You can install it again at any time.")
         }
     }
 
@@ -108,7 +108,7 @@ struct AddonDetailView: View {
     private var studioActions: some View {
         Section {
             if addon.isProtected {
-                Text("Harbor relies on this addon for its catalogs and metadata, so it can't be removed.")
+                Text("Pier relies on this addon for its catalogs and metadata, so it can't be removed.")
                     .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
             } else {
                 Button(role: .destructive) { confirmRemove = true } label: {
@@ -174,7 +174,7 @@ struct AddonDetailView: View {
                     .multilineTextAlignment(.trailing)
             }
             if !extra.isEmpty {
-                Text("Harbor doesn't use: \(extra.joined(separator: ", ")).")
+                Text("Pier doesn't use: \(extra.joined(separator: ", ")).")
                     .font(.footnote).foregroundStyle(Color.inkSubtle)
             }
         } header: {
@@ -268,7 +268,7 @@ struct AddonDetailView: View {
             }
         } footer: {
             if addon.isProtected {
-                Text("Harbor relies on this addon for its catalogs and metadata, so it can't be removed.")
+                Text("Pier relies on this addon for its catalogs and metadata, so it can't be removed.")
             } else if manifest.isConfigurable {
                 Text("Configure opens the addon's own setup page. Saving there replaces this install with your new settings.")
             }

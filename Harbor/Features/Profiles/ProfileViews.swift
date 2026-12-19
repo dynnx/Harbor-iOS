@@ -337,7 +337,7 @@ struct ProfileEditorView: View {
                         Picker(selection: $kid.dailyMinutes) {
                             Text("No limit").tag(Int?.none)
                             ForEach([30, 60, 90, 120, 180], id: \.self) { Text(KidsGate.minutes($0)).tag(Int?.some($0)) }
-                        } label: { SettingLabel(title: "Time a day", detail: "After that Harbor asks for a grown-up's PIN.") }
+                        } label: { SettingLabel(title: "Time a day", detail: "After that Pier asks for a grown-up's PIN.") }
                     }
                 } header: {
                     SettingsHeader("Kids")
@@ -442,7 +442,7 @@ struct ProfilesSettingsView: View {
                     router.sheet = nil
                     withAnimation(.harbor()) { store.isPicking = true }
                 }
-                SettingToggle(title: "Ask who's watching", detail: "Shows the profiles each time Harbor opens, when there is more than one.", isOn: $store.asksAtLaunch)
+                SettingToggle(title: "Ask who's watching", detail: "Shows the profiles each time Pier opens, when there is more than one.", isOn: $store.asksAtLaunch)
             }
             .harborRows()
         }

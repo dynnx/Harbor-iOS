@@ -114,7 +114,7 @@ enum TVRemoteError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .unreachable: "The TV isn't answering. Open Harbor on it and check both are on the same Wi-Fi."
+        case .unreachable: "The TV isn't answering. Open Pier on it and check both are on the same Wi-Fi."
         case .notPaired: "This iPhone isn't paired with the TV any more. Pair it again."
         case .wrongCode: "That code didn't match. Check the number on the TV."
         case .codeExpired: "That code has run out. Choose the TV again for a new one."

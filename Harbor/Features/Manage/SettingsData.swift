@@ -83,7 +83,7 @@ struct SettingsDataSection: View {
         .harborRows()
 
         Section {
-            ShareLink(item: HarborBackupFile(), preview: SharePreview("Harbor backup", image: Image(systemName: "externaldrive"))) {
+            ShareLink(item: HarborBackupFile(), preview: SharePreview("Pier backup", image: Image(systemName: "externaldrive"))) {
                 Label("Export backup", systemImage: "square.and.arrow.up")
             }
             Button { showImporter = true } label: {
@@ -136,7 +136,7 @@ struct SettingsDataSection: View {
             pendingImport = try HarborBackup.decode(data)
         } catch {
             Haptics.warn()
-            show(false, "That file isn't a Harbor backup. Choose a .json file exported from Harbor's Settings.")
+            show(false, "That file isn't a Pier backup. Choose a .json file exported from Pier's Settings.")
         }
     }
 }
@@ -240,7 +240,7 @@ struct HarborBackupFile: Transferable {
         DataRepresentation(exportedContentType: .json) { _ in
             try await MainActor.run { try HarborBackup.current().encoded() }
         }
-        .suggestedFileName("Harbor-Backup-\(Date().formatted(.iso8601.year().month().day())).json")
+        .suggestedFileName("Pier-Backup-\(Date().formatted(.iso8601.year().month().day())).json")
     }
 }
 

@@ -15,7 +15,7 @@ struct BookSourcesView: View {
             } header: {
                 SettingsHeader("More")
             } footer: {
-                Text(libraries.isBlocked ? "Free libraries and extensions are off while parental controls lock adult content, because Harbor can't check what they hold."
+                Text(libraries.isBlocked ? "Free libraries and extensions are off while parental controls lock adult content, because Pier can't check what they hold."
                      : "Your own Komga, Kavita or OPDS server works too.")
             }
             .readingRows()

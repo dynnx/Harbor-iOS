@@ -163,7 +163,7 @@ struct SportsMatchView: View {
                     Text(failure).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).multilineTextAlignment(.center)
                 }
                 if SportsReminders.shared.denied {
-                    Text("Notifications are off for Harbor. You can allow them in the Settings app.").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).multilineTextAlignment(.center)
+                    Text("Notifications are off for Pier. You can allow them in the Settings app.").font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).multilineTextAlignment(.center)
                 }
             }
             .padding(.horizontal, Spacing.page)
@@ -210,7 +210,7 @@ struct SportsMatchView: View {
                 Text(failure).font(.system(size: 13)).foregroundStyle(Color.inkMuted)
             }
             if SportsReminders.shared.denied {
-                Text("Notifications are off for Harbor. You can allow them in the Settings app.").font(.system(size: 13)).foregroundStyle(Color.inkMuted)
+                Text("Notifications are off for Pier. You can allow them in the Settings app.").font(.system(size: 13)).foregroundStyle(Color.inkMuted)
             }
         }
     }

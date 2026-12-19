@@ -40,7 +40,7 @@ final class VideoSitePages {
         let mine = turn
         (page, failure, isLoading, isLoaded) = (ForeignSitePage(), nil, true, false)
         do {
-            if OfflineMode.shared.isOn { throw ForeignError(message: "Harbor is in offline mode.") }
+            if OfflineMode.shared.isOn { throw ForeignError(message: "Pier is in offline mode.") }
             let got = try await first()
             guard mine == turn else { return }
             page = got
@@ -208,7 +208,7 @@ struct VideoSiteCard: View {
         if let route = VideoSitesRoute.of(item, site: siteId) {
             if Studio.on { NavigationLink(value: route) { card }.buttonStyle(.pressScale) } else { NavigationLink(value: route) { card }.buttonStyle(.plain) }
         } else {
-            card.opacity(0.6).accessibilityHint("Harbor can't open this")
+            card.opacity(0.6).accessibilityHint("Pier can't open this")
         }
     }
     @ViewBuilder private var card: some View {
@@ -256,7 +256,7 @@ struct VideoSiteCard: View {
             if let line = VideoSiteFormat.about(item) {
                 Text(line).font(Studio.on ? .studio(Studio.metaSize) : .footnote).foregroundStyle(Studio.on ? Color.inkSubtle : Color.inkMuted).lineLimit(1)
             }
-            if !item.opens { Text(item.kind == .locked ? "Members only" : "Harbor can't open this").font(.footnote).foregroundStyle(Color.inkSubtle) }
+            if !item.opens { Text(item.kind == .locked ? "Members only" : "Pier can't open this").font(.footnote).foregroundStyle(Color.inkSubtle) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -362,7 +362,7 @@ struct VideoSiteVideoView: View {
         failure = nil
         let runner = store.runner(site)
         do {
-            if OfflineMode.shared.isOn { throw ForeignError(message: "Harbor is in offline mode.") }
+            if OfflineMode.shared.isOn { throw ForeignError(message: "Pier is in offline mode.") }
             video = try await runner.video(item.url)
         } catch { if !Task.isCancelled { failure = error.localizedDescription }; return }
         if (try? await runner.abilities())?.related == true { await related.load { try await runner.related(item.url) } }

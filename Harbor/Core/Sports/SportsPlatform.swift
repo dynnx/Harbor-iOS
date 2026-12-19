@@ -8,7 +8,7 @@ extension HTTP {
         case decoding(String)
         var errorDescription: String? {
             switch self {
-            case .decoding(let what): "Harbor couldn't read the answer (\(what))."
+            case .decoding(let what): "Pier couldn't read the answer (\(what))."
             }
         }
     }

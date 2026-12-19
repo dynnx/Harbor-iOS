@@ -21,7 +21,7 @@ struct LinkedDevicesSection: View {
             } header: {
                 SettingsHeader("Linked devices")
             } footer: {
-                Text("Your teams, channels, lists, reading choices and where you left off stay the same on all of them while Harbor is open on both.")
+                Text("Your teams, channels, lists, reading choices and where you left off stay the same on all of them while Pier is open on both.")
             }
             .harborRows()
         }
@@ -59,7 +59,7 @@ struct LinkedDeviceView: View {
                     }
                     if let note = standing?.note, device.keepsInSync { Text(note).font(.footnote).foregroundStyle(Color.inkMuted) }
                 } footer: {
-                    Text(isMine ? "It happens by itself while Harbor is open here and on \(device.name)."
+                    Text(isMine ? "It happens by itself while Pier is open here and on \(device.name)."
                          : "It was paired from another profile on this iPhone and only shares things with that one. You can still use it as a remote.")
                 }
                 .harborRows()
@@ -93,7 +93,7 @@ struct LinkedDeviceView: View {
         if device.key == nil { return "It was paired before channel lists and keys could be shared. Pair it once more to turn that on." }
         let what = "Your channel lists, TMDB and debrid keys, the sign-ins for your own servers and the Watch Together address. They travel sealed, straight to \(device.name)."
         guard device.share == true, standing?.keepsOwn == true else { return what }
-        return what + " It gives none back: turn that on for this iPhone in Harbor's settings there."
+        return what + " It gives none back: turn that on for this iPhone in Pier's settings there."
     }
 }
 

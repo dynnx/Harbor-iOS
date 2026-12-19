@@ -46,7 +46,7 @@ final class SportsLiveActivities {
             failure = nil
             Haptics.success()
         } catch {
-            failure = enabled ? error.localizedDescription : "Live Activities are off for Harbor. You can allow them in the Settings app."
+            failure = enabled ? error.localizedDescription : "Live Activities are off for Pier. You can allow them in the Settings app."
         }
         sync()
     }

@@ -102,7 +102,7 @@ struct MediaServersSettingsView: View {
             .onChange(of: provider) { _, _ in failure = nil; secret = "" }
 
             Section {
-                StatusLine(kind: .info, text: "Your password is used once to sign in and isn't stored. The access token is kept in this device's Keychain and is only ever sent to the server it belongs to. Harbor plays the original file and reports your progress back to the server.")
+                StatusLine(kind: .info, text: "Your password is used once to sign in and isn't stored. The access token is kept in this device's Keychain and is only ever sent to the server it belongs to. Pier plays the original file and reports your progress back to the server.")
             }
             .listRowBackground(Color.clear)
         }

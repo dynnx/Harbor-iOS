@@ -25,7 +25,7 @@ actor ForeignMangaClient: MangaSourceClient {
     private var web: ForeignWeb { ForeignAddons.web(entry) }
 
     private func told<T>(_ work: () async throws -> T) async throws -> T {
-        if await OfflineMode.shared.isOn { throw MangaDexError(message: "Harbor is in offline mode.") }
+        if await OfflineMode.shared.isOn { throw MangaDexError(message: "Pier is in offline mode.") }
         do { return try await work() } catch let e as ForeignError {
             throw e.message.hasPrefix(name) ? e : ForeignError(message: "\(name): \(e.message)", timedOut: e.timedOut, isOffline: e.isOffline)
         }

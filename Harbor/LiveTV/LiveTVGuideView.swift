@@ -1068,7 +1068,7 @@ struct LiveTVProgrammeSheet: View {
                 VStack(alignment: .leading, spacing: 8) { studioButtons(live: live, upcoming: upcoming, canReplay: canReplay) }
             }
             if upcoming, LiveReminders.shared.denied {
-                Text("Allow notifications for Harbor in the Settings app first.").font(.studio(Studio.metaSize)).foregroundStyle(Color.danger)
+                Text("Allow notifications for Pier in the Settings app first.").font(.studio(Studio.metaSize)).foregroundStyle(Color.danger)
             }
             if !live {
                 Text(upcoming ? "This programme starts \(programme.startDate.formatted(.relative(presentation: .named)))."
@@ -1189,7 +1189,7 @@ struct LiveTVProgrammeSheet: View {
                             }
                             .buttonStyle(GlassPillStyle())
                             if LiveReminders.shared.denied {
-                                Text("Allow notifications for Harbor in the Settings app first.").font(.footnote).foregroundStyle(Color.danger)
+                                Text("Allow notifications for Pier in the Settings app first.").font(.footnote).foregroundStyle(Color.danger)
                             }
                         }
                         Text(upcoming ? "This programme starts \(programme.startDate.formatted(.relative(presentation: .named)))."

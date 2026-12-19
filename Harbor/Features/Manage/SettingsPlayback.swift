@@ -246,10 +246,10 @@ struct SettingsPlayerSection: View {
                           detail: "Pressing Play starts the top-ranked source without showing the list.",
                           isOn: $settings.autoPlayBestStream)
             SettingToggle(title: "Try the next source if one fails",
-                          detail: "When an automatically chosen source can't start, Harbor moves on to the next best.",
+                          detail: "When an automatically chosen source can't start, Pier moves on to the next best.",
                           isOn: $settings.tryNextSourceOnFail)
             SettingToggle(title: "Switch source when a stream stalls",
-                          detail: "If playback freezes while buffering, Harbor moves to the next source at the same spot.",
+                          detail: "If playback freezes while buffering, Pier moves to the next source at the same spot.",
                           isOn: $settings.autoNextOnStall)
             Picker(selection: $settings.stallSeconds) {
                 ForEach([10, 15, 20, 30, 45], id: \.self) { Text("\($0) seconds").tag($0) }
@@ -333,7 +333,7 @@ struct SettingsPlayerSection: View {
 
         Section {
             SettingToggle(title: "Keep playing in the background",
-                          detail: "Audio continues when you leave Harbor or lock the screen.",
+                          detail: "Audio continues when you leave Pier or lock the screen.",
                           isOn: $settings.backgroundAudio)
             SettingToggle(title: "Hardware decoding",
                           detail: "Uses the video chip. Turn off only if a file shows glitches.",

@@ -25,7 +25,7 @@ struct SportsLiveAlertsView: View {
                     Button("Add", action: add).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 ForEach(own, id: \.self) { row($0, $0) }
-            } footer: { Text(notice ?? "Harbor sends a notification when a channel goes live. iOS decides how often Harbor may check, so it can come some minutes late.") }
+            } footer: { Text(notice ?? "Pier sends a notification when a channel goes live. iOS decides how often Pier may check, so it can come some minutes late.") }
             .harborRows()
             Section { ForEach(SportsTwitch.channels) { row($0.login, $0.name) } } header: {
                 SettingsHeader("Official channels")
@@ -49,7 +49,7 @@ struct SportsLiveAlertsView: View {
         let wanted = !alerts.follows(login)
         Task {
             await alerts.toggle(login)
-            notice = wanted && !alerts.follows(login) ? "Notifications are off for Harbor. You can allow them in the Settings app." : nil
+            notice = wanted && !alerts.follows(login) ? "Notifications are off for Pier. You can allow them in the Settings app." : nil
         }
     }
 

@@ -87,7 +87,7 @@ final class BookReaderModel {
                 throw error
             }
         case .novel(let novel):
-            guard !OfflineMode.shared.isOn else { throw OwnServerError(kind: .missing, message: "Novels are read from the web, and Harbor is in offline mode.") }
+            guard !OfflineMode.shared.isOn else { throw OwnServerError(kind: .missing, message: "Novels are read from the web, and Pier is in offline mode.") }
             ForeignAddons.shared.syncNovels()
             guard let source = NovelSources.shared.source(novel.sourceId) else { throw OwnServerError(kind: .missing, message: "The source this novel came from is no longer added.") }
             return NovelText(source: source, novel: novel, chapters: try await source.chapters(novel))

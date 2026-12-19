@@ -322,7 +322,7 @@ struct AddonURLSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Paste an addon's install link. Harbor reads its manifest and shows you what it provides before anything is installed.")
+                    Text("Paste an addon's install link. Pier reads its manifest and shows you what it provides before anything is installed.")
                         .font(Studio.on ? .studio(Studio.bodySize) : .subheadline).foregroundStyle(Color.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -371,7 +371,7 @@ struct AddonURLSheet: View {
                         }
                         example("https://…/manifest.json", "A manifest address")
                         example("stremio://…/manifest.json", "An Install link copied from an addon's page")
-                        example("https://…/configure", "A configure page. If the addon needs setup, Harbor opens that page for you")
+                        example("https://…/configure", "A configure page. If the addon needs setup, Pier opens that page for you")
                     }
                     .padding(.top, 8)
                 }

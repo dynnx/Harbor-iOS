@@ -141,7 +141,7 @@ struct HarborReceiverSection: View {
 
     var body: some View {
         Section {
-            Toggle("Let other Harbors play here", isOn: $isOn)
+            Toggle("Let other Pier apps play here", isOn: $isOn)
                 .onChange(of: isOn) { receiver.isEnabled = isOn }
             ForEach(receiver.devices) { device in
                 Label(device.name, systemImage: "dot.radiowaves.left.and.right")
@@ -149,7 +149,7 @@ struct HarborReceiverSection: View {
                     .contextMenu { Button("Forget", systemImage: "trash", role: .destructive) { receiver.forget(device.id) } }
             }
         } footer: {
-            Text("A TV or computer with Harbor can move what it plays to this iPhone while Harbor is open here. It asks for a code the first time.")
+            Text("A TV or computer with Pier can move what it plays to this iPhone while Pier is open here. It asks for a code the first time.")
         }
         .harborRows()
     }

@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The AltStore / SideStore sources of this app. AltStore and SideStore update Harbor in the background for anyone who
+/// The AltStore / SideStore sources of this app. AltStore and SideStore update Pier in the background for anyone who
 /// added one; the beta source also lists the betas.
 enum UpdateSources {
     static func json(_ channel: UpdateChannel) -> URL {
-        URL(string: "https://raw.githubusercontent.com/dynnx/Harbor-iOS/main/\(channel == .beta ? "altstore-beta.json" : "altstore.json")")!
+        URL(string: "https://raw.githubusercontent.com/dynnx/pier-ios/main/\(channel == .beta ? "altstore-beta.json" : "altstore.json")")!
     }
     /// `altstore://source?url=…` or `sidestore://source?url=…`: opens the store on the page that adds the source.
     static func addLink(_ store: String, _ channel: UpdateChannel) -> URL {
@@ -36,7 +36,7 @@ struct UpdatesSettingsSection: View {
             if let found = updates.found {
                 Button { updates.showFound() } label: {
                     HStack {
-                        SettingLabel(title: "Harbor \(found.version?.description ?? found.tag) is ready", detail: "See what's new and update")
+                        SettingLabel(title: "Pier \(found.version?.description ?? found.tag) is ready", detail: "See what's new and update")
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.inkSubtle)
                             .accessibilityHidden(true)
@@ -58,12 +58,12 @@ struct UpdatesSettingsSection: View {
                 Button("SideStore") { open("sidestore", "SideStore", updates.channel) }
             } label: {
                 SettingLabel(title: "Update by itself",
-                             detail: missingStore.map { "\($0) isn't on this device" } ?? "Add Harbor's \(updates.channel == .beta ? "beta " : "")source to AltStore or SideStore")
+                             detail: missingStore.map { "\($0) isn't on this device" } ?? "Add Pier's \(updates.channel == .beta ? "beta " : "")source to AltStore or SideStore")
             }
         } header: {
             SettingsHeader("Updates")
         } footer: {
-            Text("Harbor looks on GitHub for a new version when it opens, at most every 6 hours. Beta gets new versions first and more often. With the AltStore or SideStore source added, Harbor updates in the background.")
+            Text("Pier looks on GitHub for a new version when it opens, at most every 6 hours. Beta gets new versions first and more often. With the AltStore or SideStore source added, Pier updates in the background.")
         }
         .harborRows()
     }
@@ -101,7 +101,7 @@ struct UpdateSheet: View {
                             .scaleEffect(1.4).frame(width: 44, height: 44)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 8) {
-                                Text("Harbor \(release.version?.description ?? release.tag)")
+                                Text("Pier \(release.version?.description ?? release.tag)")
                                     .font(.title3.weight(.bold)).foregroundStyle(Color.ink)
                                 if release.isBeta {
                                     Text("BETA").font(.system(size: 11, weight: .heavy)).tracking(0.8)
@@ -152,7 +152,7 @@ struct UpdateSheet: View {
 
     private var studioTitle: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Harbor \(release.version?.description ?? release.tag)")
+            Text("Pier \(release.version?.description ?? release.tag)")
                 .font(.studio(Studio.titleSize, .semibold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
             Text((release.isBeta ? "Beta · " : "") + subtitle).font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted)
         }

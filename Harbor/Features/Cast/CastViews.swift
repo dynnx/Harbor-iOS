@@ -152,7 +152,7 @@ struct CastPickerSheet: View {
                     }
                     if store.devices.isEmpty {
                         notice(symbol: "tv.badge.wifi", title: store.isScanning ? "Looking for devices" : "No devices found",
-                               text: "Chromecast, Google TV, Roku and DLNA TVs on the same Wi-Fi show up here. Make sure the TV is on, and that Local Network is allowed for Harbor in the Settings app.")
+                               text: "Chromecast, Google TV, Roku and DLNA TVs on the same Wi-Fi show up here. Make sure the TV is on, and that Local Network is allowed for Pier in the Settings app.")
                         if Studio.on, !store.isScanning {
                             Button("Search again") {
                                 Haptics.tap()
@@ -180,12 +180,12 @@ struct CastPickerSheet: View {
 
     @ViewBuilder private func harborSection(_ job: HarborCast.Job) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Harbor apps", detail: "Goes on in Harbor on an Apple TV, Google TV, computer or iPhone, with its own subtitles and best source")
+            sectionTitle("Pier apps", detail: "Goes on in Pier on an Apple TV, Google TV, computer or iPhone, with its own subtitles and best source")
             if let problem = harbors.problem { StatusLine(kind: .failure, text: problem) }
             if harbors.peers.isEmpty {
                 HStack(spacing: 10) {
                     if harbors.looking { ProgressView().controlSize(.small) }
-                    Text(harbors.looking ? "Looking for other Harbors…" : "No other Harbor is open on this Wi-Fi. Open Harbor on the TV or computer. On a computer, also let other devices find it in Settings, Remotes.")
+                    Text(harbors.looking ? "Looking for other Pier apps…" : "No other Pier is open on this Wi-Fi. Open Pier on the TV or computer. On a computer, also let other devices find it in Settings, Remotes.")
                         .font(.footnote).foregroundStyle(Color.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -205,7 +205,7 @@ struct CastPickerSheet: View {
     private func harborRow(_ peer: HarborPeer, _ job: HarborCast.Job) -> some View {
         let busy = harbors.stage.peer == peer
         return listRow(symbol: peer.symbol, title: peer.name,
-                       detail: busy ? "Sending…" : (harbors.isPaired(peer) ? "Harbor · \(peer.brand)" : "Harbor · \(peer.brand) · asks for a code the first time"),
+                       detail: busy ? "Sending…" : (harbors.isPaired(peer) ? "Pier · \(peer.brand)" : "Pier · \(peer.brand) · asks for a code the first time"),
                        busy: busy) {
             Haptics.select()
             harbors.pick(peer, finishing(job))
@@ -382,7 +382,7 @@ struct CastPickerSheet: View {
     private var optIn: some View {
         VStack(alignment: .leading, spacing: 12) {
             notice(symbol: "tv.badge.wifi", title: "Find TVs and speakers",
-                   text: "Harbor can look for Chromecast and Google TV, Roku and DLNA smart TVs on your Wi-Fi and play this stream on one. iOS will ask for permission to find devices on your local network.")
+                   text: "Pier can look for Chromecast and Google TV, Roku and DLNA smart TVs on your Wi-Fi and play this stream on one. iOS will ask for permission to find devices on your local network.")
             if Studio.on {
                 Button("Look for devices") {
                     Haptics.tap()
@@ -652,7 +652,7 @@ struct CastSettingsSection: View {
         } header: {
             SettingsHeader("Casting")
         } footer: {
-            Text("Looks for Chromecast and Google TV, Roku and DLNA smart TVs on your Wi-Fi when you open the cast menu in the player. The same menu lists other Harbors and AirPlay. iOS asks for local network access the first time. Only direct and debrid streams can be cast; the TV plays them by itself.")
+            Text("Looks for Chromecast and Google TV, Roku and DLNA smart TVs on your Wi-Fi when you open the cast menu in the player. The same menu lists other Pier apps and AirPlay. iOS asks for local network access the first time. Only direct and debrid streams can be cast; the TV plays them by itself.")
         }
         .harborRows()
     }

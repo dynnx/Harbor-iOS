@@ -88,7 +88,7 @@ struct ForeignAddonDetail: View {
                     }
                     Toggle("Use this extension", isOn: Binding(get: { a.isOn }, set: { store.setOn(id, $0) }))
                     if a.isPaused {
-                        StatusLine(kind: .failure, text: "It failed several times in a row, so Harbor stopped asking it.")
+                        StatusLine(kind: .failure, text: "It failed several times in a row, so Pier stopped asking it.")
                         Button("Try again") { store.tryAgain(id) }
                     }
                     if let problem = a.lastProblem { Text("Last problem: \(problem)").font(.footnote).foregroundStyle(Color.inkMuted).lineLimit(6) }
@@ -240,7 +240,7 @@ struct ExtensionAddSheet: View {
                     }
                     .disabled(isLooking || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } footer: {
-                    Text("The link to an extension, or to a list of them, made for Harbor (books), Seanime, Nuvio, Sora, Mangayomi, Aidoku, LNReader or Grayjay. Nothing is added until you choose it.")
+                    Text("The link to an extension, or to a list of them, made for Pier (books), Seanime, Nuvio, Sora, Mangayomi, Aidoku, LNReader or Grayjay. Nothing is added until you choose it.")
                 }
                 .readingRows()
                 if let failure { Section { StatusLine(kind: .failure, text: failure) }.readingRows() }
@@ -280,7 +280,7 @@ struct ExtensionAddSheet: View {
                 Button("Continue") { read(address) }
                 Button("Cancel", role: .cancel) {}
             } message: { address in
-                Text("\(address)\n\nExtensions are small programs made by other people, and Harbor hasn't checked these. Only continue if you trust where the link came from. You choose what is added next.")
+                Text("\(address)\n\nExtensions are small programs made by other people, and Pier hasn't checked these. Only continue if you trust where the link came from. You choose what is added next.")
             }
             .navigationDestination(item: $settingUp) { id in
                 if foreign.addon(id) != nil { ForeignAddonDetail(id: id) } else { MangaExtensionDetail(id: id) }
@@ -375,7 +375,7 @@ struct ExtensionAddSheet: View {
     private func pasted(_ json: String) async throws { found = try await manga.lookUp(json).map(Item.manga) }
 
     private func load(_ address: String) async throws {
-        if OfflineMode.shared.isOn { throw ForeignError(message: "Harbor is in offline mode.") }
+        if OfflineMode.shared.isOn { throw ForeignError(message: "Pier is in offline mode.") }
         var entries: [ForeignEntry] = [], place = address, body: String?, problem: Error?
         do {
             let there = try await ForeignAddons.formats.lookUp(address, web: ForeignAddons.webForLinks)
@@ -401,7 +401,7 @@ struct ExtensionAddSheet: View {
         let fit = entries.filter { adult || !$0.nsfw }
         hiddenAdult = entries.count - fit.count
         found += seanime.map(Item.manga) + fit.filter { $0.problem == nil }.map(Item.foreign) + fit.filter { $0.problem != nil }.map(Item.foreign)
-        if found.isEmpty, hiddenAdult == 0 { throw problem ?? ForeignError(message: "There is nothing at that link that Harbor can run.") }
+        if found.isEmpty, hiddenAdult == 0 { throw problem ?? ForeignError(message: "There is nothing at that link that Pier can run.") }
     }
 
     private func install(_ item: Item) {

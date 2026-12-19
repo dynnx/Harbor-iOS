@@ -82,7 +82,7 @@ private struct LockScreenScore: View {
                 team(a.home, score: s.homeScore, leading: false, show: s.state != "pre")
             }
             if context.isStale {
-                Text("Open Harbor to bring the score up to date").font(.system(size: 11)).foregroundStyle(WidgetPalette.muted)
+                Text("Open Pier to bring the score up to date").font(.system(size: 11)).foregroundStyle(WidgetPalette.muted)
             }
         }
         .padding(14)

@@ -30,13 +30,13 @@ struct VideoSiteOfferView: View {
                 if let about = site.about { Text(about).font(.subheadline).foregroundStyle(Color.inkMuted) }
                 Text(site.address).font(.footnote.monospaced()).foregroundStyle(Color.inkMuted).textSelection(.enabled)
             } footer: {
-                Text("This is a small program made by other people, and Harbor hasn't checked it. Only add it if you trust where the link came from.")
+                Text("This is a small program made by other people, and Pier hasn't checked it. Only add it if you trust where the link came from.")
             }
             Section {
-                if site.usesSignIn { StatusLine(kind: .info, text: "Harbor can't sign in to this site, so anything that needs an account won't work.") }
-                if site.usesCaptcha { StatusLine(kind: .info, text: "This site may ask to check that you are a person. Harbor can't do that check, so some pages may not load.") }
-                if !site.usesSignIn, !site.usesCaptcha { StatusLine(kind: .info, text: "Harbor never signs in to video sites.") }
-                if !site.isSigned { StatusLine(kind: .info, text: "It isn't signed, so Harbor can't tell whether someone changed it.") }
+                if site.usesSignIn { StatusLine(kind: .info, text: "Pier can't sign in to this site, so anything that needs an account won't work.") }
+                if site.usesCaptcha { StatusLine(kind: .info, text: "This site may ask to check that you are a person. Pier can't do that check, so some pages may not load.") }
+                if !site.usesSignIn, !site.usesCaptcha { StatusLine(kind: .info, text: "Pier never signs in to video sites.") }
+                if !site.isSigned { StatusLine(kind: .info, text: "It isn't signed, so Pier can't tell whether someone changed it.") }
                 if offer.runsFetchedCode { StatusLine(kind: .failure, text: "It can download more code from its addresses and run that too.") }
             } header: {
                 SettingsHeader("Good to know")
@@ -110,7 +110,7 @@ struct VideoSiteSettingsView: View {
                     if let about = site.about { Text(about).font(.subheadline).foregroundStyle(Color.inkMuted) }
                     Toggle("Use this site", isOn: Binding(get: { site.isOn }, set: { store.setOn(id, $0) }))
                 } footer: {
-                    Text("Harbor can't sign in to video sites or do their checks that you are a person.")
+                    Text("Pier can't sign in to video sites or do their checks that you are a person.")
                 }
                 if site.update != nil || failure != nil {
                     Section {

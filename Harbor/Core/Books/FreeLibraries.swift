@@ -117,7 +117,7 @@ private enum FreeWeb {
     static func json(_ url: URL?, from name: String, timeout: TimeInterval = 25) async throws -> JSONObject {
         let data = try await data(url, from: name, timeout: timeout)
         guard let o = try? JSONSerialization.jsonObject(with: data) as? JSONObject else {
-            throw OwnServerError(kind: .odd, message: "\(name) sent an answer Harbor doesn't understand.")
+            throw OwnServerError(kind: .odd, message: "\(name) sent an answer Pier doesn't understand.")
         }
         return o
     }
@@ -191,7 +191,7 @@ private struct GutenbergCatalog: BookCatalog {
     private func feed(_ query: String?, start: Int) async throws -> BookPage {
         let url = FreeWeb.address("https://www.gutenberg.org/ebooks/search.opds/", [query.map { ("query", $0) } ?? ("sort_order", "downloads"), ("start_index", String(start))])
         let data = try await FreeWeb.data(url, from: me.name)
-        guard let url, let feed = OPDSFeed.parse(data, type: nil, at: url) else { throw OwnServerError(kind: .odd, message: "\(me.name) sent an answer Harbor doesn't understand.") }
+        guard let url, let feed = OPDSFeed.parse(data, type: nil, at: url) else { throw OwnServerError(kind: .odd, message: "\(me.name) sent an answer Pier doesn't understand.") }
         let books = feed.entries.compactMap { e -> BookItem? in
             // Authors and subjects that match are in the list as well; only books end in a number.
             guard let r = e.id.range(of: "/ebooks/[0-9]+\\.opds$", options: .regularExpression) else { return nil }
@@ -252,7 +252,7 @@ private struct ArchiveCatalog: BookCatalog {
         let about = J.object(item["metadata"])
         let shelves = (about["collection"] as? [String]) ?? [J.text(about["collection"])].compactMap { $0 }
         guard J.text(about["access-restricted-item"]) != "true", lent.isDisjoint(with: shelves) else {
-            throw OwnServerError(kind: .unsupported, message: "\(name) only lends this book on its website, so Harbor can't open it.")
+            throw OwnServerError(kind: .unsupported, message: "\(name) only lends this book on its website, so Pier can't open it.")
         }
         let files = J.list(item["files"]).filter { J.text($0["name"])?.lowercased().hasSuffix(".epub") == true && J.text($0["private"]) != "true" }
         guard let best = files.min(by: { (J.int($0["size"]) ?? .max) < (J.int($1["size"]) ?? .max) }).flatMap({ J.text($0["name"]) }) else {
@@ -329,7 +329,7 @@ private struct UnglueitCatalog: BookCatalog {
     private func page(_ shelf: String, _ number: Int) async throws -> BookPage {
         let url = FreeWeb.address("https://unglue.it/api/opds/\(shelf)/", [("order_by", "popular"), ("page", String(number))])
         let data = try await FreeWeb.data(url, from: me.name)
-        guard let url, let feed = OPDSFeed.parse(data, type: nil, at: url) else { throw OwnServerError(kind: .odd, message: "\(me.name) sent an answer Harbor doesn't understand.") }
+        guard let url, let feed = OPDSFeed.parse(data, type: nil, at: url) else { throw OwnServerError(kind: .odd, message: "\(me.name) sent an answer Pier doesn't understand.") }
         let books = feed.entries.compactMap { e -> BookItem? in
             // Some entries only have a PDF, or lead to a shop.
             guard let link = e.epub, link.rel.hasSuffix("/open-access"), let r = link.href.path.range(of: "/download_ebook/[0-9]+", options: .regularExpression) else { return nil }

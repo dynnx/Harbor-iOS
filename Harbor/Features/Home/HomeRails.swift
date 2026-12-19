@@ -302,7 +302,7 @@ struct HomeRailsSettingsSection: View {
         } header: {
             SettingsHeader("Home")
         } footer: {
-            Text("Shows every catalog from your addons as its own row, in addon order, like Stremio's home. Harbor's curated rails are hidden.")
+            Text("Shows every catalog from your addons as its own row, in addon order, like Stremio's home. Pier's curated rails are hidden.")
         }
         .studioRows()
         Section {

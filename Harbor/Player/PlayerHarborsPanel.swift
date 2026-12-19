@@ -34,9 +34,9 @@ struct HarborsPanel: View {
         }
         if cast.peers.isEmpty {
             if cast.looking {
-                HStack(spacing: 10) { ProgressView().tint(Color.ink); note("Looking for other Harbors…") }.padding(.leading, 14)
+                HStack(spacing: 10) { ProgressView().tint(Color.ink); note("Looking for other Pier apps…") }.padding(.leading, 14)
             } else if cast.problem == nil {
-                note("No other Harbor is open on this Wi-Fi. Open Harbor on the other device. On a computer, also let other devices find it in Settings, Remotes.")
+                note("No other Pier is open on this Wi-Fi. Open Pier on the other device. On a computer, also let other devices find it in Settings, Remotes.")
             }
         }
     }

@@ -77,7 +77,7 @@ struct TogetherSettingsSection: View {
         } header: {
             SettingsHeader("Relay")
         } footer: {
-            Text("Rooms run on a small relay in your own Cloudflare account. Deploy it once from Harbor on your computer (Settings, Relay), then paste its address or an invite link here.")
+            Text("Rooms run on a small relay in your own Cloudflare account. Deploy it once from Pier on your computer (Settings, Relay), then paste its address or an invite link here.")
         }
         .harborRows()
         .onAppear { relayDraft = store.relayURL }

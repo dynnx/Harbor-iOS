@@ -12,7 +12,7 @@ struct StreamFiltersView: View {
                     ForEach(settings.streamFilters) { Text($0.name).tag($0.id) }
                 }
             } footer: {
-                Text("Only matching streams are listed. When nothing matches, Harbor shows them all.")
+                Text("Only matching streams are listed. When nothing matches, Pier shows them all.")
             }
             .harborRows()
 

@@ -13,8 +13,8 @@ struct ParentalSettingsView: View {
         Form {
             if store.hasPin {
                 Section {
-                    SettingToggle(title: "Lock Harbor",
-                                  detail: "Asks for the PIN when Harbor opens and each time it comes back from the background.",
+                    SettingToggle(title: "Lock Pier",
+                                  detail: "Asks for the PIN when Pier opens and each time it comes back from the background.",
                                   isOn: $store.lockOnLaunchEnabled)
                     SettingToggle(title: "Lock Settings",
                                   detail: "Asks for the PIN before Settings opens, so limits can't be switched off.",
@@ -24,7 +24,7 @@ struct ParentalSettingsView: View {
                                       detail: "Anyone whose face or fingerprint unlocks this device can skip the PIN.",
                                       isOn: biometricsBinding)
                         if biometricsFailed {
-                            StatusLine(kind: .failure, text: "\(store.biometryName) didn't confirm, so it stays off. Check that Harbor is allowed to use it in the Settings app.")
+                            StatusLine(kind: .failure, text: "\(store.biometryName) didn't confirm, so it stays off. Check that Pier is allowed to use it in the Settings app.")
                         }
                     }
                 } header: {
@@ -54,7 +54,7 @@ struct ParentalSettingsView: View {
                         store.lockNow()
                     } label: {
                         SettingLabel(title: "Lock now",
-                                     detail: store.lockOnLaunchEnabled ? "Locks Harbor straight away." : "Asks for the PIN again the next time something locked is opened.")
+                                     detail: store.lockOnLaunchEnabled ? "Locks Pier straight away." : "Asks for the PIN again the next time something locked is opened.")
                     }
                     Button(role: .destructive) { confirmRemove = true } label: {
                         Text("Remove PIN").foregroundStyle(Color.danger)
@@ -62,7 +62,7 @@ struct ParentalSettingsView: View {
                 } header: {
                     SettingsHeader("PIN")
                 } footer: {
-                    Text("The PIN is kept on this device only, as a scrambled check value in the Keychain. If you forget it, deleting and reinstalling Harbor is the only way to reset it.")
+                    Text("The PIN is kept on this device only, as a scrambled check value in the Keychain. If you forget it, deleting and reinstalling Pier is the only way to reset it.")
                 }
                 .harborRows()
             } else {
@@ -72,7 +72,7 @@ struct ParentalSettingsView: View {
                             Image(systemName: "lock.shield")
                                 .font(.system(size: 30)).foregroundStyle(Color.accent).accessibilityHidden(true)
                         }
-                        Text("Set a PIN to lock Harbor").font(Studio.on ? .studio(Studio.sectionSize, .semibold) : .headline).foregroundStyle(Color.ink)
+                        Text("Set a PIN to lock Pier").font(Studio.on ? .studio(Studio.sectionSize, .semibold) : .headline).foregroundStyle(Color.ink)
                         Text("With a PIN you can lock the whole app, keep Settings closed, keep adult content hidden, and remove Live TV, anime or manga from browsing.")
                             .font(Studio.on ? .studio(Studio.labelSize) : .subheadline).foregroundStyle(Color.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +106,7 @@ struct ParentalSettingsView: View {
             biometricsFailed = false
             guard on else { store.biometricsEnabled = false; return }
             Task {
-                if await store.confirmBiometrics(reason: "Use \(store.biometryName) to unlock Harbor") {
+                if await store.confirmBiometrics(reason: "Use \(store.biometryName) to unlock Pier") {
                     store.biometricsEnabled = true
                 } else {
                     biometricsFailed = true
@@ -199,7 +199,7 @@ struct PinSetupSheet: View {
             dismiss()
         } else {
             Haptics.warn()
-            error = "Harbor couldn't save the PIN to the Keychain. Try again."
+            error = "Pier couldn't save the PIN to the Keychain. Try again."
             first = ""; second = ""
             confirming = false
         }

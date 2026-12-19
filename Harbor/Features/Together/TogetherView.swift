@@ -44,7 +44,7 @@ struct TogetherView: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 10) {
                     StudioPageHeader(title: "Watch Together")
-                    Text("Everyone presses play on their own device and Harbor keeps the picture in step. Play, pause and seek are shared, and there is a chat on the side.")
+                    Text("Everyone presses play on their own device and Pier keeps the picture in step. Play, pause and seek are shared, and there is a chat on the side.")
                         .font(.subheadline).foregroundStyle(Color.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, Spacing.page)
@@ -145,7 +145,7 @@ struct TogetherView: View {
 
     private var studioRelay: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Rooms run on a small relay in your own Cloudflare account. Set it up once in Harbor on your computer (Settings, Relay), then paste its address here. An invite link from a friend works too.")
+            Text("Rooms run on a small relay in your own Cloudflare account. Set it up once in Pier on your computer (Settings, Relay), then paste its address here. An invite link from a friend works too.")
                 .font(.footnote).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
             TextField("wss://your-relay.workers.dev", text: $relayDraft, axis: .vertical)
                 .font(.subheadline)
@@ -267,7 +267,7 @@ struct TogetherView: View {
         } else {
             HStack(spacing: 8) {
                 if let link = store.inviteLink, let url = URL(string: link.webURL) {
-                    ShareLink(item: url, message: Text("Join my Harbor room \(link.room)")) { Text("Invite") }
+                    ShareLink(item: url, message: Text("Join my Pier room \(link.room)")) { Text("Invite") }
                         .buttonStyle(.studio(joinable == nil && store.pendingLink == nil ? .primary : .secondary))
                 }
                 Button(action: copyCode) { Text(copied ? "Copied" : "Copy code").contentTransition(.opacity) }
@@ -286,7 +286,7 @@ struct TogetherView: View {
             Text(notice.text).font(.footnote).foregroundStyle(Color.inkMuted).accessibilityAddTraits(.updatesFrequently)
         }
         if store.relayOutdated {
-            Text("This relay is out of date. Redeploy it from Harbor on your computer to keep playback in step.")
+            Text("This relay is out of date. Redeploy it from Pier on your computer to keep playback in step.")
                 .font(.footnote).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -445,7 +445,7 @@ struct TogetherView: View {
             Text("Watch with friends")
                 .font(.display(26, weight: .medium))
                 .foregroundStyle(Color.ink)
-            Text("Everyone presses play on their own device and Harbor keeps the picture in step. Play, pause and seek are shared, and there is a chat on the side.")
+            Text("Everyone presses play on their own device and Pier keeps the picture in step. Play, pause and seek are shared, and there is a chat on the side.")
                 .font(.system(size: 15))
                 .foregroundStyle(Color.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -593,7 +593,7 @@ struct TogetherView: View {
             Text("Your relay")
                 .font(.display(20, weight: .medium))
                 .foregroundStyle(Color.ink)
-            Text("Rooms run on a small relay in your own Cloudflare account. Set it up once in Harbor on your computer (Settings, Relay), then paste its address here. An invite link from a friend works too.")
+            Text("Rooms run on a small relay in your own Cloudflare account. Set it up once in Pier on your computer (Settings, Relay), then paste its address here. An invite link from a friend works too.")
                 .font(.footnote)
                 .foregroundStyle(Color.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -707,7 +707,7 @@ struct TogetherView: View {
                     }
                     .buttonStyle(GlassPillStyle())
                     if let link = store.inviteLink, let url = URL(string: link.webURL) {
-                        ShareLink(item: url, message: Text("Join my Harbor room \(link.room)")) {
+                        ShareLink(item: url, message: Text("Join my Pier room \(link.room)")) {
                             Label("Invite", systemImage: "square.and.arrow.up")
                         }
                         .buttonStyle(PrimaryPillStyle(tint: .accent, foreground: .onAccent))
@@ -715,7 +715,7 @@ struct TogetherView: View {
                 }
             }
             if store.relayOutdated {
-                Label("This relay is out of date. Redeploy it from Harbor on your computer to keep playback in step.",
+                Label("This relay is out of date. Redeploy it from Pier on your computer to keep playback in step.",
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
                     .foregroundStyle(Color.harborGold)

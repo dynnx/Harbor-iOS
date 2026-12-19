@@ -16,7 +16,7 @@ struct MangaRecommendedCard: View {
                             .font(.headline).foregroundStyle(Color.ink)
                             .accessibilityAddTraits(.isHeader)
                         Text(justAdded ? "Open any manga to see which of your sources have it."
-                             : "These community extensions had the most complete and fastest chapters of the ones tried for Harbor.")
+                             : "These community extensions had the most complete and fastest chapters of the ones tried for Pier.")
                             .font(.subheadline).foregroundStyle(Color.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -80,7 +80,7 @@ struct MangaRecommendedSection: View {
             } header: {
                 SettingsHeader("Recommended")
             } footer: {
-                Text("Community extensions that worked best when tried for Harbor. They load chapters from unofficial sites, which can change or go down.")
+                Text("Community extensions that worked best when tried for Pier. They load chapters from unofficial sites, which can change or go down.")
             }
             .readingRows()
         }

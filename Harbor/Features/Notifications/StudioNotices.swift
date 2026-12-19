@@ -55,7 +55,7 @@ struct StudioNoticesView: View {
     @ViewBuilder private func notices(_ news: [StudioNotice], _ coming: [StudioNotice]) -> some View {
         if NotificationsStore.shared.isEnabled, NotificationsStore.shared.permission == .denied { denied }
         if news.isEmpty, coming.isEmpty {
-            StudioEmpty(symbol: "bell", title: "No notices", message: "New episodes, manga chapters, reminders and Harbor updates show up here.")
+            StudioEmpty(symbol: "bell", title: "No notices", message: "New episodes, manga chapters, reminders and Pier updates show up here.")
                 .frame(minHeight: 340)
         }
         ForEach(Array(news.enumerated()), id: \.element.id) { i, notice in row(notice).studioRise(i) }
@@ -67,7 +67,7 @@ struct StudioNoticesView: View {
 
     private var denied: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Notifications are switched off for Harbor in the Settings app, so reminders can't be delivered.")
+            Text("Notifications are switched off for Pier in the Settings app, so reminders can't be delivered.")
                 .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
             Button("Open notification settings") { NotificationsStore.shared.openSystemSettings() }.buttonStyle(.studio(.secondary, size: .small))
         }
@@ -133,7 +133,7 @@ struct StudioNoticesView: View {
         let isKid = ProfileStore.shared.kid != nil
         if !isKid, let found = UpdateChecker.shared.found {
             let version = found.version?.description ?? found.tag
-            out.append(StudioNotice(id: "update:" + found.tag, symbol: "arrow.down.app", title: "Harbor \(version) is out", detail: "See what's new",
+            out.append(StudioNotice(id: "update:" + found.tag, symbol: "arrow.down.app", title: "Pier \(version) is out", detail: "See what's new",
                                     date: found.published, goal: .update))
         }
         if !ParentalStore.shared.hidesAnime {
@@ -370,7 +370,7 @@ private struct StudioTasks: View {
         var out: [Sync] = []
         let cloud = CloudSync.shared, link = LinkCenter.shared
         if cloud.isSignedIn, cloud.isSyncing || cloud.problem != nil || cloud.syncedAt != nil {
-            out.append(Sync(id: "cloud", symbol: "icloud", title: "Harbor account",
+            out.append(Sync(id: "cloud", symbol: "icloud", title: "Pier account",
                             detail: cloud.isSyncing ? "Syncing" : cloud.problem ?? cloud.syncedAt.map(Self.synced) ?? "", isBusy: cloud.isSyncing))
         }
         for screen in link.screens {

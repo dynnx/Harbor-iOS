@@ -782,7 +782,7 @@ struct LiveTVEmptyState: View {
                     .padding(.horizontal, Spacing.page)
                     .padding(.bottom, 34)
                 }
-                studioIntro("Bring your own channels", "Add a playlist from your TV provider and Harbor turns it into a channel list with a programme guide.")
+                studioIntro("Bring your own channels", "Add a playlist from your TV provider and Pier turns it into a channel list with a programme guide.")
                 VStack(spacing: 2) {
                     studioSource(.m3uURL, "M3U link", "A web address ending in .m3u or .m3u8")
                     studioSource(.xtream, "Xtream Codes", "Server, username and password")
@@ -793,7 +793,7 @@ struct LiveTVEmptyState: View {
                     .buttonStyle(.studio(.primary))
                     .padding(.horizontal, Spacing.page)
                     .padding(.top, 16)
-                Text("Harbor doesn't have channels or subscriptions of its own. Only add sources you have the right to watch.")
+                Text("Pier doesn't have channels or subscriptions of its own. Only add sources you have the right to watch.")
                     .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Spacing.page)
@@ -866,7 +866,7 @@ struct LiveTVEmptyState: View {
                     .multilineTextAlignment(.center)
                     .padding(.bottom, 10)
 
-                Text("Add a playlist from your TV provider and Harbor turns it into a channel list with a programme guide.")
+                Text("Add a playlist from your TV provider and Pier turns it into a channel list with a programme guide.")
                     .font(.body)
                     .foregroundStyle(Color.inkMuted)
                     .multilineTextAlignment(.center)
@@ -888,7 +888,7 @@ struct LiveTVEmptyState: View {
                 .buttonStyle(PrimaryPillStyle(tint: .accent, foreground: .onAccent))
                 .padding(.bottom, 16)
 
-                Text("Harbor doesn't have channels or subscriptions of its own. Only add sources you have the right to watch.")
+                Text("Pier doesn't have channels or subscriptions of its own. Only add sources you have the right to watch.")
                     .font(.footnote)
                     .foregroundStyle(Color.inkSubtle)
                     .multilineTextAlignment(.center)

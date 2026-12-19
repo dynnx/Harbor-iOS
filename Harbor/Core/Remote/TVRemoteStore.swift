@@ -146,7 +146,7 @@ final class TVRemoteStore {
                 case .ready: self.searching = true
                 case .waiting, .failed:
                     self.searching = false
-                    self.searchProblem = "Harbor can't search your network. Allow it in Settings, Privacy & Security, Local Network."
+                    self.searchProblem = "Pier can't search your network. Allow it in Settings, Privacy & Security, Local Network."
                     if case .failed = state { browser.cancel(); self.browser = nil }
                 default: break
                 }

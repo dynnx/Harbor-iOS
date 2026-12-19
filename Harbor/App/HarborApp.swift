@@ -363,7 +363,7 @@ struct RootView: View {
         .fullScreenCover(item: $presenter.current) { request in
             PlayerScreen(request: request).alwaysDark()
         }
-        .alert("Harbor", isPresented: Binding(get: { router.notice != nil }, set: { if !$0 { router.notice = nil } })) {
+        .alert("Pier", isPresented: Binding(get: { router.notice != nil }, set: { if !$0 { router.notice = nil } })) {
             Button("OK") { router.notice = nil }
         } message: { Text(router.notice ?? "") }
         .togetherHost()

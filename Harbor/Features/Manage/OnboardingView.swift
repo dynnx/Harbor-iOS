@@ -195,7 +195,7 @@ struct OnboardingView: View {
 
     private var look: some View {
         pageScroll {
-            heading("Step 5 · Look", "Pick a theme", "Harbor changes as you tap. You can make your own later in Settings, under Appearance.")
+            heading("Step 5 · Look", "Pick a theme", "Pier changes as you tap. You can make your own later in Settings, under Appearance.")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], alignment: .leading, spacing: 10) {
                 ForEach(ThemePreset.offered) { preset in
                     ThemeSwatchCard(title: preset.title, palette: preset.palette, isSelected: ThemeStore.shared.activeID == preset.rawValue) {
@@ -268,7 +268,7 @@ struct OnboardingView: View {
                             .font(Studio.on ? .studio(headline, .semibold) : .display(headline + 6, weight: .medium)).foregroundStyle(Color.ink)
                             .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
-                        Text("Harbor is a calm home for everything you watch. It browses, tracks and plays through the open Stremio addon protocol, keeps your place across devices, and carries no content of its own. You bring the sources; Harbor makes them a pleasure to use.")
+                        Text("Pier is a calm home for everything you watch. It browses, tracks and plays through the open Stremio addon protocol, keeps your place across devices, and carries no content of its own. You bring the sources; Pier makes them a pleasure to use.")
                             .font(Studio.on ? .studio(Studio.bodySize) : .body).foregroundStyle(Color.inkMuted)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -304,7 +304,7 @@ struct OnboardingView: View {
     private var stremio: some View {
         pageScroll {
             heading("Step 1 · Account", "Bring your Stremio account",
-                    "Sign in and Harbor imports your addons and mirrors your library, so you pick up where you left off. No account? Skip this; everything else still works.")
+                    "Sign in and Pier imports your addons and mirrors your library, so you pick up where you left off. No account? Skip this; everything else still works.")
             if account.isSignedIn {
                 VStack(alignment: .leading, spacing: 10) {
                     StatusLine(kind: .success, text: "Signed in as \(account.email ?? "your Stremio account").")
@@ -324,7 +324,7 @@ struct OnboardingView: View {
                 .settingsPanel()
             } else {
                 StremioSignInForm()
-                Text("Your password goes to Stremio once, over HTTPS, and is never stored. Harbor keeps only the session key, in the Keychain.")
+                Text("Your password goes to Stremio once, over HTTPS, and is never stored. Pier keeps only the session key, in the Keychain.")
                     .font(.footnote).foregroundStyle(Color.inkSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -334,7 +334,7 @@ struct OnboardingView: View {
     private var tmdb: some View {
         pageScroll {
             heading("Step 2 · Metadata", "Add a TMDB key",
-                    "Out of the box Harbor browses Cinemeta's catalog. A free TMDB key adds trending rows, cast, trailers and recommendations.")
+                    "Out of the box Pier browses Cinemeta's catalog. A free TMDB key adds trending rows, cast, trailers and recommendations.")
             TMDBKeyEditor(settings: settings)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .settingsPanel()
@@ -371,11 +371,11 @@ struct OnboardingView: View {
     private var sources: some View {
         pageScroll {
             heading("Step 3 · Sources", "Add your sources",
-                    "Harbor ships with no content and no content addons. Addons are small third-party services that supply catalogs, streams and subtitles. Add the ones you trust and are authorised to use.")
+                    "Pier ships with no content and no content addons. Addons are small third-party services that supply catalogs, streams and subtitles. Add the ones you trust and are authorised to use.")
 
             VStack(alignment: .leading, spacing: 8) {
                 StatusLine(kind: .success,
-                           text: "\(store.addons.count) \(store.addons.count == 1 ? "addon" : "addons") installed, including Harbor's built-in catalog.")
+                           text: "\(store.addons.count) \(store.addons.count == 1 ? "addon" : "addons") installed, including Pier's built-in catalog.")
                 StatusLine(kind: store.hasAnyStreamAddon ? .success : .info,
                            text: store.hasAnyStreamAddon ? "You have a stream addon, so titles can play."
                                : "No stream addon yet. You can browse and track, but nothing will play until you add one.")

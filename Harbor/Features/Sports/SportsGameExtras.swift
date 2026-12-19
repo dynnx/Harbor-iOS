@@ -235,7 +235,7 @@ struct SportsMarketOddsBlock: View {
     var body: some View {
         Group {
             if let markets, !markets.isEmpty {
-                SportsBlock(title: "Prediction market", note: "What people on Polymarket expect. Not a forecast by Harbor, and for information only.") {
+                SportsBlock(title: "Prediction market", note: "What people on Polymarket expect. Not a forecast by Pier, and for information only.") {
                     ForEach(markets) { market in
                         if markets.count > 1 { Text(market.question).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.inkMuted) }
                         ForEach(market.outcomes, id: \.name) { outcome in

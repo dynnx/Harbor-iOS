@@ -204,7 +204,7 @@ enum ThemeFile {
     /// The theme and where its picture is: a `data:` or `https:` address.
     static func read(_ data: Data) throws -> (theme: PortableTheme, image: String?) {
         guard data.count <= maxBytes, let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else {
-            throw Failure(text: "This file isn't a Harbor theme.")
+            throw Failure(text: "This file isn't a Pier theme.")
         }
         let clean = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
         if let own = try? JSONDecoder().decode(PortableTheme.self, from: Data(clean.utf8)) {

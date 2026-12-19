@@ -211,7 +211,7 @@ private struct WatchedPointSection: View {
             Picker(selection: $settings.finishedPercent) {
                 ForEach([70, 80, 85, 90, 92, 95], id: \.self) { Text("\($0)%").tag($0) }
             } label: {
-                SettingLabel(title: "Count as watched at", detail: "How far through a title has to be before Harbor and your trackers mark it watched.")
+                SettingLabel(title: "Count as watched at", detail: "How far through a title has to be before Pier and your trackers mark it watched.")
             }
         } header: {
             SettingsHeader("Watched")
@@ -259,7 +259,7 @@ private struct TraktSettingsSection: View {
                     }
                 } label: {
                     HStack {
-                        Label("Copy Harbor watchlist to Trakt", systemImage: "square.and.arrow.up")
+                        Label("Copy Pier watchlist to Trakt", systemImage: "square.and.arrow.up")
                         Spacer(minLength: 0)
                         if pushing { ProgressView() }
                     }
@@ -271,7 +271,7 @@ private struct TraktSettingsSection: View {
                 TrackerCodeRows(service: "Trakt", code: code) { store.cancelSignIn() }
             } else {
                 Picker(selection: $store.useOwnApp) {
-                    Text("Harbor's").tag(false)
+                    Text("Pier's").tag(false)
                     Text("My own").tag(true)
                 } label: {
                     SettingLabel(title: "Trakt API app")
@@ -408,7 +408,7 @@ private struct AniListSettingsSection: View {
                     store.clearFailure()
                     openURL(store.authorizeURL)
                 } label: {
-                    Label(opened ? "Open AniList again" : "Authorize Harbor on AniList", systemImage: "arrow.up.right.square")
+                    Label(opened ? "Open AniList again" : "Authorize Pier on AniList", systemImage: "arrow.up.right.square")
                 }
                 if opened {
                     HStack(spacing: 10) {
@@ -489,7 +489,7 @@ private struct MALSettingsSection: View {
                     Haptics.tap()
                     openURL(store.beginAuthorization())
                 } label: {
-                    Label(store.awaitingCode ? "Open MyAnimeList again" : "Authorize Harbor on MyAnimeList",
+                    Label(store.awaitingCode ? "Open MyAnimeList again" : "Authorize Pier on MyAnimeList",
                           systemImage: "arrow.up.right.square")
                 }
                 if store.awaitingCode {
@@ -580,7 +580,7 @@ private struct LetterboxdSettingsSection: View {
         } header: {
             SettingsHeader("Letterboxd")
         } footer: {
-            Text(store.isConnected ? "Your lists are in the Library too. Harbor only reads them."
+            Text(store.isConnected ? "Your lists are in the Library too. Pier only reads them."
                  : "Your watchlist and liked films, read from your public profile. No password needed. Lists come through stremboxd.com, which sees the username.")
         }
         .harborRows()

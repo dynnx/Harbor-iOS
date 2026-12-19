@@ -146,10 +146,10 @@ extension PlayerViewModel {
     var airPlayVideoProblem: String? {
         if canOpenInSystemPlayer { return nil }
         if request.sounds[currentURL] != nil {
-            return "This stream plays with a separate sound file, which AirPlay can't bring along. Use another Harbor or Chromecast, or AirPlay only the sound."
+            return "This stream plays with a separate sound file, which AirPlay can't bring along. Use another Pier or Chromecast, or AirPlay only the sound."
         }
         let ext = currentURL.pathExtension.uppercased()
-        return "AirPlay video takes MP4 and HLS streams\(ext.isEmpty ? "" : ", and this one is \(ext)"). Use another Harbor (an Apple TV with Harbor plays everything), Chromecast or a DLNA TV, or pick an MP4 source."
+        return "AirPlay video takes MP4 and HLS streams\(ext.isEmpty ? "" : ", and this one is \(ext)"). Use another Pier (an Apple TV with Pier plays everything), Chromecast or a DLNA TV, or pick an MP4 source."
     }
 
     /// `showingAirPlay` opens the AirPlay list right away, for "AirPlay video" in the cast menu.

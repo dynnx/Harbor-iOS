@@ -17,7 +17,7 @@ enum StreamResolveError: LocalizedError {
         switch self {
         case .needsStreamingServer:
             "This is a torrent-only stream. Link a debrid service in Settings → Debrid, or pick a direct stream."
-        case .external: "This stream opens outside Harbor."
+        case .external: "This stream opens outside Pier."
         case .unplayable: "This stream has no playable address."
         }
     }

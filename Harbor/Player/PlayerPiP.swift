@@ -549,7 +549,7 @@ struct AutoPiPSettingRow: View {
 
     var body: some View {
         if PlayerPiPController.isSupported {
-            SettingToggle(title: "Picture in picture when leaving Harbor",
+            SettingToggle(title: "Picture in picture when leaving Pier",
                           detail: "Keeps the video in a floating window when you go to the Home Screen or another app while it plays.",
                           isOn: $enabled)
         }

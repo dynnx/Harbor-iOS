@@ -434,7 +434,7 @@ struct AddonsView: View {
         case .failed:
             Section {
                 EmptyStateView(symbol: "wifi.exclamationmark", title: "The directory didn't load",
-                               message: "Harbor couldn't reach the Stremio addon directory. Check your connection and try again. You can still add an addon by URL.",
+                               message: "Pier couldn't reach the Stremio addon directory. Check your connection and try again. You can still add an addon by URL.",
                                actionTitle: "Try again") {
                     Task { await directory.load(force: true) }
                 }
@@ -470,7 +470,7 @@ struct AddonsView: View {
                         Text("\(entries.count) \(entries.count == 1 ? "addon" : "addons")")
                     }
                 } footer: {
-                    Text("This is the public Stremio community directory. Harbor doesn't vet, host or endorse these addons or what they provide.")
+                    Text("This is the public Stremio community directory. Pier doesn't vet, host or endorse these addons or what they provide.")
                 }
             }
         }
@@ -562,7 +562,7 @@ struct StudioAddonTags: View {
 /// The reminder that addons come from other people, as plain small text.
 struct StudioAddonNote: View {
     var body: some View {
-        Text("Addons are made and run by third parties. Harbor doesn't vet, host or control what they provide. Only install addons you trust and sources you're authorised to use.")
+        Text("Addons are made and run by third parties. Pier doesn't vet, host or control what they provide. Only install addons you trust and sources you're authorised to use.")
             .font(.studio(Studio.metaSize)).foregroundStyle(Color.inkSubtle)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

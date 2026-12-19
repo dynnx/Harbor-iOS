@@ -14,7 +14,7 @@ struct AccountView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Sign in to Stremio")
                             .font(Studio.on ? .studio(Studio.titleSize, .semibold) : .display(28, weight: .medium)).foregroundStyle(Color.ink)
-                        Text("Optional. Harbor works without an account; signing in brings what you already have in Stremio.")
+                        Text("Optional. Pier works without an account; signing in brings what you already have in Stremio.")
                             .font(.subheadline).foregroundStyle(Color.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -128,11 +128,11 @@ struct SyncExplainer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             row("puzzlepiece.extension", "Addons are imported",
-                "The addons on your Stremio account are added here. Addons you add in Harbor stay on this device.")
+                "The addons on your Stremio account are added here. Addons you add in Pier stay on this device.")
             row("bookmark", "Library is mirrored",
                 "With Sync library on, your watchlist and where you left off go both ways.")
             row("lock", "Your password isn't kept",
-                "It is sent to Stremio once, over HTTPS, to sign in. Harbor stores only the session key, in the Keychain.")
+                "It is sent to Stremio once, over HTTPS, to sign in. Pier stores only the session key, in the Keychain.")
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

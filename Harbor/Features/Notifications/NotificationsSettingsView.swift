@@ -19,7 +19,7 @@ struct NotificationsSettingsView: View {
 
                 if store.permission == .denied {
                     VStack(alignment: .leading, spacing: 10) {
-                        StatusLine(kind: .failure, text: "Notifications are switched off for Harbor in the Settings app, so reminders can't be delivered.")
+                        StatusLine(kind: .failure, text: "Notifications are switched off for Pier in the Settings app, so reminders can't be delivered.")
                         Button("Open notification settings") { store.openSystemSettings() }
                             .font(.subheadline.weight(.semibold))
                     }
@@ -43,7 +43,7 @@ struct NotificationsSettingsView: View {
                     }
                     .disabled(working)
                 } footer: {
-                    Text("Harbor asks your sources when you open it and, when iOS allows, a few times a day in the background.")
+                    Text("Pier asks your sources when you open it and, when iOS allows, a few times a day in the background.")
                 }
                 .harborRows()
             }
@@ -104,7 +104,7 @@ struct NotificationsSettingsView: View {
         if store.permission == .denied { return "Nothing scheduled while notifications are off." }
         switch CalendarModel.shared.state {
         case .idle, .loading: return "Checking your shows for upcoming episodes…"
-        case .failed: return "Harbor couldn't load air dates. Reminders will be scheduled the next time the calendar loads."
+        case .failed: return "Pier couldn't load air dates. Reminders will be scheduled the next time the calendar loads."
         case .loaded: return "None of the shows in your library have an episode with an air date in the next \(CalendarModel.daysAhead) days."
         }
     }

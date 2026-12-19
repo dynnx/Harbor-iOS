@@ -8,7 +8,7 @@ import UIKit
 enum HarborCastHost {
     static var deviceID: String { TVRemoteStore.shared.deviceId }
     static var deviceName: String { UIDevice.current.name }
-    static let blockedText = "Harbor can't search your network. Allow it in Settings, Privacy & Security, Local Network."
+    static let blockedText = "Pier can't search your network. Allow it in Settings, Privacy & Security, Local Network."
 
     static func willUseNetwork() { HarborReceiver.shared.networkWasUsed() }
 

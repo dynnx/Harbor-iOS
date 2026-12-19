@@ -35,7 +35,7 @@ final class SportsSkatingResults {
         guard let url = URL(string: "https://en.wikipedia.org/w/api.php?action=parse&page=\(query)&prop=wikitext&format=json&formatversion=2") else { return }
         var request = URLRequest(url: url, timeoutInterval: 15)
         // Wikipedia asks API clients to say who they are.
-        request.setValue("Harbor-iOS/1.1 (https://github.com/dynnx/Harbor-iOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Harbor-iOS/1.1 (https://github.com/dynnx/pier-ios)", forHTTPHeaderField: "User-Agent")
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
             let text = try SportsJSON(data: data)["parse"]["wikitext"].text

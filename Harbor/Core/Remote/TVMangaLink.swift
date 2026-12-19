@@ -158,8 +158,8 @@ final class TVMangaLink {
     }
 
     private static func message(_ error: Error) -> String {
-        if case TVRemoteError.server(404)? = error as? TVRemoteError { return "Update Harbor on the TV to share manga with it." }
-        return error is DecodingError ? "The TV sent something this version of Harbor can't read." : error.localizedDescription
+        if case TVRemoteError.server(404)? = error as? TVRemoteError { return "Update Pier on the TV to share manga with it." }
+        return error is DecodingError ? "The TV sent something this version of Pier can't read." : error.localizedDescription
     }
 
     private static func item(_ id: String, title: String, cover: String?, at: Double) -> Item? {
@@ -347,7 +347,7 @@ final class TVMangaLink {
                 // With no manga extension in it, an older TV finds the message empty.
                 tooNew += addons
             } catch {
-                problem = error is DecodingError || error as? TVRemoteError == .server(404) ? "Update Harbor on the TV to send extensions to it." : error.localizedDescription
+                problem = error is DecodingError || error as? TVRemoteError == .server(404) ? "Update Pier on the TV to send extensions to it." : error.localizedDescription
                 break
             }
         }
@@ -356,7 +356,7 @@ final class TVMangaLink {
         }.map(\.name)
         extensionsNote = [added.isEmpty ? nil : "Added \(added.formatted()).",
                           waiting.isEmpty ? nil : "Say yes on the TV to add \(waiting.formatted()).",
-                          tooNew.isEmpty ? nil : "Update Harbor on the TV to add \(tooNew.map(\.name).formatted()).",
+                          tooNew.isEmpty ? nil : "Update Pier on the TV to add \(tooNew.map(\.name).formatted()).",
                           failed.first.map { "\(failed.count) couldn't be added: \($0.message)" },
                           setUp.isEmpty ? nil : "Settings aren't sent, so set up \(setUp.formatted()) on the TV.",
                           problem].compactMap { $0 }.joined(separator: " ")

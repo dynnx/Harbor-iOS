@@ -232,7 +232,7 @@ final class HarborReceiver {
         if let last = starts.last, now.timeIntervalSince(last) < 2 { return .json(429, ["error": "slow-down"]) }
         guard starts.count < Self.maxStarts else { return .json(429, ["error": "slow-down"]) }
         starts.append(now)
-        let name = Self.text(body["deviceName"], max: 40) ?? "Another Harbor"
+        let name = Self.text(body["deviceName"], max: 40) ?? "Another Pier device"
         var code = PhoneLinkSecurity.randomPairingCode()
         #if DEBUG
         // Development aid: `-debugPairCode <four digits>` is the code every time, for tests with simulators.
@@ -294,7 +294,7 @@ final class HarborReceiver {
             return .json(400, ["error": "invalid", "message": "Only films and shows can be opened."])
         }
         guard Self.isPastGates else {
-            return .json(409, ["error": "profile", "message": "Unlock Harbor on the iPhone or choose a profile there first."])
+            return .json(409, ["error": "profile", "message": "Unlock Pier on the iPhone or choose a profile there first."])
         }
         // Nobody can tell whether a title sent from elsewhere suits a child.
         guard !KidsGate.isActive else {

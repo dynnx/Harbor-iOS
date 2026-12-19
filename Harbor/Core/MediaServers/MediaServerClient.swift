@@ -105,7 +105,7 @@ enum MediaServerError: LocalizedError {
                        : "\(p.name) refused that username or password."
         case .unreachable(let why): "Couldn't reach the server. \(why)"
         case .status(let code): "The server answered with an error (\(code))."
-        case .malformed: "The server sent something Harbor couldn't read. Check that the address and server type are right."
+        case .malformed: "The server sent something Pier couldn't read. Check that the address and server type are right."
         case .noPlayableVersion: "This item has no playable file on the server."
         case .missingToken: "This server's sign-in is missing from the Keychain. Remove it and add it again."
         }

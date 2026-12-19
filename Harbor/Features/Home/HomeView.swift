@@ -60,7 +60,7 @@ struct HomeView: View {
                 if Studio.on { studioTop(page.safeAreaInsets.top) } else { filterBar }
                 if model.failed && !model.isLoading {
                     EmptyStateView(symbol: "wifi.exclamationmark", title: "Couldn't load your home",
-                                   message: "Harbor couldn't reach the catalog servers. Check your connection and try again.",
+                                   message: "Pier couldn't reach the catalog servers. Check your connection and try again.",
                                    actionTitle: "Try again") { Task { await model.load(filter: filter, force: true) } }
                         .frame(minHeight: 420)
                     // Connected to something that leads nowhere, like a plane's Wi-Fi.
@@ -203,7 +203,7 @@ struct HarborWordmark: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(height: Studio.on ? 17 : 20)
                 .foregroundStyle(Studio.on ? Color.ink : Color.harborGold)
-            Text("Harbor")
+            Text("Pier")
                 .font(.display(Studio.on ? 17 : 22, weight: .semibold))
                 .foregroundStyle(Color.ink)
         }
@@ -211,7 +211,7 @@ struct HarborWordmark: View {
         // In Studio the name sits on the picture itself, without glass behind it.
         .shadow(color: .black.opacity(Studio.on ? 0.45 : 0), radius: 6)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Harbor")
+        .accessibilityLabel("Pier")
         .accessibilityAddTraits(.isHeader)
     }
 }

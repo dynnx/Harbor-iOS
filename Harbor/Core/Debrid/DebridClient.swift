@@ -514,7 +514,7 @@ struct DebridClient: Sendable {
     }
 
     private static func malformed(_ name: String) -> DebridError {
-        .provider("\(name) sent an answer Harbor couldn't read. Try again in a moment.")
+        .provider("\(name) sent an answer Pier couldn't read. Try again in a moment.")
     }
 
     private func send(_ method: String, _ string: String, bearer: Bool, form: [String: String]?,

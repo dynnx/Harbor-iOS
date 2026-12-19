@@ -69,7 +69,7 @@ struct SettingsView: View {
                     .studioHeaderRow()
             }
             Section {
-                SettingsScreenLink(title: "Notices and tasks", detail: "What Harbor is doing and what it told you", symbol: "bell") {
+                SettingsScreenLink(title: "Notices and tasks", detail: "What Pier is doing and what it told you", symbol: "bell") {
                     StudioNoticesView().harborDestinations()
                 }
             }
@@ -185,7 +185,7 @@ struct SettingsView: View {
     }
 
     private var remote: some View {
-        SettingsScreenLink(title: "TV remote", detail: TVRemoteStore.shared.target.map { "Paired with \($0.name)" } ?? "Control Harbor on your Apple TV or Google TV",
+        SettingsScreenLink(title: "TV remote", detail: TVRemoteStore.shared.target.map { "Paired with \($0.name)" } ?? "Control Pier on your Apple TV or Google TV",
                            symbol: "av.remote.fill") {
             TVRemoteSettingsView()
         }
@@ -429,7 +429,7 @@ struct SettingsInterfaceSection: View {
                 Text("Live TV").tag("live")
                 Text("Library").tag("library")
             } label: {
-                SettingLabel(title: "Open Harbor on", detail: "The tab shown when the app starts.")
+                SettingLabel(title: "Open Pier on", detail: "The tab shown when the app starts.")
             }
             SettingToggle(title: "Continue Watching on Home",
                           detail: "Shows the row of things you haven't finished.", isOn: $settings.showContinueWatching)
@@ -513,7 +513,7 @@ struct SettingsAccountSection: View {
                     }
                     .frame(width: 30, height: 30).clipShape(Circle())
                     .accessibilityHidden(true)
-                    SettingsRowText(title: cloud.account == nil ? "Sign in with GitHub" : "Harbor account",
+                    SettingsRowText(title: cloud.account == nil ? "Sign in with GitHub" : "Pier account",
                                     detail: cloud.account.map { cloud.needsSignIn ? "Sign in again" : $0.login } ?? "Same settings, themes and profiles everywhere")
                     Spacer(minLength: 0)
                     if cloud.isSyncing { ProgressView() }
@@ -565,7 +565,7 @@ struct SettingsHarborAccountLink: View {
 
     var body: some View {
         NavigationLink { HarborAccountView() } label: {
-            SettingsStudioLabel(title: cloud.account == nil ? "Sign in with GitHub" : "Harbor account",
+            SettingsStudioLabel(title: cloud.account == nil ? "Sign in with GitHub" : "Pier account",
                                 detail: cloud.account.map { cloud.needsSignIn ? "Sign in again" : $0.login } ?? "Same settings, themes and profiles everywhere",
                                 isBusy: cloud.isSyncing) {
                 if let picture = cloud.account?.pictureURL {
@@ -779,7 +779,8 @@ struct SettingsAboutSection: View {
             SettingsHeader("About")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Harbor is a media player and a client for the open Stremio addon protocol. It hosts, indexes and ships no media, and it bundles no content addons. Use it with your own media and with sources you are authorised to access.")
+                Text("Pier is a media player and a client for the open Stremio addon protocol. It hosts, indexes and ships no media, and it bundles no content addons. Use it with your own media and with sources you are authorised to access.")
+                Text("Pier is based on Harbor by HarborCommunity (MIT license). It is not the official Harbor.")
                 Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
             }
         }
@@ -794,15 +795,15 @@ struct AcknowledgementsView: View {
     }
     private let items = [
         Item(name: "Harbor", licence: "MIT",
-             note: "The open-source desktop app this port follows, by the Harbor community."),
+             note: "The open-source desktop app this port follows, by HarborCommunity."),
         Item(name: "mpv and MPVKit", licence: "LGPL",
              note: "Playback is powered by libmpv, packaged for Apple platforms by MPVKit, and used under the GNU Lesser General Public License."),
         Item(name: "Stremio addon protocol", licence: "Open protocol",
-             note: "Catalogs, metadata, streams and subtitles come from addons that speak Stremio's open addon protocol. Harbor is not affiliated with Stremio."),
+             note: "Catalogs, metadata, streams and subtitles come from addons that speak Stremio's open addon protocol. Pier is not affiliated with Stremio."),
         Item(name: "Seanime", licence: "Open format",
-             note: "Manga extensions use the format of Seanime, the open-source media server. Harbor reads the format with its own code and is not affiliated with Seanime or the authors of any extension."),
+             note: "Manga extensions use the format of Seanime, the open-source media server. Pier reads the format with its own code and is not affiliated with Seanime or the authors of any extension."),
         Item(name: "Nuvio, Sora, Mangayomi, Aidoku, LNReader and Grayjay", licence: "Open format",
-             note: "Harbor can run extensions made for these apps. It reads their formats with its own code and is not affiliated with the apps or the authors of any extension."),
+             note: "Pier can run extensions made for these apps. It reads their formats with its own code and is not affiliated with the apps or the authors of any extension."),
         Item(name: "cheerio, sucrase, core-js, crypto-js", licence: "MIT",
              note: "With their dependencies, these run extensions. Full licence texts are included in the app."),
         Item(name: "TMDB", licence: "Attribution",
@@ -829,7 +830,7 @@ struct AcknowledgementsView: View {
                     .padding(.vertical, 4)
                 }
             } footer: {
-                Text("Harbor hosts and ships no media and bundles no content addons. What you can browse and play is determined entirely by the addons and services you add.")
+                Text("Pier hosts and ships no media and bundles no content addons. What you can browse and play is determined entirely by the addons and services you add.")
             }
             .harborRows()
         }

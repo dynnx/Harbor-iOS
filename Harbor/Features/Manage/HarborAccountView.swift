@@ -25,7 +25,7 @@ struct HarborAccountView: View {
         }
         .harborBackground()
         .tint(Color.accent)
-        .navigationTitle("Harbor account").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Pier account").navigationBarTitleDisplayMode(.inline)
         .animation(.harbor(0.3), value: cloud.account)
         .animation(.harbor(0.3), value: cloud.code?.user)
         .animation(.harbor(0.3), value: cloud.sealState)
@@ -47,7 +47,7 @@ struct HarborAccountView: View {
     private var signedOut: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Your Harbor, everywhere").font(Studio.on ? .studio(Studio.titleSize, .semibold) : .display(28, weight: .medium)).foregroundStyle(Color.ink)
+                Text("Your Pier, everywhere").font(Studio.on ? .studio(Studio.titleSize, .semibold) : .display(28, weight: .medium)).foregroundStyle(Color.ink)
                 Text("Keeps your settings, themes and profiles the same on all your devices, saved privately on your own GitHub.")
                     .font(.subheadline).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
             }

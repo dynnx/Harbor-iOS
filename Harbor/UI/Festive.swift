@@ -118,7 +118,7 @@ struct ChristmasBanner: View {
         if month == 1 { return ("🎆 Happy New Year!", "Christmas is packed away soon. Snow stays until the 6th.") }
         switch day {
         case 24: return ("🎅 Santa's on his way tonight!", "Leave out the cookies. Something cosy is waiting below.")
-        case 25: return ("🎁 Merry Christmas!", "From everyone at Harbor. Enjoy the day.")
+        case 25: return ("🎁 Merry Christmas!", "From everyone at Pier. Enjoy the day.")
         case 26...31: return ("⛄ Happy holidays", "The best time of year for a film under a blanket.")
         default:
             let christmas = cal.date(from: DateComponents(year: year, month: 12, day: 25)) ?? today

@@ -61,7 +61,7 @@ final class SportsLiveAlerts {
         for channel in channels() where live.contains(channel.login) && !seen.contains(channel.login) {
             let content = UNMutableNotificationContent()
             content.title = "\(channel.name) is live"
-            content.body = "Tap to watch in Harbor."
+            content.body = "Tap to watch in Pier."
             content.sound = .default
             content.threadIdentifier = "harbor.sports.live"
             content.userInfo = ["twitch": channel.login]

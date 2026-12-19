@@ -84,12 +84,12 @@ private struct TVPairingView: View {
             if store.found.isEmpty {
                 HStack(spacing: 12) {
                     ProgressView()
-                    Text("Looking for Harbor on your TV or Mac…").foregroundStyle(Color.inkMuted)
+                    Text("Looking for Pier on your TV or Mac…").foregroundStyle(Color.inkMuted)
                 }
             }
             if let problem = store.errorMessage ?? store.searchProblem { StatusLine(kind: .failure, text: problem) }
         } footer: {
-            Text("Open Harbor on the TV or Mac and keep both on the same Wi-Fi. It shows a code to type here once.")
+            Text("Open Pier on the TV or Mac and keep both on the same Wi-Fi. It shows a code to type here once.")
         }
         .harborRows()
     }
@@ -228,7 +228,7 @@ private struct TVRemoteControls: View {
             Text(store.connected ? "Nothing is playing" : "Connecting…").font(Studio.on ? .studio(17, .semibold) : .display(22)).foregroundStyle(Color.ink)
             Text(store.connected
                  ? "Open a movie or show here and tap \(store.target?.brand ?? "Apple TV") to play it on \(store.target?.name ?? "the TV")."
-                 : "Open Harbor on \(store.target?.name ?? "the TV") and keep both on the same Wi-Fi.")
+                 : "Open Pier on \(store.target?.name ?? "the TV") and keep both on the same Wi-Fi.")
                 .font(Studio.on ? .studio(Studio.labelSize) : .subheadline)
                 .foregroundStyle(Color.inkMuted)
                 .multilineTextAlignment(.center)
@@ -538,7 +538,7 @@ private struct TVMangaSettings: View {
         } header: {
             SettingsHeader("Manga")
         } footer: {
-            Text("Favourites and the page you are on go both ways whenever Harbor is open on the phone and the TV."
+            Text("Favourites and the page you are on go both ways whenever Pier is open on the phone and the TV."
                  + (link.syncedAt.map { " Last matched \($0.formatted(date: .omitted, time: .shortened))." } ?? ""))
         }
         .harborRows()
@@ -555,7 +555,7 @@ struct TVRemoteSettingsView: View {
                     Label(store.target == nil ? "Pair a TV or Mac" : "Open Remote", systemImage: Studio.on ? "av.remote" : "av.remote.fill")
                 }
             } footer: {
-                Text("Controls Harbor on an Apple TV, Google TV or Mac on your Wi-Fi. Nothing leaves your home network.")
+                Text("Controls Pier on an Apple TV, Google TV or Mac on your Wi-Fi. Nothing leaves your home network.")
             }
             .harborRows()
             LinkedDevicesSection()
@@ -567,7 +567,7 @@ struct TVRemoteSettingsView: View {
             Section {
                 Label("Apple TV on the Lock Screen", systemImage: "lock.iphone")
             } footer: {
-                Text("While Harbor plays on an Apple TV, your iPhone shows it on the Lock Screen and in Control Center by itself, with pause, skip and the progress bar. Harbor here doesn't need to be open. If it isn't there, tap the AirPlay button on the Control Center player, then Control Other Speakers & TVs, and pick the Apple TV.")
+                Text("While Pier plays on an Apple TV, your iPhone shows it on the Lock Screen and in Control Center by itself, with pause, skip and the progress bar. Pier here doesn't need to be open. If it isn't there, tap the AirPlay button on the Control Center player, then Control Other Speakers & TVs, and pick the Apple TV.")
             }
             .harborRows()
         }

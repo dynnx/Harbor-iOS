@@ -164,7 +164,7 @@ struct SublingSettingsView: View {
             } header: {
                 SettingsHeader("Your words and settings")
             } footer: {
-                Text("The language you learn and your own language are under Subling settings, and so is Sync, which shares your words with Subling in your browser and on your other devices. Subling keeps its data apart from Harbor's.")
+                Text("The language you learn and your own language are under Subling settings, and so is Sync, which shares your words with Subling in your browser and on your other devices. Subling keeps its data apart from Pier's.")
             }
             .harborRows()
         }
